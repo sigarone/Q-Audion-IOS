@@ -8,5 +8,15 @@
 	</array>
 	<key>aps-environment</key>
 	<string>production</string>
+	<!-- VPN: App Group shared with QAudionPacketTunnel extension -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.com.bcrypto.qaudion.vpn</string>
+	</array>
+	<!-- VPN: Network Extension capability (packet tunnel manager side) -->
+	<key>com.apple.developer.networking.networkextension</key>
+	<array>
+		<string>packet-tunnel-provider</string>
+	</array>
 </dict>
 </plist>
