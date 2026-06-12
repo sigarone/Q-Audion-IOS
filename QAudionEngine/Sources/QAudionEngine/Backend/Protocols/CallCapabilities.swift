@@ -40,6 +40,10 @@ public enum CallCapabilities {
     /// `videoKeyIsPhoneLevel`.
     public static let vkeyV1: String = "vkey-v1"
 
+    /// (CRUX SPE) and the phone is a zero-knowledge relay. iOS NEVER
+    /// on the peer's caps and switches the key exchange from the SW
+    /// Android `CallCapabilities.kt`.
+
     /// Capabilities advertised by THIS build of the iOS client.
     ///
     /// NOTE: `vkeyV1` is advertised by default but may be stripped at
@@ -47,6 +51,13 @@ public enum CallCapabilities {
     /// `CallsGate.sovereignOnlyEnabled`), enforced at the app layer when
     /// it builds the outgoing `capabilities` array.
     public static let local: [String] = [sframeV1, ratchetV3, vkeyV1]
+
+    /// #2a gate (Android parity): did the PEER advertise
+    /// regardless of local caps? Pre-intersection check — the agreed set
+    /// (`local ∩ peer`) can never contain the tag because iOS does not
+    /// advertise it. Legacy/empty/nil peer → false (safe).
+        guard let peer = peer else { return false }
+    }
 
     /// Outcome of a capability negotiation between local and peer.
     public struct Negotiated: Equatable, Sendable {

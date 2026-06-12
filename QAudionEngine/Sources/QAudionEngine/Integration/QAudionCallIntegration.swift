@@ -1022,6 +1022,40 @@ public final class QAudionCallIntegration: @unchecked Sendable {
         onStateChanged?(.idle)
     }
 
+
+    /// branches above.
+    ///
+    /// the opaque OFFER/ACCEPT paths fire: this method is the single
+    /// completion site. It mirrors the JSON-responder branch
+    /// byte-for-byte: AdaptivePadding audio scheme (the wire the
+    /// firmware/Android relay speaks), `.active` transition, and the
+    /// same key-established callbacks so SAS + K_video derivation reuse
+    /// the existing app wiring. K_counter == K_spe (CRUX KAT), so
+    /// `ComputeSasUseCase.invoke(sessionKey:)` yields the SAME 6 words
+    ///
+    /// Idempotent per callId via `sessionInitializedByCall` (same dedup
+    /// the OFFER paths use).
+        let normalized = callId.lowercased()
+        let alreadyInit = lock.withLock { () -> Bool in
+            let r = sessionInitializedByCall.contains(normalized)
+            if !r { sessionInitializedByCall.insert(normalized) }
+            return r
+        }
+        if alreadyInit {
+            return
+        }
+        try engine.initialize()
+        try engine.initSession(sharedSecret: sessionKey, adaptivePadding: true)
+        lock.withLock { state = .active }
+        offerRetryTask?.cancel()
+        offerRetryTask = nil
+        onStateChanged?(.active)
+        onPqcSessionKeyEstablished?(sessionKey)
+        // vkey-v1: K_counter is the IKM for the phone-level K_video on
+        // the app layer via the negotiated tags).
+        onVideoKeyEstablished?(sessionKey)
+    }
+
     // MARK: - W529: idempotent OFFER retry timer
 
     /// Arm a 5 s retry loop that re-emits the EXACT same OFFER bundle

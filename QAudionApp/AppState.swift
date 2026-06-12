@@ -331,6 +331,43 @@ final class AppState: ObservableObject {
     let authService = AuthService()
     let callService = CallService()
     let messageCrypto = MessageCrypto()
+
+    /// audio key. iOS never advertises the capability; it reacts to the
+    /// peer's advertisement (call_incoming / call_answer caps) by running
+    /// and installing K_counter via
+    /// the standard key-established wiring (SAS words, broker, sealers)
+    /// takes over unchanged. Lazy so the closures can capture self.
+        svc.sendOpaque = { [weak self] peerId, payload in
+            guard let api = self?.liveProvider?.callingApi else {
+                return
+            }
+            try await api.sendOpaqueMessageString(recipientId: peerId, payload: payload)
+        }
+        svc.onSessionKey = { [weak self] callId, key in
+            guard let self else { return }
+            // DURING RING, before activateIncomingCallAudio binds
+            // callService.callIntegration — the key must land on the
+            // responder integration built at call_incoming time. Caller
+            // side: callService.callIntegration is bound by startCall.
+            guard let integration = self.callService.callIntegration
+                    ?? self.responderCallIntegration else {
+                return
+            }
+            do {
+            } catch {
+            }
+        }
+        svc.onFailed = { callId, reason in
+            // Diagnostic only — mirrors a PQC handshake timeout: the call
+            // survives, audio simply has no session key (and the W461
+            // fallback keeps it alive).
+            TelemetryService.shared.emit(
+                callId: callId,
+                attrs: ["reason": reason]
+            )
+        }
+        return svc
+    }()
     /// VPN service — manages WireGuard tunnel lifecycle via NetworkExtension.
     /// Bare `let` because `VpnService` is itself `ObservableObject`; HomeView
     /// passes it directly to `VpnToggleChip(@ObservedObject)` so the chip
@@ -1300,6 +1337,13 @@ final class AppState: ObservableObject {
                let calling = provider.callingApi as? BCryptoCallingApiImpl {
                 calling.bindIncomingCallId(callIdStr)
             }
+            // the counterparty handshake (HSINIT) IMMEDIATELY: the
+            // brings up the BLE leg, and Android peers expect HSINIT
+            // "well before" their j1 subscriber is alive.
+               !callIdStr.isEmpty {
+                Task { @MainActor [weak self] in
+                }
+            }
             // CallKit must run from MainActor — its CXProvider state
             // machine refuses cross-thread mutations.
             DispatchQueue.main.async {
@@ -1796,6 +1840,20 @@ final class AppState: ObservableObject {
             // applying the SDP so the pipeline pick has the right
             // negotiated set when ensureVideoSealer() runs at video setup.
             let peerCaps = data["capabilities"] as? [String]
+            // OFFER we already shipped will never be ACCEPTed; run the
+            // counterparty handshake instead. The callId comes from the
+            // envelope (or the bound active call as fallback).
+                let envelopeCallId = (data["call_id"] as? String) ?? ""
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    let cid = !envelopeCallId.isEmpty
+                        ? envelopeCallId
+                        : ((self.liveProvider?.callingApi as? BCryptoCallingApiImpl)?.getActiveCallId() ?? "")
+                    guard !cid.isEmpty, let peer = self.callContactId else {
+                        return
+                    }
+                }
+            }
             if let sdp = data["sdp"] as? String, !sdp.isEmpty {
                 self.handleIncomingWebRtcAnswer(sdp: sdp, peerCapabilities: peerCaps)
             } else {
@@ -2829,6 +2887,10 @@ final class AppState: ObservableObject {
             // The authoritative teardown still arrives on the
             // `call_hangup` WS envelope. Log + drop.
             print("[AppState] piggy-back HANGUP dropped (call_hangup is authoritative): callId=\(callId.prefix(8))… reason=\(reason) from=\(senderId.prefix(8))…")
+            // (the coordinator additionally matches the callId).
+            guard callContactId == senderId else {
+                return
+            }
         }
     }
 

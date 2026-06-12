@@ -211,6 +211,10 @@ public enum CallPiggyBack: Equatable {
     /// piggy-back as malformed.
     case hangup(callId: String, reason: String)
 
+    /// fragments from the firmware; iOS (always the SW counterparty)
+    /// replies with HSINIT / HSFIN through the same framing. Bytes are
+    /// opaque ciphertext fragments — decoded from base64 here, never
+
     /// Parse the literal `opaque_message.data` UTF-8 string.
     ///
     /// Returns `nil` for shapes that are NOT a `<callId>|<TAG>:...`
@@ -241,6 +245,10 @@ public enum CallPiggyBack: Equatable {
         if let v = stripPrefix(payload, "HANGUP:") {
             return .hangup(callId: callId, reason: v)
         }
+        // base64 is dropped fail-closed (handshake simply won't complete),
+        // mirroring the Android receive site.
+            guard let bytes = Data(base64Encoded: v) else { return nil }
+        }
         return nil
     }
 
@@ -254,5 +262,7 @@ public enum CallPiggyBack: Equatable {
     /// hook) so AppState doesn't have to know the framing details.
     public static func serializeScreenShare(callId: String, active: Bool) -> String {
         return "\(callId)|SCREEN_SHARE:\(active ? "start" : "stop")"
+    }
+
     }
 }
