@@ -96,6 +96,11 @@ final class AppState: ObservableObject {
     /// emission (W84). Set by `attachPersistentBackend`; cleared on
     /// logout / token refresh.
     internal var liveProvider: BCryptoBackendProvider?
+    /// Phase-0 — steady-cadence KMS sweep driver. Fills the gap where keys
+    /// were only fetched on a WS `kms_key_available` event or app launch;
+    /// a dropped WS notification (background, flaky link) now still gets
+    /// keys within the interval. Started after the initial sweep.
+    private let kmsPeriodicPoller = KmsPeriodicPoller(intervalSeconds: 300)
     /// W90: peer userId of the currently-open chat. ChatContainer.markRead
     /// sets this on .onAppear; ChatContainer deinits clear it. Used by
     /// `handleIncomingMessage` to suppress local-notification banners
@@ -405,6 +410,9 @@ final class AppState: ObservableObject {
             }
             do {
             } catch {
+            }
+            // Flag-gated: V4_NATIVE_RATCHET_ENABLED = false until Pavel sign-off.
+            if let peerId = self.callContactId {
             }
         }
         svc.onFailed = { callId, reason in
@@ -2026,15 +2034,36 @@ final class AppState: ObservableObject {
                 await self.runKmsSweep()
             }
         }
-        ws.registerHandler(type: "kms_key_revoked") { [weak self] _, _ in
-            DispatchQueue.main.async {
-                self?.errorMessage = "Una chiave KMS è stata revocata."
+        ws.registerHandler(type: "kms_key_revoked") { [weak self] _, data in
+            let keyId = (data["key_id"] as? String) ?? ""
+            Task { @MainActor [weak self] in
+                guard let self = self else { return }
+                self.errorMessage = "Una chiave KMS è stata revocata."
+                guard !keyId.isEmpty else {
+                    print("[AppState] kms_key_revoked without key_id — nothing to delete")
+                    return
+                }
+                do {
+                    try SovereignKeyVault().deletePsk(name: keyId)
+                    print("[AppState] kms_key_revoked: deleted vault PSK key_id=\(keyId.prefix(8))…")
+                } catch {
+                    print("[AppState] kms_key_revoked: vault delete failed for key_id=\(keyId.prefix(8))…: \(error)")
+                }
             }
         }
         // Initial sweep right after WS auth — covers any keys the
         // admin provisioned while the app was offline.
         Task { @MainActor [weak self] in
             await self?.runKmsSweep()
+        }
+
+        // Phase-0 — steady-cadence KMS poll so a dropped WS
+        // kms_key_available still gets keys within the interval.
+        Task { @MainActor [weak self] in
+            guard let self = self else { return }
+            await self.kmsPeriodicPoller.start { [weak self] in
+                await self?.runKmsSweep()
+            }
         }
 
         // W347: route call_offer / call_answer / call_ice through the
@@ -2915,10 +2944,33 @@ final class AppState: ObservableObject {
         do {
             let keys = try await manager.ensureProvisioned()
             let poller = KmsPollerService(kmsClient: provider.kmsClient, vault: vault)
-            let stats = try await poller.pollOnce(deviceKeys: keys)
+            // KMS Rotation v2 (§3.2/§3.4/§3.5): build the v2 identity
+            // context. user/device ids are the 16-byte UUIDs persisted at
+            // login; serverId is the PROVISIONED CONSTANT
+            // SHA-256("qa-kms-server-id-v1|" || KMS.ServerIdentity) (§3.0)
+            // — NOT cert-pin-derived. When the context is available, v2
+            // phone-held keys decrypt with the AAD-bound path and commit
+            // staged→active on a verified PoP; legacy v1 keys still use the
+            // bare /acknowledge path.
+            let v2ctx: KmsPollerService.V2Context? = {
+                guard let uidStr = UserDefaults.standard.string(forKey: "com.qaudion.auth.user_id"),
+                      let didStr = UserDefaults.standard.string(forKey: "com.qaudion.auth.device_id"),
+                      let uid = UUID(uuidString: uidStr), let did = UUID(uuidString: didStr) else {
+                    return nil
+                }
+                return KmsPollerService.V2Context(
+                    userId: uid, deviceId: did, serverId: CryptoConstants.kmsServerId())
+            }()
+            let stats = try await poller.pollOnce(deviceKeys: keys, v2Context: v2ctx)
             if stats.processed > 0 {
                 print("[AppState] KMS sweep: processed=\(stats.processed) stored=\(stats.stored) acked=\(stats.acknowledged) decryptFailed=\(stats.decryptFailed) ackFailed=\(stats.ackFailed)")
             }
+            // PoP. RESOLVED: firmware 3677d2a exposes the qa-kms-pop-v1 SE PoP
+            // over GATT (write 82-B PoP-INPUTS to KEY_IMPORT 0xc3, then read
+            // the 32-B PoP from ATTEST_POP 0xc1) and CoreBluetoothSovereignRelay
+            // (chars are ENCRYPT-permissioned + the SE must be reachable). The
+            // background sweep has no peripheral handle, so it can only run the
+                kmsClient: provider.kmsClient,
             // 2026-05-06 session-renewal Phase 2 — wire the Ed25519
             // device-bound silent re-auth fallback into the REST
             // client. From now on a 401 from /auth/refresh (or a
@@ -2947,6 +2999,69 @@ final class AppState: ObservableObject {
         } catch {
             print("[AppState] KMS sweep failed: \(error)")
         }
+    }
+
+
+    /// peripheral identifier (per-host stable UUID, NOT the BLE MAC — iOS hides
+    /// sweep can opportunistically relay sovereign keys without a UI handle.
+
+    /// `peripheral.identifier`.
+    }
+
+            return nil
+        }
+        return UUID(uuidString: s)
+    }
+
+    /// is the connected peripheral's `identifier`.
+    @MainActor
+        guard let provider = liveProvider else { return }
+    }
+
+    /// read status → read SE PoP → /kms/ack-pop). The phone NEVER decrypts a
+    /// sovereign package. No-op (with a log) when there are no sovereign entries
+    @MainActor
+    ) async {
+        let pending: [PendingKey]
+        do {
+            pending = try await kmsClient.getPendingKeys()
+        } catch {
+            print("[AppState] sovereign sweep: getPendingKeys failed: \(error)")
+            return
+        }
+        let sovereign = pending.filter { KmsPollerService.route(for: $0) == .v2Sovereign }
+        guard !sovereign.isEmpty else { return }
+            return
+        }
+        // Concrete CoreBluetooth client against the f2c0aaaa crypto service.
+        do {
+            try await relay.prepare()
+        } catch {
+            return
+        }
+        // serverId defaults to CryptoConstants.kmsServerId() — the SAME
+        // provisioned constant used for the phone-held PoP (§3.0).
+        // ATT MTU-bounded fragment payload (minus the 2-byte frag-offset header,
+        // already accounted for by maxWritePayload).
+        let mtuPayload = relay.maxWritePayload
+        for entry in sovereign {
+            // Task D reconciliation: the ack-pop `device_id` is the ROW-LOOKUP
+            // key — the server matches it by STRING EQUALITY against the row it
+            // persisted (handleKMSAckPoP: row.DeviceID == req.DeviceID). This is
+            // bound to internally on firmware (sovkey_import.c) + server
+            // (precomputed ExpectedPoP). So send the server-authoritative
+            // the server omits device_id (older row).
+            guard let ackDeviceId = ackDeviceId, !ackDeviceId.isEmpty else {
+                continue
+            }
+            do {
+                let resp = try await importer.relay(
+                print("[AppState] sovereign relay: key=\(entry.keyId.prefix(8))… verified=\(resp.verified) commit=\(resp.commit)")
+            } catch {
+                print("[AppState] sovereign relay: key=\(entry.keyId.prefix(8))… failed: \(error)")
+            }
+        }
+        relay.close()
     }
 
     ///   - KEY_EXCHANGE_OFFER  → derive PSK + reply with ACCEPT
@@ -3146,6 +3261,36 @@ final class AppState: ObservableObject {
             // (the coordinator additionally matches the callId).
             guard callContactId == senderId else {
                 return
+            }
+        }
+    }
+
+    /// Phase 6: derive PQ media key via HKDF-SHA256 and deliver sealed
+    /// Flag-gated: `MessageRatchet.v4NativeRatchetEnabled = false` until
+    /// cross-platform negotiation + Pavel crypto audit sign-off.
+    /// IKM = sessionKey (BLE K_counter); salt = none (zeroed HashLen);
+    /// info = "qa/v4/media/<callId>". Wire format: nonce[12]||ct[32]||tag[16].
+    @MainActor
+        guard MessageRatchet.v4NativeRatchetEnabled, sessionKey.count == 32 else { return }
+        guard let api = liveProvider?.callingApi else { return }
+        Task {
+            do {
+                let infoStr = "qa/v4/media/" + callId
+                let info = Data(infoStr.utf8)
+                let ikm = SymmetricKey(data: sessionKey)
+                let derived = HKDF<SHA256>.deriveKey(inputKeyMaterial: ikm, info: info, outputByteCount: 32)
+                let mediaKey = derived.withUnsafeBytes { Data($0) }
+                let aad = Data("qa/v4/mkd/v1".utf8)
+                let wrapKey = SymmetricKey(data: sessionKey)
+                let box = try AES.GCM.seal(mediaKey, using: wrapKey, authenticating: aad)
+                var pkg = Data()
+                pkg.append(contentsOf: box.nonce)
+                pkg.append(box.ciphertext)
+                pkg.append(box.tag)
+                guard pkg.count == 60 else { return }
+                try await api.sendOpaqueMessageString(recipientId: peerId, payload: wire)
+            } catch {
+                // Fail-silent: Phase 6 is best-effort; call audio continues without it.
             }
         }
     }

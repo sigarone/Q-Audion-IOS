@@ -64,10 +64,17 @@ public struct AndroidHandshakeBundle: Codable, Equatable {
         public let sframeV1: Bool?
         public let vkeyV1: Bool?
 
-        public init(ratchetV3: Bool?, sframeV1: Bool? = nil, vkeyV1: Bool? = nil) {
+        // KMS-rotation-v2 Phase-1 (D6) — schema:3 session-KDF capability. OPTIONAL
+        // → absent (nil) decodes fine and JSONEncoder omits it, so a legacy bundle
+        // is byte-wire-identical. A peer that sets this true is treated as
+        // v3-capable; both legs must set it (else mixed-fleet falls back to v2).
+        public let sessionKdfV3: Bool?
+
+        public init(ratchetV3: Bool?, sframeV1: Bool? = nil, vkeyV1: Bool? = nil, sessionKdfV3: Bool? = nil) {
             self.ratchetV3 = ratchetV3
             self.sframeV1 = sframeV1
             self.vkeyV1 = vkeyV1
+            self.sessionKdfV3 = sessionKdfV3
         }
     }
 
@@ -240,6 +247,10 @@ public enum CallPiggyBack: Equatable {
     /// replies with HSINIT / HSFIN through the same framing. Bytes are
     /// opaque ciphertext fragments — decoded from base64 here, never
 
+    /// package (exactly 60 bytes: nonce[12] || AES-256-GCM[48]).
+    /// (Android), which writes it to GATT characteristic 0xc4.
+    /// in `routeInboundCallPiggyBack` if it ever arrives.
+
     /// Parse the literal `opaque_message.data` UTF-8 string.
     ///
     /// Returns `nil` for shapes that are NOT a `<callId>|<TAG>:...`
@@ -274,6 +285,9 @@ public enum CallPiggyBack: Equatable {
         // mirroring the Android receive site.
             guard let bytes = Data(base64Encoded: v) else { return nil }
         }
+        // Wrong size dropped fail-closed: firmware will simply not receive the key.
+            guard let bytes = Data(base64Encoded: v), bytes.count == 60 else { return nil }
+        }
         return nil
     }
 
@@ -289,5 +303,8 @@ public enum CallPiggyBack: Equatable {
         return "\(callId)|SCREEN_SHARE:\(active ? "start" : "stop")"
     }
 
+    }
+
+    /// Build a wire string for a Phase 6 PQ media key package — the inverse
     }
 }
