@@ -421,6 +421,10 @@ final class AppState: ObservableObject {
     /// Shared across KMS sweeps so a single CBCentralManager instance handles all
     /// sweep that needs it (lazy instantiation via runKmsSweep).
 
+    /// Persist the Bluetooth peripheral UUID of the most-recently connected
+        UserDefaults.standard.set(identifier.uuidString,
+    }
+
     /// Phase-0 §6 — keeps a periodic KMS sweep running in the background.
     /// Started once after WS auth; stopped implicitly when AppState is freed.
     private var kmsPeriodicPoller: KmsPeriodicPoller?
@@ -3208,6 +3212,10 @@ final class AppState: ObservableObject {
             let integration = callService.callIntegration ?? responderCallIntegration
             integration?.handleInboundFpSet(callId: callId, fpAdv: fpAdv)
             print("[AppState] FPSET received callId=\(callId.prefix(8))… from=\(senderId.prefix(8))…")
+            // Full KMS integration pending; guard sender and log.
+            guard callContactId == senderId else {
+                return
+            }
         }
     }
 
