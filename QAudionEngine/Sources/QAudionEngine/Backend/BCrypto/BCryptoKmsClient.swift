@@ -122,6 +122,28 @@ public final class BCryptoKmsClient {
         let data = try await rest.post("/api/v1/kms/ack-pop", body: body)
         return try JSONDecoder().decode(AckPopResponse.self, from: data)
     }
+
+    ///
+    /// CL-5.4 — frozen server contract (FLAG-2):
+    ///   key_id  = rowID (entry.keyId)  — server looks up the row by PK
+    ///   txn_id  = keyIDStr (entry.txnId) — matches the PoP-INPUTS frame binding
+    ///
+    /// The PoP-INPUTS frame uses uuid16(txnId) in BOTH the +0 and +16 slots
+    /// (FLAG-2 contract). The ACK body uses keyId for the DB lookup and txnId
+    /// rows where rowID != keyIDStr.
+        keyId: String,      // rowID = entry.keyId (server PK for row lookup)
+        epoch: String,      // decimal epoch string
+        txnId: String,      // keyIDStr = entry.txnId (PoP-INPUTS binding)
+        pop: Data           // 32B SE PoP
+    ) async throws {
+        let dict: [String: Any] = [
+            "key_id": keyId,
+            "epoch": epoch,
+            "txn_id": txnId,
+            "pop": pop.base64EncodedString()
+        ]
+        let body = try JSONSerialization.data(withJSONObject: dict)
+    }
 }
 
 /// Single pending-key entry. Matches Android `KmsKeyDto`.

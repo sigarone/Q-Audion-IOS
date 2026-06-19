@@ -57,7 +57,6 @@ public final class KmsPollerService {
     private let kmsClient: BCryptoKmsClient
     private let vault: SovereignKeyVault
 
-    public init(kmsClient: BCryptoKmsClient, vault: SovereignKeyVault) {
         self.kmsClient = kmsClient
         self.vault = vault
     }
@@ -214,6 +213,39 @@ public final class KmsPollerService {
         deviceKeys: DeviceKeys,
         stats: inout Stats
     ) async throws {
+                return
+            }
+            let result = await relay.handle(key: entry)
+            switch result {
+            case .popVerified(let popB64):
+                //   key_id  = entry.keyId (rowID) — server PK lookup
+                //   txn_id  = entry.txnId (keyIDStr) — PoP-INPUTS binding
+                      let keyEpoch = entry.keyEpoch else {
+                    return
+                }
+                guard let popData = Data(base64Encoded: popB64) else {
+                    print("[KmsPollerService] ack-pop: bad base64 PoP — dropped")
+                    return
+                }
+                let epochStr = String(keyEpoch)
+                do {
+                        keyId: entry.keyId,
+                        epoch: epochStr,
+                        txnId: txnId,
+                        pop: popData
+                    )
+                    stats.acknowledged += 1
+                } catch {
+                    stats.ackFailed += 1
+                }
+            case .success:
+                stats.acknowledged += 1
+            case .defer(let reason):
+                print("[KmsPollerService] hw_only key=\(entry.keyId.prefix(8))… deferred: \(reason)")
+            }
+            return
+        }
+
         // 1. Decode the encrypted_package bytes (server emits base64).
         guard let pkg = Data(base64Encoded: entry.encryptedPackage) else {
             throw KmsPollerError.malformedPackage

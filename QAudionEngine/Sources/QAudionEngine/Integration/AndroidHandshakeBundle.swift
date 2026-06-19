@@ -248,8 +248,10 @@ public enum CallPiggyBack: Equatable {
     /// opaque ciphertext fragments — decoded from base64 here, never
 
     /// package (exactly 60 bytes: nonce[12] || AES-256-GCM[48]).
-    /// (Android), which writes it to GATT characteristic 0xc4.
-    /// in `routeInboundCallPiggyBack` if it ever arrives.
+
+    /// `<callId>|FPSET:<base64(fp_adv[32])>` — Phase B fp_adv exchange.
+    /// so each can compute neg_digest = SHA-256(fpSetInit || fpSetResp).
+    case fpSet(callId: String, fpAdv: Data)
 
     /// Parse the literal `opaque_message.data` UTF-8 string.
     ///
@@ -285,8 +287,12 @@ public enum CallPiggyBack: Equatable {
         // mirroring the Android receive site.
             guard let bytes = Data(base64Encoded: v) else { return nil }
         }
-        // Wrong size dropped fail-closed: firmware will simply not receive the key.
             guard let bytes = Data(base64Encoded: v), bytes.count == 60 else { return nil }
+        }
+        // FPSET:<base64(fp_adv[32])> — Phase B fp_adv exchange.
+        if let v = stripPrefix(payload, "FPSET:") {
+            guard let bytes = Data(base64Encoded: v), bytes.count == 32 else { return nil }
+            return .fpSet(callId: callId, fpAdv: bytes)
         }
         return nil
     }
@@ -305,6 +311,10 @@ public enum CallPiggyBack: Equatable {
 
     }
 
-    /// Build a wire string for a Phase 6 PQ media key package — the inverse
+    }
+
+    public static func serializeFpSet(callId: String, fpAdv: Data) -> String {
+        precondition(fpAdv.count == 32, "fpAdv must be 32 bytes")
+        return "\(callId)|FPSET:\(fpAdv.base64EncodedString())"
     }
 }

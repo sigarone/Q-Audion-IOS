@@ -204,4 +204,23 @@ public final class SasVerificationStore {
         ]
         SecItemDelete(query as CFDictionary)
     }
+
+
+    /// per-user-call SAS records, so a relay-MITM who swaps ct_ee before the user
+    /// verifies cannot pre-populate a confirmation.
+        Self.keychainSet(account: prefix + key, value: "confirmed")
+    }
+
+    /// before sending PAIR_FIN, ensuring the ct_ee binding was out-of-band verified.
+        return Self.keychainGet(account: prefix + key) == "confirmed"
+    }
+}
+
+// MARK: - Data hex helper (CL-5.3)
+
+extension Data {
+    /// Lower-case hex encoding, e.g. for Keychain account keys.
+    /// Named `hexString` to avoid collision with the private `hexEncodedString()`
+    /// extensions used in test files.
+    var hexString: String { map { String(format: "%02x", $0) }.joined() }
 }
