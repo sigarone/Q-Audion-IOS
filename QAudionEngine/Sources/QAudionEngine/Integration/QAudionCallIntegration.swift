@@ -1604,11 +1604,12 @@ public final class QAudionCallIntegration: @unchecked Sendable {
     /// absent OR null capabilities → false).
     private static func capsFromBundle(
         _ caps: AndroidHandshakeBundle.Capabilities?
-    ) -> (ratchetV3: Bool, sframeV1: Bool, vkeyV1: Bool) {
+    ) -> (ratchetV3: Bool, sframeV1: Bool, vkeyV1: Bool, sessionKdfV3: Bool) {
         return (
             ratchetV3: caps?.ratchetV3 ?? false,
             sframeV1: caps?.sframeV1 ?? false,
-            vkeyV1: caps?.vkeyV1 ?? false
+            vkeyV1: caps?.vkeyV1 ?? false,
+            sessionKdfV3: caps?.sessionKdfV3 ?? false  // XC-3: bound into the signed transcript (4th CAPS byte)
         )
     }
 
@@ -1639,6 +1640,7 @@ public final class QAudionCallIntegration: @unchecked Sendable {
             ratchetV3: caps.ratchetV3,
             sframeV1: caps.sframeV1,
             vkeyV1: caps.vkeyV1,
+            sessionKdfV3: caps.sessionKdfV3,
             ratchetV: HandshakeSigningPolicy.ratchetV,
             suiteId: HandshakeSigningPolicy.suiteId,
             pskFingerprints: bundle.pskFingerprints
@@ -1673,6 +1675,7 @@ public final class QAudionCallIntegration: @unchecked Sendable {
             ratchetV3: caps.ratchetV3,
             sframeV1: caps.sframeV1,
             vkeyV1: caps.vkeyV1,
+            sessionKdfV3: caps.sessionKdfV3,
             ratchetV: HandshakeSigningPolicy.ratchetV,
             suiteId: HandshakeSigningPolicy.suiteId,
             selectedPskFingerprint: bundle.selectedPskFingerprint,
