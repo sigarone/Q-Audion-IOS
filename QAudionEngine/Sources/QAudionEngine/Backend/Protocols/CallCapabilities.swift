@@ -79,6 +79,65 @@ public enum CallCapabilities {
     /// direct `call_upgrade_request` real-offer.
     public static let upgradeIntentRecvV1: String = "upgrade-intent-recv-v1"
 
+    // ── W-LONGAUDIO (2026-08-10): the negotiated 60 ms / 256-byte profile ──
+    //
+    // Two tags, byte-exact, identical on Android, iOS, Desktop. They are
+    // compared as plain strings by every platform, so a rename, a re-case or a
+    // platform prefix is a silent interop break — copy them, never retype them.
+
+    /// `aprof-60x256-recv-v1` — RECEIVE support.
+    ///
+    /// Means exactly: this endpoint can decrypt a sealed frame whose plaintext
+    /// block is 256 bytes, decode the 60 ms Opus payload inside it at full
+    /// length, and play it at the correct rate. It says NOTHING about what this
+    /// endpoint sends.
+    ///
+    /// Advertised from the receive-support release onward and never withdrawn —
+    public static let aprof60x256RecvV1: String = "aprof-60x256-recv-v1"
+
+    /// `aprof-60x256-v1` — SEND support: "I will use this profile".
+    ///
+    /// Means exactly ONE tuple and never anything else: 60 ms Opus frames, a
+    /// 256-byte plaintext block, 32 kbps CBR, VBR off, DTX off, one frame per
+    /// packet. Any future profile is a NEW string; reinterpreting this one is
+    /// forbidden, because the two ends of a live call would then disagree about
+    /// what they had agreed to.
+    public static let aprof60x256V1: String = "aprof-60x256-v1"
+
+    /// Kill switch for ADVERTISING receive support.
+    ///
+    /// Not part of the cross-platform contract — an iOS-local gate that makes
+    /// the rollout ordering enforceable in code instead of by memory. The
+    /// contract's own rule is that a platform must not advertise
+    /// ``aprof60x256RecvV1`` until its receive path has shipped AND been
+    /// confirmed in the field, because advertising receive support you do not
+    /// have is the one way this design hurts a real user: the peer starts
+    /// sending 60 ms frames and there is no negotiation left to fall back to.
+    ///
+    /// The receive path landed in the same change as this flag and has NOT been
+    /// exercised on a device or against another platform, so it ships `false`.
+    /// Flip it — alone, with the send switch still `false` — once a 60 ms frame
+    /// has been decoded end to end on iOS hardware.
+    public static let longAudioRecvAdvertiseEnabled: Bool = false
+
+    /// Kill switch for SENDING the long profile, and for advertising
+    /// ``aprof60x256V1``. Ships `false` on every platform.
+    ///
+    /// Compile-time by design: there is no runtime toggle, no remote config and
+    /// no debug-menu entry that reaches a user build, because a profile that can
+    /// change is a profile that can change MID-CALL, and the constant-rate
+    /// property is only provable if the block is latched once and terminal.
+    ///
+    /// Rollback is this flag going back to `false`: the tag leaves the next
+    /// call's advertisement, the peer's intersection empties at the same
+    /// instant, and calls already in progress are untouched because the latch is
+    /// per-call. There is no half-rolled-back state and nothing to coordinate
+    /// with the peer.
+    ///
+    /// Mirrors `LONG_AUDIO_SEND_ENABLED` in Android `CallCapabilities.kt` and
+    /// Desktop `CallCapabilities.ts`.
+    public static let longAudioSendEnabled: Bool = false
+
     /// Capabilities advertised by THIS build of the iOS client.
     ///
     /// NOTE: `vkeyV1` is advertised by default but may be stripped at
@@ -86,11 +145,54 @@ public enum CallCapabilities {
     /// `CallsGate.sovereignOnlyEnabled`), enforced at the app layer when
     /// it builds the outgoing `capabilities` array.
     /// `sframeAes256V1` is included only when `v4SFrameAes256Enabled` is `true`.
+    /// **This is an INTERNAL base list, not something to put on the wire.**
+    /// Every outgoing `capabilities` array must come from
+    /// method's notes for what that costs.
     public static let local: [String] = {
         var caps: [String] = [sframeV1, ratchetV3, vkeyV1, upgradeIntentRecvV1]
         if v4SFrameAes256Enabled { caps.append(sframeAes256V1) }
+        // W-LONGAUDIO — receive support, then send support. Both gated; both
+        // ship absent. See the two kill switches above for why the RECEIVE one
+        // is gated too, which is an iOS-local addition to the contract.
+        if longAudioRecvAdvertiseEnabled { caps.append(aprof60x256RecvV1) }
+        if longAudioSendEnabled { caps.append(aprof60x256V1) }
         return caps
     }()
+
+    /// The capability list to actually ADVERTISE, with every gate applied.
+    ///
+    /// W-LONGAUDIO (2026-08-10) — every advertisement site goes through here.
+    /// the sealed frame without ever opening it. The thing that decodes the audio
+    /// path that truncates at 960, and cannot do 60 ms at all — the nRF54LM20B
+    /// has 2716 bytes of RAM free against the 5760 a 60 ms accumulator needs.
+    /// Advertising receive support on its behalf invites the peer to send frames
+    /// that arrive as silence, reported nowhere.
+    ///
+    /// So BOTH tags are withheld, including the receive one, and the gate keys on
+    /// out would turn a statement that was true when we made it into a lie, and
+    /// the peer has already latched by then.
+    ///
+    /// - Parameters:
+    ///     DETECTS the peer's tag), so this defaults to `false` here.
+    ///   - sovereignOnly: strip `vkey-v1` (phone-level video key refused).
+                                 sovereignOnly: Bool = false,
+        applyAdvertisementGates(to: local,
+                                sovereignOnly: sovereignOnly,
+    }
+
+    /// The gates, as a pure function of an arbitrary base list.
+    ///
+    /// would pass vacuously in a shipped build: both audio tags are absent from
+    /// removed them" and "they were never there" are indistinguishable — and the
+    /// filter would be untested precisely until the release that starts relying
+    /// on it.
+    static func applyAdvertisementGates(to base: [String],
+                                        sovereignOnly: Bool = false,
+        var caps = sovereignOnly ? base.filter { $0 != vkeyV1 } : base
+        if paired {
+            caps = caps.filter { $0 != aprof60x256V1 && $0 != aprof60x256RecvV1 }
+        }
+    }
 
     /// #2a gate (Android parity): did the PEER advertise
     /// regardless of local caps? Pre-intersection check — the agreed set
@@ -106,9 +208,21 @@ public enum CallCapabilities {
         /// The intersection of advertised tags (sorted, deduped).
         public let agreedTags: [String]
 
-        public init(useSFrame: Bool, agreedTags: [String]) {
+        /// W-LONGAUDIO (2026-08-10) — the peer's RAW advertised list, exactly as
+        /// it arrived, before intersection.
+        ///
+        /// Additive: no wire change, no new field on any message, and the
+        /// default keeps every existing construction site compiling. It exists
+        /// because an intersection cannot answer "did the peer say it can
+        /// RECEIVE this?" — the receive tag is in the intersection only when WE
+        /// advertise it too, and the two questions have to stay separable for
+        /// the send gate to mean what it says.
+        public let peerRawTags: [String]
+
+        public init(useSFrame: Bool, agreedTags: [String], peerRawTags: [String] = []) {
             self.useSFrame = useSFrame
             self.agreedTags = agreedTags
+            self.peerRawTags = peerRawTags
         }
 
         /// True iff both sides advertise ``ratchetV3``. Derived from
@@ -132,6 +246,98 @@ public enum CallCapabilities {
         ///
         /// Derived from ``agreedTags`` — no wire or init change.
         public var useSFrameAes256: Bool { agreedTags.contains(CallCapabilities.sframeAes256V1) }
+
+        /// W-LONGAUDIO — did the peer advertise that it can RECEIVE the long
+        /// profile? Read from ``peerRawTags``, not from the intersection.
+        public var peerAcceptsLongAudio: Bool {
+            peerRawTags.contains(CallCapabilities.aprof60x256RecvV1)
+        }
+
+        /// W-LONGAUDIO — did BOTH sides advertise SEND support? Read from the
+        /// intersection, which is what makes activation symmetric: both ends
+        /// compute the same set from the same two lists, so either both send
+        /// long or neither does.
+        public var bothAdvertiseLongAudioSend: Bool {
+            agreedTags.contains(CallCapabilities.aprof60x256V1)
+        }
+    }
+
+    /// W-LONGAUDIO (2026-08-10) — the audio profile to SEND on this call.
+    ///
+    /// The normative rule, and the only place it is written down on iOS. Returns
+    /// ``AudioProfile/long60x256`` if and only if ALL of the following hold:
+    ///
+    ///   1. ``longAudioSendEnabled`` is `true`;
+    ///   2. a negotiation result exists for this call;
+    ///   3. `aprof-60x256-v1` is in the intersection — i.e. BOTH ends advertised
+    ///      send support, which is what makes the decision symmetric;
+    ///   4. `aprof-60x256-recv-v1` is in the peer's RAW list — it can actually
+    ///      decode what clause 3 permits us to send;
+    ///
+    /// Anything else — a missing field, a `nil` peer list, a malformed entry, an
+    /// ``AudioProfile/standard``, silently and completely. There is no partial
+    /// state and no retry: if the negotiation result has not arrived by the time
+    /// this is called, the call runs STANDARD for its whole life, and that is
+    /// correct behaviour rather than a bug to paper over.
+    ///
+    /// RECEIVE has no equivalent and needs none: every endpoint decodes whatever
+    /// arrives, regardless of what it latched, forever.
+    ///
+    /// - Parameters:
+    ///   - negotiated: this call's negotiation result, or `nil` if the peer has
+    ///     not been heard from.
+    ///     that peer's phone is relaying to firmware that cannot do 60 ms. Its
+    ///     own gate already withholds both tags, so clause 3 would fail anyway —
+    ///     this is the second, independent check, and it can only ever push the
+    ///     answer toward STANDARD.
+    public static func resolveAudioProfile(
+        negotiated: Negotiated?,
+    ) -> AudioProfile {
+        guard longAudioSendEnabled else { return .standard }
+        guard let negotiated else { return .standard }
+        guard negotiated.bothAdvertiseLongAudioSend else { return .standard }
+        guard negotiated.peerAcceptsLongAudio else { return .standard }
+        return .long60x256
+    }
+
+    /// W-LONGAUDIO (2026-08-10) — §1.6 clause 2, "a negotiation result exists
+    /// for THIS call", as a pure function.
+    ///
+    /// The peer's advertised list is captured by a signalling handler and read
+    /// later by the audio-profile latch. Between those two moments a whole call
+    /// can end and another can start, so the list has to carry the id of the
+    /// call it arrived for and the latch has to refuse it otherwise. Without
+    /// this the latch enforces "a negotiation result exists for SOME call",
+    /// which is how a peer we spoke to five minutes ago can decide the wire
+    /// format of a call to somebody else.
+    ///
+    /// Returns `capturedList` only when both ids are present and equal; `nil`
+    /// in every other case, which negotiates to an empty intersection and
+    /// therefore resolves to ``AudioProfile/standard``. "Not captured yet" is
+    /// deliberately indistinguishable from "captured for another call": both
+    /// mean we cannot prove ownership, and the answer to that is STANDARD, not
+    /// a wait or a retry.
+    ///
+    /// Compared case-insensitively: outgoing ids are lowercase UUIDs minted
+    /// locally and incoming ones are whatever string the server sent. Folding
+    /// case can only ever make a match of the SAME call more likely — two
+    /// different calls carry different UUIDs, so it cannot create a match
+    /// across calls.
+    ///
+    /// - Parameters:
+    ///   - wantedCallId: the wire call id the caller is latching for.
+    ///   - capturedCallId: the wire call id the list was captured for.
+    ///   - capturedList: the peer's raw advertised list, as captured.
+    public static func peerCapabilities(
+        forCallId wantedCallId: String?,
+        capturedForCallId capturedCallId: String?,
+        capturedList: [String]?
+    ) -> [String]? {
+        guard let wanted = wantedCallId, !wanted.isEmpty,
+              let captured = capturedCallId, !captured.isEmpty,
+              captured.caseInsensitiveCompare(wanted) == .orderedSame
+        else { return nil }
+        return capturedList
     }
 
     /// Compute the agreed capability set from the local list and the peer
@@ -159,7 +365,16 @@ public enum CallCapabilities {
         intersection.sort()
         return Negotiated(
             useSFrame: intersection.contains(sframeV1),
-            agreedTags: intersection
+            agreedTags: intersection,
+            // W-LONGAUDIO — carry the peer's raw list through untouched. It is
+            // already `[String]` here: a malformed JSON array such as
+            // `[42, null]` never reaches this function, because the decode site
+            // casts to `[String]?` and a mixed array fails that cast whole,
+            // yielding nil — which is the legacy-peer case and therefore
+            // STANDARD. That is the desired outcome; this note exists so nobody
+            // "fixes" the cast into an element-wise one that would let a
+            // half-parsed array through.
+            peerRawTags: peer ?? []
         )
     }
 }
