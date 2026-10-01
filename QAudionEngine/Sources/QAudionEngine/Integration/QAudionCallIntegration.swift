@@ -3762,45 +3762,11 @@ public final class QAudionCallIntegration: @unchecked Sendable {
     }
 
 
-    /// branches above.
     ///
-    /// the opaque OFFER/ACCEPT paths fire: this method is the single
-    /// completion site. It mirrors the JSON-responder branch
-    /// byte-for-byte: AdaptivePadding audio scheme (the wire the
-    /// firmware/Android relay speaks), `.active` transition, and the
-    /// same key-established callbacks so SAS + K_video derivation reuse
-    /// the existing app wiring. K_counter == K_spe (CRUX KAT), so
-    /// `ComputeSasUseCase.invoke(sessionKey:)` yields the SAME 6 words
-    ///
-    /// Idempotent per callId via `sessionInitializedByCall` (same dedup
-    /// the OFFER paths use).
-        // W-STALESEALER — this function is not `async` (no `await` is possible
-        // anywhere below), so reading the generation here is equivalent to
-        // reading it at the exact instant `onRelaySessionReady` fires below.
-        let entryGeneration = provideCallGeneration?() ?? -1
-        let normalized = callId.lowercased()
-        let alreadyInit = lock.withLock { () -> Bool in
-            let r = sessionInitializedByCall.contains(normalized)
-            if !r { sessionInitializedByCall.insert(normalized) }
-            return r
-        }
-        if alreadyInit {
-            return
-        }
-        try engine.initialize()
-        try engine.initSession(sharedSecret: sessionKey, adaptivePadding: true)
-        onRelaySessionReady?(sessionKey, callId, entryGeneration)
-        lock.withLock { state = .active }
-        offerRetryTask?.cancel()
-        offerRetryTask = nil
-        onStateChanged?(.active)
-        onPqcSessionKeyEstablished?(sessionKey)
-        // path (R7: unaffected by the ring-signaling-only mode itself, but
-        // CallKeyStore isolation is a universal property, not a PQC-only one).
-        onSessionKeyForCall?(sessionKey, callId)
-        // vkey-v1: K_counter is the IKM for the phone-level K_video on
-        // the app layer via the negotiated tags).
-        onVideoKeyEstablished?(sessionKey)
+    /// signed OFFER_v5/ACCEPT_v5 behind it: there is no transcript to bind the session key, the SAS
+    /// and the key confirmation to, and no signed DTLS certificate fingerprint to pin. Under the v5
+    /// hard switch such a session would be weaker than every other 1:1 call, so no session is
+    /// installed and the call keeps no key (the app logs the failure). Re-enabling it needs a v5
     }
 
     // MARK: - W529: idempotent OFFER retry timer
