@@ -11,7 +11,7 @@ import XCTest
 /// event, a pre-answer mode selected by `calls.ring_signaling_only`.
 final class ConfirmTimersTests: XCTestCase {
 
-    private let callId = "00000000-0000-0000-0000-000000000000"
+    private let callId = "11111111-2222-3333-4444-555555555555"
     private let nonce = Data((0..<32).map { UInt8($0 &+ 1) })
     private let ownHash = Data(repeating: 0xA5, count: 32)
 
@@ -159,7 +159,7 @@ final class ConfirmTimersTests: XCTestCase {
         let rules = code(try sourceText("QAudionEngine/Sources/QAudionEngine/Crypto/KcMacRoundBook.swift"))
         XCTAssertTrue(rules.contains("public static let heldFreshMs = ConfirmTimeout.earlyKcMacHoldMs"))
         let app = code(try sourceText(appPath))
-        XCTAssertTrue(app.contains("return self.kcWaitRemainingMs(callId: event.callId, state: cur)"),
+        XCTAssertTrue(app.contains("let left = self.kcWaitRemainingMs(callId: event.callId, state: cur)"),
                       "the KCMAC wait is `KcMacWindow`'s, not a fixed sleep")
     }
 
@@ -260,7 +260,7 @@ final class ConfirmTimersTests: XCTestCase {
         let app = try sourceText(appPath)
         let handler = code(try slice(app, from: "private func handleSocketReauthForConfirmation() {",
                                      to: "/// W-KCMAC — verify an inbound `KCMAC:` piggy-back"))
-        let dueAt = try XCTUnwrap(handler.range(of: "guard due.any || !olderWires.isEmpty else { return }"))
+        let dueAt = try XCTUnwrap(handler.range(of: "guard due.any || !olderWires.isEmpty || !acceptsDue.isEmpty else { return }"))
         let takeAt = try XCTUnwrap(handler.range(of: "integration.takeResendEvent(callId: cid)"))
         XCTAssertLessThan(dueAt.lowerBound, takeAt.lowerBound, "nothing due: no budget is consumed")
         let revealAt = try XCTUnwrap(handler.range(of: "await integration.resendRevealAfterReauth(callId: cid)"))
@@ -299,7 +299,7 @@ final class ConfirmTimersTests: XCTestCase {
     // MARK: - T5: one event per confirmation expiry
 
     func testTheExpiryEventCarriesOnlyNumbersTheTimerNameAndEightCharacters() {
-        let full = "00000000-0000-0000-0000-000000000000"
+        let full = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
         let event = ConfirmTimeoutEvent(timer: .kcmacR1Callee, elapsedMs: 15_007, round: 1, reauths: 2, callId: full)
         XCTAssertEqual(event.callId8, "aaaaaaaa")
         XCTAssertEqual(event.logLine, "timeout why=3 ms=15007 round=1 reauths=2 id=aaaaaaaa")
