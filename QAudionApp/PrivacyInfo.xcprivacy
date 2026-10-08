@@ -119,7 +119,8 @@
 
         <!-- Device ID - APNs and PushKit VoIP tokens registered with the server so
              incoming calls and messages can wake the device (AppState
-             (BCryptoKmsClient). Required for the service. -->
+             registerVoipPushToken / handleApnsDeviceToken). Required for the
+             service. -->
         <dict>
             <key>NSPrivacyCollectedDataType</key>
             <string>NSPrivacyCollectedDataTypeDeviceID</string>
