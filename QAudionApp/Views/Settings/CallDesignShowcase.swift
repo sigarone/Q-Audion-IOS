@@ -113,18 +113,6 @@ struct CallDesignShowcase: View {
                         onHangup: {}
                     )
                 }
-                    // the mic, CRACEN stat). Design-preview only: no live
-                    InCallScreen(
-                        peerDisplayName: "Mario Rossi",
-                        durationSeconds: 340,
-                        confidence: 0.95,
-                        rekeyInSeconds: 120,
-                        rekeyTotalSeconds: 300,
-                        pqcActive: true,
-                        transportMode: .p2pSrtp,
-                        onHangup: {}
-                    )
-                }
             }
 
             Section("Live data preview") {

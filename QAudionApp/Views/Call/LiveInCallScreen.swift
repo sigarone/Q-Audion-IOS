@@ -324,8 +324,6 @@ struct LiveInCallScreen: View {
                 hasVideo: appState.isVideoCall,
                 cameraOn: cameraOn,
                 peerShortNumber: cachedPeerShortNumber,
-                // provider lands, wire its "active + CRACEN verified" state
-                // here (Android: SecureMediaProviderSelector).
                 // Unified call UI — Guardian ribbon + security-sheet
                 // biometrics. nil while appState.voiceAnalysis is nil
                 // (engine flag off, or no result has arrived yet) —
