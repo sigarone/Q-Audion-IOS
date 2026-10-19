@@ -30,6 +30,7 @@ targets:
     sources:
       - path: ../QAudionAppTests
         includes:
+          - AbuseReportCategoryTests.swift
           - AgeDeclarationTests.swift
           - AppUpdateLinkTests.swift
           - AppStateFilesServerUrlTests.swift
@@ -47,7 +48,11 @@ targets:
           - ConfidenceToneTests.swift
           - DesignSystemAccessibilityTests.swift
           - DeviceSymbolTests.swift
+          - FeatureFlagKillSwitchTests.swift
           - FileV2ImageCleanerTests.swift
+          - LegalLinksTests.swift
+          - MeshConsentPresentationTests.swift
+          - MeshConsentTests.swift
           - MeshReachTests.swift
           - MissedCallsBadgeTests.swift
           - NoticeServiceTests.swift
