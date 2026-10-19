@@ -506,7 +506,7 @@ public enum ProximityPairingError: Error, Equatable {
 // Deliberately NOT `@MainActor`: a class that lists a global-actor protocol in
 // its primary declaration is inferred to be isolated to that actor, which would
 // drag the CoreBluetooth delegate witnesses across isolation — the exact break
-// build. Contract instead: every member is called on the main thread, and
+// Contract instead: every member is called on the main thread, and
 // CoreBluetooth managers are created with `queue: nil` so their callbacks are
 // on the main thread too. The state machines that drive these are `@MainActor`.
 

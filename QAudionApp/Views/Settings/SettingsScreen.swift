@@ -776,13 +776,7 @@ struct SettingsScreen: View {
             .buttonStyle(.plain)
 
             // Shows heap/CPU/CRACEN/PDM/TDM/Axon metrics from connected Q-Audion
-            NavigationLink {
-            } label: {
-                SettingsRow(icon: "headphones",
-                            iconColor: .orange,
-                            subtitle: "BLE · CRACEN · heap · PDM/TDM · Axon")
-            }
-            .buttonStyle(.plain)
+            // is compiled out without it, so the row must be as well.
             #endif
 
             NavigationLink {

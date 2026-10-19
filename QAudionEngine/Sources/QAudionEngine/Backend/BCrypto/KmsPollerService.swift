@@ -66,7 +66,7 @@ public final class KmsPollerService {
     ///
     /// When `v2Context` is supplied, v2 phone-held entries are decrypted
     /// with the AAD-bound path and committed staged→active on a verified
-    /// which owns the GATT relay (the phone cannot decrypt them).
+    /// cannot decrypt them).
     @discardableResult
     public func pollOnce(
         deviceKeys: DeviceKeys,
