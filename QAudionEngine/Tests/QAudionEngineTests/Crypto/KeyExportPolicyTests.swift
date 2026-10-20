@@ -108,8 +108,8 @@ final class KeyExportPolicyTests: XCTestCase {
         XCTAssertTrue(PskOrigin.inferred(fromAccountName: "chiave ufficio").isExportable)
     }
 
-    /// W-IDKEYEXCL — `KeyRotationCoordinator.importPeerIdentity`/`rotate()` name
-    /// their entries "peer.<userId>" / "rotated_ephemeral.<ts>" and share this
+    /// W-IDKEYEXCL — the former identity-QR import and key rotation of Key
+    /// management named their entries "peer.<userId>" / "rotated_ephemeral.<ts>" and share this
     /// vault's storage, but store X25519 IDENTITY public keys, not PSKs. Before
     /// this classification existed they fell to `.manual`, which
     /// `PskAdvertising.isEligibleMatchCandidate` never excluded — reachable, in
@@ -141,7 +141,7 @@ final class KeyExportPolicyTests: XCTestCase {
     /// excluded from 1:1-call PSK advertisement exactly like they are.
     func testAutoPrefixedGroupCtrlRatchetSeedIsClassifiedCallDerived() {
         XCTAssertEqual(
-            PskOrigin.inferred(fromAccountName: "auto:a3f7c291:00000000-0000-0000-0000-000000000000"),
+            PskOrigin.inferred(fromAccountName: "auto:a3f7c291:11111111-2222-3333-4444-555555555555"),
             .callDerived
         )
     }
