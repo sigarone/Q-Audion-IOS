@@ -269,6 +269,7 @@ jobs:
             -only-testing:QAudionAppTests/DesignSystemAccessibilityTests \
             -only-testing:QAudionAppTests/DeviceSymbolTests \
             -only-testing:QAudionAppTests/FeatureFlagKillSwitchTests \
+            -only-testing:QAudionAppTests/FeatureFlagsTests \
             -only-testing:QAudionAppTests/FileV2ImageCleanerTests \
             -only-testing:QAudionAppTests/IntentHandlerTests \
             -only-testing:QAudionAppTests/KmsSweepStatusTests \
