@@ -71,6 +71,7 @@ targets:
           - MeshConsentPresentationTests.swift
           - MeshConsentTests.swift
           - MeshReachTests.swift
+          - MessageSoundSettingsTests.swift
           - MissedCallsBadgeTests.swift
           - NoticeServiceTests.swift
           - RemoteMessageAlertPolicyTests.swift
