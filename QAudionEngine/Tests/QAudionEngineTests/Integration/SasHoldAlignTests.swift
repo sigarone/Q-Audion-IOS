@@ -55,7 +55,8 @@ final class SasHoldAlignTests: XCTestCase {
 
     private func verdict(_ integ: QAudionCallIntegration, _ b: AndroidHandshakeBundle) -> HandshakeSigningPolicy.Verdict {
         integ.evaluateInbound(
-            bundle: b, callId: F.callId, peerId: peer, peerDeviceId: nil, expectedOfferBinding: nil).verdict
+            bundle: b, callId: F.callId, peerId: peer, peerDeviceId: nil, expectedOfferBinding: nil,
+            capsBind: CapsBind.analyze(bundle: b)).verdict
     }
 
     private func words(_ key: Data, _ hash: Data) throws -> [String] {
@@ -228,8 +229,8 @@ final class SasHoldAlignTests: XCTestCase {
 
     // MARK: - R-VERIFIED-MARK
 
-    private let selfId = "00000000-0000-0000-0000-000000000000"
-    private let peerId = "00000000-0000-0000-0000-000000000000"
+    private let selfId = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+    private let peerId = "11111111-2222-3333-4444-555555555555"
 
     private func makeStore() -> ContactsStore {
         ContactsStore.testKeyOverride = Data(repeating: 0x2b, count: 32)
