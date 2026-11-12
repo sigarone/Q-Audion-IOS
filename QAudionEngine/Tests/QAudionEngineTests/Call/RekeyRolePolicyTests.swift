@@ -5,7 +5,7 @@ import XCTest
 /// answered) and R-E-STRICT (the key round epoch comes from the signed round, or the call ends).
 final class RekeyRolePolicyTests: XCTestCase {
 
-    private let callId = "00000000-0000-0000-0000-000000000000"
+    private let callId = "11111111-2222-3333-4444-555555555555"
 
     // MARK: R-REKEY-INIT
 
@@ -42,7 +42,7 @@ final class RekeyRolePolicyTests: XCTestCase {
         var threw = false
         do {
             try await integ.onAndroidBundleReceived(
-                bundle: offer, callId: callId, callerId: "peer-1", sendOpaqueRaw: { _ in })
+                bundle: offer, callId: callId, callerId: "peer-1", capsBind: CapsBind.analyze(bundle: offer), sendOpaqueRaw: { _ in })
         } catch {
             threw = true
         }

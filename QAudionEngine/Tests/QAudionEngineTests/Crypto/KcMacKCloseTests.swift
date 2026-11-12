@@ -17,7 +17,7 @@ import XCTest
 /// a real ciphertext); what needs the live app is pinned on the source text.
 final class KcMacKCloseTests: XCTestCase {
 
-    private let callId = "00000000-0000-0000-0000-000000000000"
+    private let callId = "11111111-2222-3333-4444-555555555555"
     private let appPath = "QAudionApp/AppState.swift"
     private let integrationPath = "QAudionEngine/Sources/QAudionEngine/Integration/QAudionCallIntegration.swift"
 
@@ -51,7 +51,7 @@ final class KcMacKCloseTests: XCTestCase {
         var fatals: [String] = []
         integ.onHandshakeFatal = { _, reason in fatals.append(reason) }
         try await integ.onAndroidBundleReceived(
-            bundle: bundle, callId: callId, callerId: "peer-1", sendOpaqueRaw: { _ in })
+            bundle: bundle, callId: callId, callerId: "peer-1", capsBind: CapsBind.analyze(bundle: bundle), sendOpaqueRaw: { _ in })
         return fatals
     }
 
