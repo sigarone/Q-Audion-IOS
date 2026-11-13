@@ -7,7 +7,7 @@ import XCTest
 /// its ACCEPTs after a socket re-authentication. What needs a live provider (AppState) is pinned on the source text.
 final class KcMacKRoundFixTests: XCTestCase {
 
-    private let callId = "00000000-0000-0000-0000-000000000000"
+    private let callId = "11111111-2222-3333-4444-555555555555"
     private let hashA = Data(repeating: 0xA1, count: 32)
     private let appPath = "QAudionApp/AppState.swift"
     private let integrationPath = "QAudionEngine/Sources/QAudionEngine/Integration/QAudionCallIntegration.swift"
@@ -251,7 +251,7 @@ final class KcMacKRoundFixTests: XCTestCase {
         XCTAssertLessThan(staleAt.lowerBound, verifyAt.lowerBound, "before verification, binding and any identity side effect")
         let after = String(handler[staleAt.lowerBound...].prefix(400))
         XCTAssertTrue(after.contains("dropped\") return }"), "dropped, nothing else happens")
-        XCTAssertTrue(code(integration).contains("PendingReKeyAttempt(id: attemptId, round: Int(thisRound), localKeys: localKeys)"))
+        XCTAssertTrue(code(integration).contains("PendingReKeyAttempt(id: attemptId, round: Int(thisRound), localKeys: attemptKeys)"))
     }
 
     /// The ACCEPT is recorded at the hand-over, before the write, in the direct path and in the release path.
