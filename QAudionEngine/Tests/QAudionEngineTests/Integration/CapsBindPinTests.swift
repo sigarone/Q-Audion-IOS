@@ -9,7 +9,7 @@ import CryptoKit
 /// This code was written on a machine that cannot compile Swift for iOS: the macOS CI job is what runs it.
 final class CapsBindPinTests: XCTestCase {
 
-    private let callId = "00000000-0000-0000-0000-000000000000"
+    private let callId = "11111111-2222-3333-4444-555555555555"
     private let peerUser = "Peer-User-ID"
     private let keyA = Data(repeating: 0xA1, count: 32)
     private let keyB = Data(repeating: 0xB2, count: 32)
@@ -537,7 +537,7 @@ final class CapsBindPinTests: XCTestCase {
     private func rawOffer(extra: String) -> String {
         callId + "|{\"kind\":\"OFFER\",\"callId\":\"" + callId + "\",\"pqcPublicKey\":\"AA==\",\"x25519PublicKey\":\"AA==\","
             + "\"capabilities\":{\"ratchetV3\":true,\"sframeV1\":true,\"vkeyV1\":true,\"srtpDirKeyV1\":true,\"pskMixV1\":true,"
-            + "\"hsTranscriptBindV1\":true,\"capsBindV1\":true,\"frameKeyV6\":true}" + extra + "}"
+            + "\"hsTranscriptBindV1\":true,\"capsBindV1\":true,\"futureCapV9\":true}" + extra + "}"
     }
 
     func testTheParsedBundleCarriesTheRawAnalysisWithItsUnknownMembers() throws {
