@@ -9,7 +9,7 @@ import CryptoKit
 /// vectors and sequences live in `HandshakeTranscriptV6Tests` and `SasCommitSequenceTests`.
 final class SasCommitTests: XCTestCase {
 
-    private let callId = "00000000-0000-0000-0000-000000000000"
+    private let callId = "11111111-2222-3333-4444-555555555555"
     private let nonce = Data((0..<32).map { UInt8($0 &+ 1) })
     private let ownHash = Data(repeating: 0xA5, count: 32)
     private let otherHash = Data(repeating: 0x5A, count: 32)
@@ -826,8 +826,8 @@ final class SasCommitTests: XCTestCase {
         let writeAt = try XCTUnwrap(fn.range(of: "try await sender(wire)"))
         XCTAssertLessThan(stampAt.lowerBound, writeAt.lowerBound, "\"sent\" is the hand-over to the transport")
         XCTAssertTrue(src.contains("senderDeviceId: envelopeSenderDeviceId)"))
-        XCTAssertTrue(src.contains("round: innerAadEpoch, advertIsBlinded:"), "the responder leg reports its signed round")
-        XCTAssertTrue(src.contains("round: innerAadEpochCaller,\n"), "the caller leg reports its signed round")
+        XCTAssertTrue(src.contains("round: installRound, advertIsBlinded:"), "the responder leg reports its signed round")
+        XCTAssertTrue(src.contains("round: installRoundCaller,\n"), "the caller leg reports its signed round")
     }
 
     // MARK: - A2: the newest valid round-1 OFFER replaces an unanswered one
