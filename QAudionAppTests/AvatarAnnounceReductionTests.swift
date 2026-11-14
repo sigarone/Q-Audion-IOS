@@ -8,7 +8,7 @@ import UIKit
 /// registro usa un dominio `UserDefaults` privato.
 ///
 /// Wired into CI: on the include list of `QAudionApp/project-apptests.yml` and in the `-only-testing` list of
-/// `.github/workflows/ios-app-tests.yml`.
+/// `.github/workflows/ios-ci.yml`.
 final class AvatarAnnouncePolicyTests: XCTestCase {
 
     private typealias Trigger = AvatarAnnounceCoordinator.Trigger
@@ -158,7 +158,7 @@ final class AvatarAnnouncePolicyTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
         let ledger = AvatarSentLedger(defaults: defaults)
-        let peer = "00000000-0000-0000-0000-000000000000"
+        let peer = "11111111-2222-3333-4444-555555555555"
         let avatarA = Data([1, 2, 3])
         let avatarB = Data([4, 5, 6])
 
@@ -287,7 +287,7 @@ final class AvatarContentHashTests: XCTestCase {
 @MainActor
 final class AvatarAnnounceCoordinatorTests: XCTestCase {
 
-    private let peer = "00000000-0000-0000-0000-000000000000"
+    private let peer = "11111111-2222-3333-4444-555555555555"
 
     @MainActor
     private final class Rig {

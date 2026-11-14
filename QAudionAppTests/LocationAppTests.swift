@@ -7,7 +7,7 @@ import QAudionEngine
 /// system; the remote switch ships off. Pure: no database, no keychain, no network.
 ///
 /// Wired into CI: on the include list of `QAudionApp/project-apptests.yml` and in the `-only-testing` list of
-/// `.github/workflows/ios-app-tests.yml`.
+/// `.github/workflows/ios-ci.yml`.
 @MainActor
 final class LocationAppTests: XCTestCase {
 
@@ -87,7 +87,7 @@ final class LocationAppTests: XCTestCase {
     }
 
     func test_theQuoteBlockOfAReplyToALocationShowsOnlyALabel() throws {
-        let target = "00000000-0000-0000-0000-000000000000"
+        let target = "11111111-2222-3333-4444-555555555555"
         let built = MessageReplyCodec.build(to: target, kind: "location", quoteSource: try pin(), quotedIsEphemeral: false, body: "grazie")
         guard case .success(let replyBody) = built, case .reply(let reply) = MessageReplyCodec.recognize(replyBody) else {
             return XCTFail("the builder refused a reply to a location")
@@ -106,7 +106,7 @@ final class LocationAppTests: XCTestCase {
     }
 
     func test_theQuoteBlockOfAPinInAGroupShowsOnlyALabel() throws {
-        let target = "00000000-0000-0000-0000-000000000000"
+        let target = "11111111-2222-3333-4444-555555555555"
         guard case .success(let replyBody) = MessageReplyCodec.build(to: target, kind: "location", quoteSource: nil,
                                                                      quotedIsEphemeral: false, body: "grazie"),
               case .reply(let reply) = MessageReplyCodec.recognize(replyBody) else { return XCTFail("no reply") }
