@@ -8,7 +8,7 @@ import Foundation
 final class VoiceTierInputsTests: XCTestCase {
     private let hour: Int64 = 3_600
     private let t0: Int64 = 1_800_000_000
-    private let callId = "00000000-0000-0000-0000-000000000000"
+    private let callId = "11111111-2222-3333-4444-555555555555"
     private let key = Data(repeating: 7, count: 32)
     private let device = "device-1"
 
@@ -169,7 +169,7 @@ final class VoiceTierInputsTests: XCTestCase {
 
     func testTheAppReadsTheDeviceOfTheCallOnlyFromTheStashOfThatCall() throws {
         let app = try Self.source("QAudionApp/AppState.swift")
-        let start = try XCTUnwrap(app.range(of: "private func startVoiceCheckForThisCall() {"))
+        let start = try XCTUnwrap(app.range(of: "private func startVoiceCheckForThisCall() -> Bool {"))
         let end = try XCTUnwrap(app.range(of: "private struct VoiceTierCall {", range: start.upperBound..<app.endIndex))
         let body = String(app[start.lowerBound..<end.lowerBound])
         XCTAssertTrue(body.contains("VoiceTierInputs.peerDeviceId(forCall: callId, callScopedStash: senderDeviceIdByCallId)"))
