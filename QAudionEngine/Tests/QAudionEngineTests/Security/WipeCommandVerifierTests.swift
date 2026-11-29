@@ -249,7 +249,7 @@ final class WipeCommandVerifierTests: XCTestCase {
         XCTAssertEqual(asString?.issuedAtUnixSeconds, 1_700_000_000)
     }
 
-    // MARK: - Canonical bytes shape (documents the exact TRUST-2 layout)
+    // MARK: - Canonical bytes shape (documents the exact layout)
 
     func testCanonicalBytesConcatenationOrderAndLengths() {
         let nonce = makeNonce(0x09)

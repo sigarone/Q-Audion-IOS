@@ -65,7 +65,7 @@ final class IceTerminationPolicyTests: XCTestCase {
         XCTAssertTrue(IceTerminationPolicy.iceGraceDegradesToRelay)
     }
 
-    // THE BUG (audit 2026-09-01, P1 item 10): grace ran out while the audio
+    // THE BUG: grace ran out while the audio
     // was already riding the WS relay, and iOS hung up on it. With a relay
     // leg the call must stay up, degraded — Android's contract.
     func testGraceExpiryWithRelayDegradesInsteadOfEnding() {

@@ -2,7 +2,7 @@ import XCTest
 import Foundation
 @testable import QAudionEngine
 
-/// Silero VAD through ONNX Runtime on the reference chunk streams: probabilities within the stage 2 tolerance, and the
+/// The speech detector model through ONNX Runtime on the reference chunk streams: probabilities within the stage 2 tolerance, and the
 /// hysteresis and labels that follow from them exactly.
 final class VoiceKatSileroTests: XCTestCase {
 

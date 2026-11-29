@@ -1,4 +1,4 @@
-# MASVS-CODE remediation (2026-08-21, I8) — separate, narrow SwiftLint pass
+# Separate, narrow SwiftLint pass
 # for QAudionApp. `.swiftlint.yml` (repo root) deliberately never covered
 # this target — see ios-ci.yml's swiftlint-report job comment: "the
 # SwiftUI app with the documented Xcode 26.4 type-checker-timeout traps

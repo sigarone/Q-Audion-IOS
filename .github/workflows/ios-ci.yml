@@ -883,6 +883,7 @@ jobs:
             -only-testing:QAudionAppTests/NoticeServiceTests \
             -only-testing:QAudionAppTests/RemoteMessageAlertPolicyTests \
             -only-testing:QAudionAppTests/RemoteMessageAlertCleanerTests \
+            -only-testing:QAudionAppTests/MessageBannerClearingTests \
             -only-testing:QAudionAppTests/PhonebookImportGateTests \
             -only-testing:QAudionAppTests/PersistentCallRecordStoreTests \
             -only-testing:QAudionAppTests/ProximityPairingTelemetryRedactionTests \
@@ -1546,8 +1547,8 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: python3 -I scripts/ci/check_public_text.py --base "$BASE_SHA" --head "$HEAD_SHA" --pr-json "$RUNNER_TEMP/pr.json"
 
-  # SwiftLint over QAudionApp: the one rule that is active there, a ban on new bare print() calls (2026-08-21, MASVS-CODE
-  # I8), with .swiftlint-qaudionapp.yml (only_rules: [] + one custom rule) instead of widening the main .swiftlint.yml,
+  # SwiftLint over QAudionApp: the one rule that is active there, a ban on new bare print() calls (2026-08-21)
+  # with .swiftlint-qaudionapp.yml (only_rules: [] + one custom rule) instead of widening the main .swiftlint.yml,
   # so this does NOT run any of the default/opt-in rules against QAudionApp (the SwiftUI app with the documented Xcode
   # 26.4 type-checker-timeout traps: a flood of violations from one rule alone was seen, 2258 of 3380). Required check of
   # main under this name; non-blocking (continue-on-error), a visibility signal for new violations, not a merge gate.

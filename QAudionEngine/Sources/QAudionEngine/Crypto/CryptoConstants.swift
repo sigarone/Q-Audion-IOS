@@ -90,7 +90,7 @@ public enum CryptoConstants {
     public static let enclaveKeyTag = "com.qaudion.identity.sep"
 
     // MARK: - Triple Hybrid KEM (ML-KEM + X25519 + X448 — matches Android)
-    // SECURITY M-34: the info label was the non-namespaced "session-key",
+    // The info label was the non-namespaced "session-key",
     // which risks HKDF context collision with any other "session-key"
     // derivation. Triple-hybrid is NOT yet wired on either platform (no
     // active callers — verified by Grep), so it is safe to namespace and
@@ -141,7 +141,7 @@ public enum CryptoConstants {
 
     /// Securely zeroize data to prevent recovery of sensitive material.
     ///
-    /// SECURITY H-11 / L-10: a plain `memset` of a soon-to-be-released
+    /// A plain `memset` of a soon-to-be-released
     /// buffer is a textbook dead-store the optimiser may eliminate in
     /// Release builds, so the secret survives on the heap. On Darwin we
     /// use `memset_s` (C11 Annex K — guaranteed not to be optimised

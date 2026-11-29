@@ -31,7 +31,7 @@ struct VpnApiService {
     // URLSession retains CertPinningDelegate internally, so this is safe
     // after the temporary BCryptoRestClient is released.
     private let decoder: JSONDecoder = JSONDecoder()
-    /// SECURITY C-6 — cert-pinned session for all VPN control-plane calls.
+    /// Cert-pinned session for all VPN control-plane calls.
     /// Pins Let's Encrypt E8 + ISRG Root X1 (see PinnedServerHost.certChainPins).
     private let session: URLSession = PinnedURLSession.make(for: PinnedServerHost.url)
 

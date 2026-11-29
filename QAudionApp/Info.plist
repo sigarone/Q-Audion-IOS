@@ -192,26 +192,6 @@
 	<array>
 		<string>com.bcrypto.qaudion.ws-keepalive</string>
 	</array>
-	<!--
-	  Export Compliance - required by Apple to skip the manual
-	  "Provide Export Compliance Information" prompt on every upload.
-	  Position (2026-09-12, pending counsel
-	  confirmation before the store submission is sent): the app uses
-	  only standard, published algorithms - AES-256-GCM, ChaCha20-
-	  Poly1305 (WireGuard), X25519, Ed25519, SHA-2/HKDF, and ML-KEM-1024
-	  (NIST FIPS 203) via liboqs - implemented by open-source libraries,
-	  and encryption is used for the app's own communications, not sold
-	  as an encryption product. That is the "uses standard encryption
-	  algorithms" self-classification Apple lists as not requiring an
-	  ERN/CCATS code; the annual BIS self-classification report still
-	  applies to the account holder. If counsel disagrees, set this to
-	  true and add ITSEncryptionExportComplianceCode with the code App
-	  Store Connect issues. France: ANSSI declaration before enabling
-	  France in availability.
-	  NOTE: this file is intentionally pure ASCII. A non-ASCII em-dash
-	  here was repeatedly mojibaked by the release script's encoding
-	  handling and ballooned Info.plist to 66 MB by v1.0.471 (W472).
-	-->
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 </dict>

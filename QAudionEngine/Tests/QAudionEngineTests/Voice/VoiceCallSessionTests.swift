@@ -278,6 +278,24 @@ final class VoiceCallSessionTests: XCTestCase {
         VoiceVcons(seq: seq, allow: allow, withdraw: withdraw, routeClass: route)
     }
 
+    /// A check that does not run for this call (the owner setting off, or no entitlement) leaves the tap off: a buffer from the
+    /// renderer is not copied and nothing wakes the queue.
+    func testACheckThatGaveUpStopsTheTapAndQueuesNothing() throws {
+        VoiceFeature.setProvider { true }
+        let fake = try services()
+        let process = processWithMemoryCounters(fake)
+        process.setOwnerPolicy(ownerOn: { false }, ownerTemplate: { nil })
+        let (session, _) = makeSession(fake, process)
+        session.mediaStart()
+        session.queue.sync {}
+        session.rxTap.ingest(samples: [Int16](repeating: 0, count: 480), frames: 480, rateHz: 48_000)
+        XCTAssertEqual(session.rxQueue.count, 0, "nothing is queued")
+        session.queue.sync {}
+        XCTAssertEqual(session.fedBlocks, 0)
+        session.callEnded()
+        session.queue.sync {}
+    }
+
     func testWithTheOwnerSettingOffNothingIsLoadedReadOrCreated() throws {
         VoiceFeature.setProvider { true }
         let fake = try services()

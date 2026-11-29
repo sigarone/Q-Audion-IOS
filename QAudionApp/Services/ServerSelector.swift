@@ -310,7 +310,7 @@ final class ServerSelector {
         PinnedURLSession.auxiliary(for: serverUrl).delegate
     }
 
-    /// SECURITY C-6 — uses the provider's cert-pinned BCryptoRestClient session.
+    /// Uses the provider's cert-pinned BCryptoRestClient session.
     private func fetchServers(provider: BCryptoBackendProvider) async -> [[String: Any]]? {
         guard let token = provider.config.accessToken, !token.isEmpty else { return nil }
         let cleaned = provider.config.serverUrl.trimmingCharacters(in: .init(charactersIn: "/"))

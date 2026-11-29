@@ -12,7 +12,7 @@ import Foundation
 /// Fed EXCLUSIVELY from the TX/local-mic capture path (pre-encode, raw
 /// captured PCM) — never RX/remote audio. `feed` enqueues onto this
 /// monitor's own dedicated serial queue and returns immediately, mirroring
-/// Android's non-blocking `Channel.trySend` contract: a slow CAM++
+/// Android's non-blocking `Channel.trySend` contract: a slow
 /// embedding pass can never stall the real-time audio capture thread that
 /// calls it (this codebase's 2026-07-04 never-block rules — the same
 /// discipline `CallService.txAudioQueue`/`GuardianMode` already follow).
@@ -73,7 +73,7 @@ public final class OwnerContinuityMonitor: @unchecked Sendable {
     /// between it is `.uncertain`. Both bars are set on the embedding the model
     /// gives for a 4 s window of 400 frames, scored against the template the
     /// enrolment builds (one embedding of the 9 s recorded in one sitting), on
-    /// offline read speech (LibriSpeech and MLS Italian, windows from another
+    /// offline read speech (public read-speech recordings, windows from another
     /// sitting than the template's, clean and with room reverb and noise) with
     /// the smoothing of this class. Offline speech is a guide, not a phone
     /// call: the signal is a soft, advisory indicator.
@@ -81,7 +81,7 @@ public final class OwnerContinuityMonitor: @unchecked Sendable {
     static let uncertainThreshold: Float = 0.62
 
     /// EMA smoothing factor — 2026-08-01 fix carried from Android: the raw
-    /// per-tick CAM++ score is too noisy to threshold directly (confirmed
+    /// per-tick model score is too noisy to threshold directly (confirmed
     /// on-device — reacting to every tick made the badge flicker to
     /// `.mismatch` on ordinary noise dips even during genuine, continuous
     /// owner speech). One step per window, 4 s.
@@ -103,16 +103,16 @@ public final class OwnerContinuityMonitor: @unchecked Sendable {
     private static let targetWindowSeconds: Double = 4.0
 
     /// The least speech, in milliseconds of the 4 s window, that a window must
-    /// hold to be scored: the gate of `speechDetector` (Silero VAD, a 32 ms chunk
+    /// hold to be scored: the gate of `speechDetector` (the speech detector model, a 32 ms chunk
     /// counts at a probability of 0.5). The bars above are set on windows of
     /// speech, and a window without enough of it is not a sample of anybody's
     /// voice, so the gate keeps it out of the score: an owner who listens in a
     /// car, a street or a café is not scored.
     ///
-    /// The value is set offline on 4 s windows, with the Silero model and
-    /// threshold of the voice bundle, on windows of read speech (LibriSpeech and
-    /// MLS Italian, clean and with room reverb and noise) and on windows of noise
-    /// without voices (MUSAN and DNS-challenge Freesound noise and pink noise, at
+    /// The value is set offline on 4 s windows, with the speech detector model and
+    /// threshold of the voice bundle, on windows of read speech (public
+    /// recordings, clean and with room reverb and noise) and on windows of noise
+    /// without voices (public noise recordings and pink noise, at
     /// several levels).
     static let minSpeechMs = 1_500
 
@@ -186,7 +186,7 @@ public final class OwnerContinuityMonitor: @unchecked Sendable {
     /// cross-thread callback in this codebase.
     public var onStateChanged: ((State) -> Void)?
 
-    /// - Parameter speechDetector: the speech gate, see `minSpeechMs`. The default is the Silero VAD of the
+    /// - Parameter speechDetector: the speech gate, see `minSpeechMs`. The default is the speech detector model of the
     ///   voice bundle, shared by the app.
     /// - Parameter learner: learns the owner's template from the windows of the calls, see the type's doc. `nil` (the
     ///   default) leaves the monitor as a scorer of the template the verifier already has.

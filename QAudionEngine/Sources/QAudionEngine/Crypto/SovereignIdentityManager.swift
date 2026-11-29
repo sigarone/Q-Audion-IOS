@@ -33,7 +33,7 @@ public final class SovereignIdentityManager {
 
         /// Zeroize private key material from memory.
         ///
-        /// SECURITY H-11: the previous implementation wrote through
+        /// The previous implementation wrote through
         /// `UnsafeMutableRawPointer(mutating:)` derived from a read-only
         /// `withUnsafeBytes` buffer. Mutating a buffer obtained from the
         /// immutable accessor is undefined behaviour — the compiler may

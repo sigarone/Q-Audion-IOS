@@ -137,7 +137,7 @@ public final class TelemetryService {
     // (`SealedTelemetryService.enabled`) both gate this exact wire
     // stream behind an `operationalDiagnosticsEnabled` opt-in that
     // defaults to false. iOS never got the equivalent gate — this
-    // pump ran unconditionally from app launch (audit 2026-08-19).
+    // pump ran unconditionally from app launch.
     // Mirrors Desktop's shape: the UserDefaults flag decides whether
     // start() actually arms the timer/pubkey-fetch; setEnabled(_:)
     // is the runtime kill-switch a Settings toggle calls.

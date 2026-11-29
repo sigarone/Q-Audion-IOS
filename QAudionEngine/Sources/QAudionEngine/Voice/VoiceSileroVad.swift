@@ -1,7 +1,7 @@
 import Foundation
 import OnnxRuntimeBindings
 
-/// Silero VAD on ONNX Runtime's CPU execution provider with one intra-op thread (no other provider is appended, and the
+/// The speech detector model on ONNX Runtime's CPU execution provider with one intra-op thread (no other provider is appended, and the
 /// sequential execution mode leaves the inter-op pool unused). Each step takes 512 samples prefixed with the last 64
 /// samples of the previous chunk, plus the recurrent state of shape [2, 1, 128].
 final class SileroVadRunner: VoiceVadModel {

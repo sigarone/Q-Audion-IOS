@@ -1,7 +1,7 @@
 import XCTest
 @testable import QAudionEngine
 
-/// W-ROUTETIERDWELL (2026-08-26, best-practices audit item 3) — pins the
+/// W-ROUTETIERDWELL — pins the
 /// multi-poll dwell confirmation added to route-tier reclassification so a
 /// single noisy candidate-pair stat can no longer swing the outgoing video
 /// sender ceiling 4.5x, mirroring `evaluateBackpressure`'s existing

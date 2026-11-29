@@ -8,8 +8,8 @@ public enum VoiceCallWiring {
         VoiceProcess.shared.cancelPostCallWork()
     }
 
-    /// Where the lines of the log go, and whether the per-call lines are written for this account (the `voice.diag_lines` flag of the
-    /// account). The id-free daily counters are written whatever the second closure says, whenever the engine runs.
+    /// Where the lines of the log go, and whether the per-call lines are written for this account (diagnostic lines
+    /// on). The id-free daily counters are written whatever the second closure says, whenever the engine runs.
     public static func setLogging(sink: @escaping (String) -> Void, diagLinesEnabled: @escaping () -> Bool) {
         VoiceProcess.shared.setLogging(sink: sink, diagLinesEnabled: diagLinesEnabled)
     }
@@ -43,9 +43,9 @@ public enum VoiceCallWiring {
     /// True while the flag of the contact-voice check is on.
     public static var isEnabled: Bool { VoiceFeature.isEnabled }
 
-    /// What a call reads once, at its start: whether the check may run (the owner setting AND the entitlement) and the enrolled voice
+    /// What a call reads once, at its start: whether the check may run (the owner setting AND the availability) and the enrolled voice
     /// template of the owner, used only for a diagnostic counter and never in a decision. Until installed the check is off.
-    /// `available` tells whether the check is available to the account at all (the entitlement), apart from the owner choice.
+    /// `available` tells whether the check is available at all, apart from the owner choice.
     public static func setOwnerPolicy(
         ownerOn: @escaping () -> Bool, ownerTemplate: @escaping () -> [Float]?, available: @escaping () -> Bool = { false }
     ) {

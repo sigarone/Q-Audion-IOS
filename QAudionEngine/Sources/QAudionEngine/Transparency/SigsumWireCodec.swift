@@ -1,6 +1,6 @@
 import Foundation
 
-/// TRUST-1 residual — ASCII `Key=Value\n` wire codec for the Sigsum log
+/// Residual — ASCII `Key=Value\n` wire codec for the Sigsum log
 /// HTTP protocol (`log.md` §3) and the packaged "sigsum proof" bundle
 /// format (`sigsum-proof.md`). Byte formats below (field order, hex vs.
 /// decimal, the double-newline block separators in the proof-bundle

@@ -156,8 +156,7 @@ struct ContactDetailScreen: View {
             // state) — without this guard a rotated/unaccepted identity
             // could be self-attested "verified" via this shortcut alone,
             // producing a contacts-list/badge that says low-risk while the
-            // card right below still shows the 🚨 alarm (adversarial-review
-            // finding, confirmed).
+            // card right below still shows the 🚨 alarm.
             SasVerifySheet(peerName: item.displayName, onVerified: { method in
                 guard let eval = trustEval, eval.state != .identityChanged,
                       !eval.safetyNumber.fingerprintHex.isEmpty else { return }

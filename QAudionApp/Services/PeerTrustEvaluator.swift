@@ -230,8 +230,7 @@ public enum PeerTrustEvaluator {
     /// ever checks the legacy bare-contactId account (this screen has no
     /// device-id context), so accepting a rotation here must only reset
     /// THAT account — a full-peer wipe would also silently discard any
-    /// real per-device pins established by call-handshake verification
-    /// (adversarial-review finding, confirmed).
+    /// real per-device pins established by call-handshake verification.
     ///
     /// W-ASSURANCE/W-FLOOR (design brief: "cleared unconditionally on any
     /// peer identity change... rely on it, don't duplicate the logic"): the

@@ -13,6 +13,16 @@ final class VoiceDisplayRulesTests: XCTestCase {
 
     override func setUpWithError() throws {
         c = try VoiceScoringKat.constants()
+        // These scenarios name the rules with round numbers: the evidence thresholds are set here and do not follow the fitted
+        // values of the bundle (stage 7 covers the bundle's own values on generated event lists).
+        c.evidence.tDiffers = 11.5
+        c.evidence.tMatch = 6.0
+        c.evidence.deltaNew = 3.0
+        c.evidence.mMin = 3.0
+        c.evidence.maxBlock = 4
+        c.evidence.negMin = 4
+        c.evidence.tailSlope = 1.0
+        c.callLocal.tailSlope = 1.0
     }
 
     private func verify() -> VoiceCallMachine {

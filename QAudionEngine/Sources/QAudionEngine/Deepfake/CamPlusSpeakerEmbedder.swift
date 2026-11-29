@@ -5,8 +5,7 @@ import CryptoKit
 import OnnxRuntimeBindings
 #endif
 
-/// ONNX Runtime-backed speaker-embedding extractor — CAM++ (Alibaba
-/// 3D-Speaker / ModelScope, Apache-2.0), the model behind the "voce remota"
+/// ONNX Runtime-backed speaker-embedding extractor, the model behind the "voce remota"
 /// (per-contact) and "voce storica" (owner Voice-as-Key) continuity shields.
 ///
 /// 2026-08-01 iOS port of the already-shipped Android integration
@@ -21,7 +20,7 @@ import OnnxRuntimeBindings
 /// `trustedHashes`-style check, `ORTEnv`/`ORTSessionOptions`, CoreML EP
 /// appended in a non-fatal nested `do`/`catch`, gated
 /// `#if !targetEnvironment(simulator)`) — SAME asset Android already uses
-/// (`campplus_sv_voxceleb_16k.onnx`, identical SHA-256), loaded through the
+/// (the same model file, identical SHA-256), loaded through the
 /// same generic `ORTSession` API, no CoreML `.mlmodel` conversion needed.
 ///
 /// Thread-safety: mirrors `DeepfakeClassifier`'s pattern exactly — an
@@ -58,8 +57,8 @@ public final class CamPlusSpeakerEmbedder: @unchecked Sendable {
 
     /// SHA-256 of the model asset — SAME file, SAME hash Android pinned
     /// (`CamPlusSpeakerEmbedder.kt`'s `TRUSTED_HASH`), computed at Android
-    /// integration time (2026-07-31) from github.com/k2-fsa/sherpa-onnx's
-    /// "speaker-recongition-models" release. Any mismatch (corrupted asset,
+    /// integration time (2026-07-31) from the release Android used.
+    /// Any mismatch (corrupted asset,
     /// tampered build) refuses to load rather than silently running an
     /// unverified model.
     private static let trustedHash = "357a834f702b80161e5b981182c038e18553c1f2ca752ed6cec2052365d4129b"
@@ -121,7 +120,7 @@ public final class CamPlusSpeakerEmbedder: @unchecked Sendable {
         return kept
     }
 
-    /// Compute an L2-normalized 512-dim CAM++ speaker embedding from PCM
+    /// Compute an L2-normalized 512-dim speaker embedding from PCM
     /// already at `KaldiFbankExtractor.sampleRate` (16kHz) — resample BEFORE
     /// calling this, same contract as the Android `embed(pcm16k:)`.
     ///

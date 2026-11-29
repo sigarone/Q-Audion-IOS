@@ -439,7 +439,7 @@ public final class PeerIdentityPinStore {
     /// ALSO discard per-device pins established by real, cryptographically
     /// verified call handshakes (`AppState.commitTofuPinForDevice`) — pins
     /// the passive screen never showed as changed and the user never
-    /// consented to reset. Adversarial-review finding, confirmed: accepting
+    /// consented to reset. Confirmed: accepting
     /// a rotation the user was warned about for "this identity" must not
     /// have a blast radius of "every device pin this peer ever had."
     public func wipeLegacyOnly(contactId: String) {

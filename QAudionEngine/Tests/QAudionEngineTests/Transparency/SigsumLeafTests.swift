@@ -2,7 +2,7 @@ import XCTest
 import CryptoKit
 @testable import QAudionEngine
 
-/// TRUST-1 residual. Mirrors Android's
+/// Residual. Mirrors Android's
 /// `SigsumProofTest.computeLeafIsDeterministicAndDomainSeparated` (the same
 /// preimage layout, ported byte-for-byte — see `SigsumLeaf`'s kdoc) plus a
 /// hand-computed byte-layout KAT so the field order/length is pinned, not

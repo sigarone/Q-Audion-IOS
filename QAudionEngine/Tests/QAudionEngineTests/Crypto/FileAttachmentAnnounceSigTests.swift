@@ -2,7 +2,7 @@ import XCTest
 import CryptoKit
 @testable import QAudionEngine
 
-/// ATT-1 (`docs/security/CRYPTO_PROTOCOL_AUDIT_2026-09-01.md` backlog item 1)
+/// ATT-1
 /// — first-principles sign/verify round-trip and negative tests for
 /// `FileAttachmentAnnounceSig` (the announce envelope's new optional Ed25519
 /// signature) plus the wire-envelope codec's new `sg` field.

@@ -33,7 +33,7 @@ import QAudionEngine
 // into the bounded backlog (drop-oldest, counted) and does no upload work at all until the
 // back-off window has passed.
 
-/// SECURITY C-10 consent flag, readable from any thread (UserDefaults is thread-safe).
+/// Consent flag, readable from any thread (UserDefaults is thread-safe).
 /// `LiveLogStreamer.consentKey` / `isEnabled` forward here, unchanged.
 enum LiveLogConsent {
     static let key: String = "qaudion.diagnostics.liveStreamEnabled"
@@ -183,7 +183,7 @@ actor LiveLogWorker {
         }
     }
 
-    /// SECURITY C-10 -- consent withdrawal is immediate: the loop, the path monitor and the
+    /// Consent withdrawal is immediate: the loop, the path monitor and the
     /// buffered (already redacted) lines are dropped. The read cursor falls back to what the
     /// server confirmed, so re-enabling later resumes exactly where shipping stopped.
     func stop(epoch: Int) {
@@ -259,7 +259,7 @@ actor LiveLogWorker {
 
     private func tick(runEpoch expected: Int) async {
         guard let cfg = config else { return }
-        // Consent is re-read on every tick (SECURITY C-10): withdrawing it stops shipping at the
+        // Consent is re-read on every tick: withdrawing it stops shipping at the
         // next tick even if `stop` has not reached this actor yet.
         guard LiveLogConsent.isEnabled else { return }
 
@@ -285,7 +285,7 @@ actor LiveLogWorker {
         restoreFromDiskOnce(owner: owner)
         await collect(expected: expected)
         guard runEpoch == expected else { return }
-        // SECURITY C-10 -- the auth read and the collection above each hopped through the main
+        // The auth read and the collection above each hopped through the main
         // thread, which can be busy for seconds, and `stop` reaches this actor through a main-actor
         // task of its own. The consent written by `setEnabled(false)` is already visible here, so
         // it is read again immediately before an upload can start: withdrawing consent must not
@@ -375,7 +375,7 @@ actor LiveLogWorker {
         let provider = cfg.authProvider
         let epochAtStart: Int = runEpoch
         let fresh: AuthSnapshot = await provider()
-        // A `stop` that landed during the main-actor hop already dropped the cache (SECURITY C-10):
+        // A `stop` that landed during the main-actor hop already dropped the cache:
         // do not put the token back behind it.
         if runEpoch == epochAtStart {
             cachedAuth = fresh
@@ -440,7 +440,7 @@ actor LiveLogWorker {
             let budget: Int = LiveLogBlob.linesByteBudget(header: header, maxBytes: cfg.maxChunkBytes)
             guard let batch = backlog.peekBatch(maxLines: cfg.maxLinesPerChunk, byteBudget: budget) else { return }
             let newData: Data = LiveLogBlob.chunkData(header: header, lines: batch.lines, maxBytes: cfg.maxChunkBytes)
-            // SECURITY L-6 -- never the raw user id in the file name: an HMAC keyed by the per-boot
+            // Never the raw user id in the file name: an HMAC keyed by the per-boot
             // session id, stable within a session.
             if userTagFor != auth.userId {
                 userTag = LiveLogWorker.sessionScopedTag(userId: auth.userId, sessionKey: cfg.bootSessionId)
@@ -522,7 +522,7 @@ actor LiveLogWorker {
                                lastSeq: Int64,
                                runEpoch expected: Int,
                                isRetryAfterRefresh: Bool) async {
-        // SECURITY C-10 -- last gate before anything is built or sent, for the first attempt (it
+        // Last gate before anything is built or sent, for the first attempt (it
         // starts in a task of its own, after the tick that launched it) and for the retry after a
         // 401 refresh (which awaited the main thread twice). A stopped run does nothing; the
         // consent flag alone (stop not yet delivered) also ends this chunk without a failure.
@@ -723,7 +723,7 @@ actor LiveLogWorker {
         }
     }
 
-    /// SECURITY L-6 -- HMAC-SHA256(userId) keyed by the per-boot session UUID, hex, first 8
+    /// HMAC-SHA256(userId) keyed by the per-boot session UUID, hex, first 8
     /// chars. Stable per session so the `qaudion-live-<tag>-<session>-<seq>` grep still groups
     /// a session's chunks, but the tag reveals nothing about the user id and differs every boot.
     private static func sessionScopedTag(userId: String, sessionKey: String) -> String {

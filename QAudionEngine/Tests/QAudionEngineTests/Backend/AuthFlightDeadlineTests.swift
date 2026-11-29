@@ -776,7 +776,7 @@ final class AuthFlightDeadlineTests: XCTestCase {
         XCTAssertEqual(renews.calls, 1)
     }
 
-    /// Review of #164, finding 3 (mutant "the zombie's renew success clears the cooldown"
+    /// Review of #164, (mutant "the zombie's renew success clears the cooldown"
     /// survived): a newer flight started the renew cooldown, THEN the zombie's renew answers
     /// with SUCCESS. A success normally lifts the cooldown, but not one written by a flight the
     /// coordinator already gave up on: the newer flight's verdict stands.
@@ -825,7 +825,7 @@ final class AuthFlightDeadlineTests: XCTestCase {
 
     // MARK: - (6) a late refresh SUCCESS proves the token spent, even when it cannot be stored
 
-    /// Review of #164, finding 2: the abandoned flight's late answer is a SUCCESS (the server
+    /// Review of #164, the abandoned flight's late answer is a SUCCESS (the server
     /// rotated the pair, R0 is spent) but the store cannot be written (locked Keychain). The
     /// token it sent must still be remembered as dead, or the next caller presents R0 again:
     /// a reuse event on the server. (A late REJECTION is deliberately not remembered, see (5).)

@@ -3,7 +3,7 @@ import UIKit
 import QAudionEngine
 
 final class AuthService {
-    // SECURITY C-5 + M-2 — access/refresh tokens now live in the iOS
+    // Access/refresh tokens now live in the iOS
     // Keychain via `TokenVault`, not UserDefaults. These string keys are
     // kept ONLY for the one-time migration (and because AppState's
     // device-renew fallback still writes the raw UserDefaults keys; the
@@ -133,7 +133,7 @@ final class AuthService {
     }
 
     func saveCredentials(_ creds: AuthCredentials) {
-        // SECURITY C-5 + W-USERID-PLAINTEXT — tokens AND userId → Keychain
+        // + W-USERID-PLAINTEXT — tokens AND userId → Keychain
         // (userId is PII tying local data to a real account, not "just an
         // identifier"; see TokenVault.saveUserId doc). deviceId is written
         // to the Keychain (SEC-DEVICEID-REINSTALL) so it survives an app
@@ -155,7 +155,7 @@ final class AuthService {
         TokenVault.saveAccessToken(token)
     }
 
-    /// SECURITY H-2 — persist a refreshed token pair so a cold start
+    /// Persist a refreshed token pair so a cold start
     /// never reloads a stale token from the Keychain.
     func saveRefreshToken(_ token: String) {
         TokenVault.saveRefreshToken(token)

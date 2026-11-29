@@ -66,9 +66,10 @@ public enum PrivacyGate {
         return readBoolWithDefault(keyPresence, default: true)
     }
 
-    /// Default true — banner body shows full message preview.
+    /// Default false: a banner says "Nuovo messaggio" with no text of the message, like the notification of the push path. A choice the
+    /// user stored is kept, in either direction.
     public static var messagePreviewInNotifications: Bool {
-        return readBoolWithDefault(keyMessagePreview, default: true)
+        return readBoolWithDefault(keyMessagePreview, default: false)
     }
 
     /// Default ON. When on, the app hides content from app-switcher
@@ -80,12 +81,12 @@ public enum PrivacyGate {
     /// only changes what a user who never opened Settings gets. Only the
     /// DEFAULT moves; `readSecureBoolWithDefault` still returns whatever an
     /// existing explicit choice was, in either direction.
-    /// SECURITY M-28: Keychain-backed (security-affecting flag).
+    /// Keychain-backed (security-affecting flag).
     public static var screenshotProtectionEnabled: Bool {
         return readSecureBoolWithDefault(keyScreenshotProtection, default: true)
     }
 
-    /// MASVS-AUTH remediation (2026-08-21, A1b/I4) — the default (used only
+    /// The default (used only
     /// when the user has never explicitly chosen; `readSecureBoolWithDefault`
     /// already distinguishes that from an explicit `false`) now mirrors
     /// device capability: on wherever Face ID/Touch ID/passcode is actually
@@ -94,7 +95,7 @@ public enum PrivacyGate {
     /// the device can't satisfy, and never overrides an explicit prior choice
     /// either way. Prompts biometric/passcode after the grace period elapses
     /// while in background.
-    /// SECURITY M-28: Keychain-backed (security-affecting flag).
+    /// Keychain-backed (security-affecting flag).
     public static var appLockEnabled: Bool {
         // Reverted 2026-08-21 — defaulting this to
         // KeychainProtectionPolicy.shared.isAuthenticationAvailable (device
@@ -110,7 +111,7 @@ public enum PrivacyGate {
 
     /// Background grace period before lock triggers, in milliseconds.
     /// Default 60 000 (1 min).
-    /// SECURITY M-28: Keychain-backed (security-affecting flag).
+    /// Keychain-backed (security-affecting flag).
     public static var appLockTimeoutMs: Int {
         let v = readSecureInt(keyAppLockTimeoutMs)
         return v > 0 ? v : 60_000
@@ -154,15 +155,15 @@ public enum PrivacyGate {
         UserDefaults.standard.set(value, forKey: keyMessagePreview)
     }
     public static func setScreenshotProtectionEnabled(_ value: Bool) {
-        // SECURITY M-28: Keychain-backed.
+        // Keychain-backed.
         writeSecureBool(keyScreenshotProtection, value)
-        // SECURITY L-8: audit-parity log line.
+        // Audit-parity log line.
         let line: String = "PrivacyGate.screenshotProtection=" + String(value)
         RTLog.info("settings", line)
         // W-APPSTORAGEDEADLOCK — the app root used to read this flag via
         // `@AppStorage("qaudion.privacy.screenshot_protection")`, a plain
         // UserDefaults key. That was already disconnected from the real
-        // value (Keychain-backed, per SECURITY M-28 above — the toggle
+        // value (Keychain-backed, per above — the toggle
         // never actually updated what @AppStorage was reading), and
         // separately, @AppStorage installs SwiftUI's own UserDefaults-
         // change observer for the ENTIRE app root regardless — root-caused
@@ -181,16 +182,16 @@ public enum PrivacyGate {
         NotificationCenter.default.post(name: .screenshotProtectionDidChange, object: nil)
     }
     public static func setAppLockEnabled(_ value: Bool) {
-        // SECURITY M-28: Keychain-backed.
+        // Keychain-backed.
         writeSecureBool(keyAppLockEnabled, value)
-        // SECURITY L-8: audit-parity log line.
+        // Audit-parity log line.
         let line: String = "PrivacyGate.appLock=" + String(value)
         RTLog.info("settings", line)
     }
     public static func setAppLockTimeoutMs(_ value: Int) {
-        // SECURITY M-28: Keychain-backed.
+        // Keychain-backed.
         writeSecureInt(keyAppLockTimeoutMs, value)
-        // SECURITY L-8: audit-parity log line.
+        // Audit-parity log line.
         let line: String = "PrivacyGate.appLockTimeoutMs=" + String(value)
         RTLog.info("settings", line)
     }
@@ -207,7 +208,7 @@ public enum PrivacyGate {
         return fallback
     }
 
-    // MARK: - SECURITY M-28 Keychain-backed security flags
+    // MARK: - Keychain-backed security flags
     //
     // Only the security-affecting flags (appLockEnabled,
     // appLockTimeoutMs, screenshotProtection) are stored here. The
@@ -264,7 +265,7 @@ public enum PrivacyGate {
         return Int(Int64(littleEndian: raw))
     }
 
-    /// SECURITY F-2: atomic write. The old `SecItemDelete` then
+    /// Atomic write. The old `SecItemDelete` then
     /// `SecItemAdd` (status ignored) could lose the
     /// `AfterFirstUnlockThisDeviceOnly` accessibility class if the add
     /// silently failed (e.g. `errSecInteractionNotAllowed` while the
@@ -302,7 +303,7 @@ public enum PrivacyGate {
         logIfFailed("reset", account: account, status: addStatus)
     }
 
-    /// SECURITY F-2: surface a failed keychain write instead of
+    /// Surface a failed keychain write instead of
     /// swallowing it. Log string built into a single `let line: String`
     /// outside any closure (CLAUDE.md Swift-6 type-checker trap).
     private static func logIfFailed(_ op: String,

@@ -1,7 +1,7 @@
 import Foundation
 import CryptoKit
 
-/// TRUST-1 residual — core Sigsum wire types plus the namespace-separated
+/// Residual — core Sigsum wire types plus the namespace-separated
 /// Ed25519 signing/verification primitives from `sigsum.org/sigsum-go`'s
 /// `pkg/types` (`leaf.go`, `tree_head.go`) and `pkg/crypto` (`crypto.go`,
 /// `AttachNamespace`). Every constant and byte layout below was read

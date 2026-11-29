@@ -45,7 +45,7 @@ let package = Package(
         // ios-testflight.yml). QAudionEngine's own swift-tools-version (5.9, top of
         // this file) is unaffected — a package can depend on a higher-swift-tools-
         // version package as long as the actual toolchain resolves it.
-        // MASVS I5 (2026-08-21) — switched from `from:` to `exact:`, matching
+        // Switched from `from:` to `exact:`, matching
         // onnxruntime-spm's own pin below and every other dependency in this
         // manifest that has a committed Package.resolved to anchor an exact
         // version against (`from:` lets a future `swift package update` drift
@@ -254,16 +254,10 @@ let package = Package(
             resources: [
                 .copy("Resources/aasist_raw_base_maxdata_int8.onnx"),
                 .copy("Resources/aasist_raw_small_distill_int8.onnx"),
-                // 2026-08-01: CAM++ speaker embedder (Tier 1/Tier 2 voice
-                // verification) — SAME asset Android already ships
-                // (qaudion-engine/src/main/assets/models/campplus_sv_voxceleb_16k.onnx),
+                // 2026-08-01: speaker embedding model (Tier 1/Tier 2 voice
+                // verification) — SAME asset Android already ships,
                 // SHA-256 pinned in CamPlusSpeakerEmbedder.swift.
                 .copy("Resources/campplus_sv_voxceleb_16k.onnx"),
-                // 2026-09-02: AS-Norm impostor cohort for SpeakerCohortNormalizer
-                // (RemoteSpeakerChangeMonitor's score feed) — SAME bytes Android
-                // ships at qaudion-engine/src/main/assets/models/speaker_cohort_v1.bin
-                // (80 x 512 float32 LE prototypes, no header). See that class's kdoc.
-                .copy("Resources/speaker_cohort_v1.bin"),
                 // Entitlement (EGT) signing pubkey pinned as a build asset,
                 // design doc §3.5 — SAME bytes Android ships at
                 // app/src/main/assets/bcrypto_entitlement_pubkey.pem.
@@ -272,7 +266,7 @@ let package = Package(
                 // EntitlementPublicKey.swift; the ship-guard for swapping it
                 // is EntitlementPublicKeyTests, currently skipped on purpose.
                 .copy("Resources/bcrypto_entitlement_pubkey.pem"),
-                // TRUST-2 (CRYPTO_PROTOCOL_AUDIT_2026-09-01.md) — DEDICATED
+                //  — DEDICATED
                 // remote-wipe signing pubkey, deliberately a SEPARATE key
                 // from the entitlement one above (different purpose,
                 // different blast radius). Loaded by
@@ -280,7 +274,7 @@ let package = Package(
                 // discipline as bcrypto_entitlement_pubkey.pem — see that
                 // file's kdoc.
                 .copy("Resources/wipe_signing_pubkey.pem"),
-                // Voice front-end bundle (constants, fbank tables, Silero VAD and its licence, MANIFEST.sha256). The
+                // Voice front-end bundle (constants, fbank tables, the speech detector model and its licence, MANIFEST.sha256). The
                 // loader checks the SHA-256 of each file against the pins in VoiceBundle.swift before it uses it.
                 .copy("Resources/voice")
             ]

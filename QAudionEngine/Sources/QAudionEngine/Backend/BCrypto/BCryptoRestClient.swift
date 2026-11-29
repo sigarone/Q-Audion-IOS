@@ -157,11 +157,11 @@ public final class BCryptoRestClient {
     ///   `sessionConfig.protocolClasses`. `nil` for every real caller in
     ///   every configuration, so this has no production effect (unlike
     ///   `acceptSelfSignedCerts` below, which IS a real DEBUG-only security
-    ///   trade-off — SECURITY H-1 — and stays gated).
+    ///   trade-off — and stays gated).
     public init(config: BackendConfig, testURLProtocolClasses: [AnyClass]? = nil) {
         self.primaryServerUrl = config.serverUrl
         self._config = config
-        // SECURITY H-1 — `acceptSelfSignedCerts` is honoured ONLY in
+        // `acceptSelfSignedCerts` is honoured ONLY in
         // DEBUG builds (local dev / unit tests against a self-signed
         // staging box). Release builds NEVER instantiate
         // `SelfSignedCertDelegate`; they fall through to cert pinning
@@ -195,7 +195,7 @@ public final class BCryptoRestClient {
         // out: `testURLProtocolClasses` is nil for every real caller in both
         // configurations, so this has zero effect outside tests either way.
         // The self-signed-cert/cert-pinning delegate choice below stays
-        // Release-gated as originally intended (SECURITY H-1) — this only
+        // Release-gated as originally intended — this only
         // moves the unrelated test-injection hook, not that security logic.
         if let testProtocols = testURLProtocolClasses {
             sessionConfig.protocolClasses = testProtocols
@@ -939,7 +939,7 @@ public extension BCryptoError {
 
 // MARK: - Certificate Pinning Delegate
 
-// SECURITY C-6 — internal (not `private`) so `BCryptoWebSocketClient`
+// Internal (not `private`) so `BCryptoWebSocketClient`
 // in the same module reuses this exact DER-SHA256 pinning logic for
 // the WS `URLSession` instead of running with no pinning at all.
 final class CertPinningDelegate: NSObject, URLSessionDelegate {
@@ -973,7 +973,7 @@ final class CertPinningDelegate: NSObject, URLSessionDelegate {
             return
         }
 
-        // IOS-MEDIUM (audit 2026-06-12): require the system's standard trust
+        // IOS-MEDIUM: require the system's standard trust
         // evaluation to PASS before the pin check. The serverTrust carried by a
         // URLSession server-trust challenge already has the default SSL policy
         // (hostname + validity + chain-to-trusted-anchor) attached, so this
@@ -1013,7 +1013,7 @@ final class CertPinningDelegate: NSObject, URLSessionDelegate {
 
 // MARK: - Self-Signed Cert Delegate
 
-// SECURITY H-1 — DEBUG-only. This delegate blindly trusts any server
+// DEBUG-only. This delegate blindly trusts any server
 // cert; compiling it into a Release build would be a permanent MITM
 // backdoor. The `#if DEBUG` guard guarantees Release binaries cannot
 // even reference it.

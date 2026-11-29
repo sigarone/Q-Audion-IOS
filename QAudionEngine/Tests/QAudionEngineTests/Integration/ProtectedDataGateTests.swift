@@ -13,16 +13,12 @@ final class ProtectedDataGateTests: XCTestCase {
 
     private func makeVerifier(protectedData: ProtectedDataFlag) throws -> ContactVoiceVerifier {
         let noTimer: BackgroundAwareTimer.Arm = { _, _, _, _ in {} }
-        let embedder = DeterministicTestEmbedder()
-        let tone: [Float] = (0..<16_000).map { Float(0.5 * sin(2 * Double.pi * 440 * Double($0) / 16_000)) }
-        let store = VoiceprintStore(backing: InMemoryVoiceprintBacking())
-        store.save(contactId: "alice", template: try embedder.embed(pcm16kMono: tone))
         let verifier = ContactVoiceVerifier(
-            embedder: embedder, store: store, cohortNormalizer: nil, backgroundFlag: AppBackgroundFlag(),
+            backgroundFlag: AppBackgroundFlag(),
             protectedData: protectedData, foregroundIntervalSeconds: 3, backgroundIntervalSeconds: 10,
             armTimer: noTimer)
         verifier.setActiveContact("alice")
-        for _ in 0..<(SpeakerVerifier.verificationWindowSamples / AudioConstants.samplesPerFrame + 10) {
+        for _ in 0..<(2 * SpeakerVerifier.nativeSampleRate / AudioConstants.samplesPerFrame + 10) {
             verifier.feedContinuous(TestAudioHelpers.makeSinePCM(frequency: 440, sampleCount: AudioConstants.samplesPerFrame))
         }
         return verifier

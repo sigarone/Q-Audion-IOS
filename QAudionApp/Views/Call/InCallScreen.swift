@@ -427,17 +427,7 @@ struct InCallScreen: View {
     let onReportProblem: (() -> Void)?
     /// Reduces the call to the bar on top of the app. Drawn top left, before the report button. nil hides it.
     let onMinimize: (() -> Void)?
-    /// Item 5 (2026-07-31 InCallScreen Android→iOS port) — rolling window
-    /// of RAW per-frame Guardian confidence samples. It draws the wave of
-    /// `VoiceGuardCard` as a trend, but only while the wave has no reference
-    /// spectrum to overlay the live one on (the opening seconds of a call, or
-    /// after the reference was dropped). Once the call has a reference the wave
-    /// is the overlay of the two spectra, whatever this history holds, so an
-    /// empty history is not a flat trace any more. With no history and no
-    /// verdict level yet the card shows "Ascolto della voce in corso"; with a level it
-    /// shows the verdict (and the overlay, or a flat trace when there is
-    /// nothing to overlay either). See `AppState.voiceConfidenceHistory`'s doc
-    /// for the source.
+    /// Rolling window of RAW per-frame Guardian confidence samples. See `AppState.voiceConfidenceHistory`'s doc for the source.
     let voiceConfidenceHistory: [Float]
     /// "Voce storica" — the PEER's self-reported
     /// `AppState.peerOwnerContinuityLevel`: does THEIR live voice still
@@ -455,16 +445,6 @@ struct InCallScreen: View {
     /// own — Android doesn't show one either).
     let peerOwnerContinuityLevel: VoiceContinuityLevel
 
-    /// "Interlocutore cambiato" — is the voice arriving now still the voice
-    /// this call started with, published as `AppState.speakerChangeVerdict`.
-    ///
-    /// Its own shield rather than a colour change on the one next to it:
-    /// "the voice changed during this call" and "the voice does not match
-    /// the template I stored for this contact" are different claims resting
-    /// on different evidence, and collapsing them into one indicator would
-    /// make a strong, self-referential measurement inherit the credibility
-    /// of an absolute threshold never validated against a real impostor.
-    let speakerChange: RemoteSpeakerChangeMonitor.Verdict
     /// WIRE_SPEC 16.4 — the peer holds the call ("In attesa" / "On hold"). The timer and the rest of the call state are
     /// unchanged.
     let peerOnHold: Bool
@@ -535,7 +515,6 @@ struct InCallScreen: View {
          onMinimize: (() -> Void)? = nil,
          voiceConfidenceHistory: [Float] = [],
          peerOwnerContinuityLevel: VoiceContinuityLevel = .unknown,
-         speakerChange: RemoteSpeakerChangeMonitor.Verdict = .init(level: .unknown),
          peerOnHold: Bool = false,
          peerNotAudible: Bool = false) {
         self.peerDisplayName = peerDisplayName
@@ -601,7 +580,6 @@ struct InCallScreen: View {
         self.onMinimize = onMinimize
         self.voiceConfidenceHistory = voiceConfidenceHistory
         self.peerOwnerContinuityLevel = peerOwnerContinuityLevel
-        self.speakerChange = speakerChange
         self.peerOnHold = peerOnHold
         self.peerNotAudible = peerNotAudible
     }
@@ -648,7 +626,7 @@ struct InCallScreen: View {
             }
         }
         // Unified call UI — security sheet aggregates SAS + PQC handshake +
-        // cipher/key/epoch + transport + interpreted voice biometrics.
+        // cipher/key/epoch + transport + interpreted contact voice.
         // Presented as a system sheet (not a custom overlay) so it gets
         // native drag-to-dismiss. Matches the existing sheet convention in
         // this codebase (e.g. ContactDetailScreen's SasVerifySheet): the
@@ -1112,17 +1090,6 @@ struct InCallScreen: View {
                 Spacer().frame(height: 8)
 
                 guardianRibbon.padding(.horizontal, 20)
-
-                // The card is part of the screen only while the monitor's verdict is displayed.
-                if VoiceGuard.showsCard() {
-                    Spacer().frame(height: 6)
-
-                    VoiceGuardCard(confidenceHistory: voiceConfidenceHistory,
-                                   speakerChange: speakerChange,
-                                   voiceSpectrum: voiceSpectrum,
-                                   voiceReference: voiceReference)
-                        .padding(.horizontal, 20)
-                }
 
                 // The contact-voice check: its own card, drawn only while the check runs (nothing while it is off).
                 VoiceCheckCard(contactName: peerDisplayName, onCompareCode: { showSecuritySheet = true })
@@ -1640,16 +1607,6 @@ struct InCallScreen: View {
                                 : String(localized: "incall.shield.voice_key_enabled", defaultValue: "Il contatto ha attivato la Voce-come-chiave sul proprio dispositivo", comment: "Call screen, VoiceOver label of the voice-as-key shield when the contact turned voice-as-key on"))
                     )
                 }
-                // Voice change during this call — shown only once there is something to say. Amber for a possible change, red once
-                // it is confirmed. It follows the same local verdict as the voice check card and says the same words.
-                if let line = VoiceGuard.shieldLine(forChange: speakerChange.level) {
-                    trustShield(
-                        tint: line == .changed ? extras.riskHigh : extras.warning,
-                        asset: "qa.swap",
-                        info: .speakerChange,
-                        accessibilityLabel: VoiceGuardCopy.text(for: line)
-                    )
-                }
                 // An NFC key held in common with this peer, independent of which secret THIS call's session key mixes.
                 if mutualNfcInCommon {
                     trustShield(
@@ -1800,12 +1757,11 @@ struct InCallScreen: View {
     /// style (e.g. `identityChangeBanner`/the SAS panel above) rather than
     /// a verbatim copy of Android's strings.
     enum TrustBadgeInfo {
-        case voiceKey, speakerChange, nfc, psk, sas, pqc, transport
+        case voiceKey, nfc, psk, sas, pqc, transport
 
         var title: String {
             switch self {
             case .voiceKey:         return String(localized: "incall.trust_title.voice_key", defaultValue: "Voce come chiave", comment: "Call screen, title of the popup that explains a trust-bar shield")
-            case .speakerChange:    return VoiceGuardCopy.title
             case .nfc:              return String(localized: "incall.trust_title.nfc", defaultValue: "Chiave di persona in comune", comment: "Call screen, title of the popup that explains a trust-bar shield")
             case .psk:              return String(localized: "incall.trust_title.psk", defaultValue: "Chiave pre-condivisa (PSK)", comment: "Call screen, title of the popup that explains a trust-bar shield")
             case .sas:              return String(localized: "incall.trust_title.sas", defaultValue: "Verifica identità (SAS)", comment: "Call screen, title of the popup that explains a trust-bar shield")
@@ -1830,8 +1786,6 @@ struct InCallScreen: View {
                 return String(localized: "incall.trust_body.voice_key",
                               defaultValue: "Il contatto ha attivato la Voce-come-chiave sul proprio dispositivo. Se durante la chiamata il suo telefono rileva che la voce sul suo microfono non corrisponde più a quella che il telefono ha imparato dalle sue chiamate, questo scudo diventa rosso — segnale che il telefono è passato in un'altra mano. Non è una prova crittografica: è un'informazione che il dispositivo del contatto dichiara di sé stesso.",
                               comment: "Call screen, popup text of the voice-as-key shield")
-            case .speakerChange:
-                return VoiceGuardCopy.infoBody
             case .nfc:
                 return String(localized: "incall.trust_body.nfc",
                               defaultValue: "Tu e il contatto avete in comune un segreto scambiato di persona, avvicinando i telefoni (NFC) o inquadrando il codice QR con il Bluetooth attivo. Indipendente da quale chiave stia effettivamente usando questa specifica chiamata.",
@@ -2591,7 +2545,7 @@ struct InCallScreen: View {
     // epoch/rekey (epoch shown only when `keyEpoch != nil`; no live rekey
     // countdown hook exists as of this pass — see `keyEpoch` doc comment —
     // so it is omitted rather than fabricated), transport, and INTERPRETED
-    // voice biometrics (reusing the same display/status helpers as
+    // contact voice (reusing the same display/status helpers as
     // `guardianRibbon` so the two surfaces never disagree).
 
     /// Title of the voice section: just "Voce · <name>". It used to say

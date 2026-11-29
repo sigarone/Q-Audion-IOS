@@ -2,9 +2,9 @@ import Foundation
 import QAudionEngine
 import UIKit
 
-/// W417 — Opt-in real-time telemetry pump (SECURITY C-10).
+/// W417 — Opt-in real-time telemetry pump.
 ///
-/// **Consent gate (SECURITY C-10):** this streamer uploads runtime
+/// **Consent gate:** this streamer uploads runtime
 /// log chunks to the server. Doing that without explicit user consent
 /// is a privacy violation. `start(...)` therefore checks the
 /// UserDefaults bool `qaudion.diagnostics.liveStreamEnabled` and does
@@ -33,7 +33,7 @@ import UIKit
 ///   `qaudion-live-<sessionHmac8>-<bootSession>-<seqZeroPad6>.log`
 /// The maintainer reconstructs the timeline by listing files
 /// matching the prefix sorted by name. The user-id prefix is an
-/// HMAC (SECURITY L-6) so the server cannot enumerate logs by raw
+/// HMAC so the server cannot enumerate logs by raw
 /// user id.
 ///
 /// **API design — IMPORTANT:** `start()` takes PRIMITIVE values plus
@@ -75,14 +75,14 @@ public final class LiveLogStreamer {
 
     public static let shared = LiveLogStreamer()
 
-    /// SECURITY C-10 — UserDefaults bool that gates ALL telemetry
+    /// UserDefaults bool that gates ALL telemetry
     /// upload. Absent / false ⇒ the pump is fully inert. A future
     /// Settings toggle flips it through `setEnabled(_:)`.
     public static let consentKey: String = LiveLogConsent.key
 
-    /// SECURITY C-10 — current consent state.
+    /// Current consent state.
     ///
-    /// MASVS-PRIVACY remediation (2026-08-20): an EXPLICIT user choice
+    /// An EXPLICIT user choice
     /// (Settings → Diagnostica → toggle → `setEnabled`) always wins. When
     /// the user has never chosen, the default is now unconditionally
     /// `false` on EVERY build channel — including TestFlight. Before this
@@ -91,16 +91,15 @@ public final class LiveLogStreamer {
     /// `CLAUDE.md`), with `setEnabled()` having zero reachable UI call
     /// sites anywhere in the app — i.e. the pump was silently on for every
     /// real user with no way to see or disable it, contradicting this very
-    /// file's "opt-in" framing. See
-    /// the MASVS-PRIVACY remediation of 2026-08-20 (assessment §1.1) for
-    /// the full writeup. A real Settings toggle now exists (`PrivacySettingsScreen`,
+    /// file's "opt-in" framing.
+    /// A real Settings toggle now exists (`PrivacySettingsScreen`,
     /// "Log diagnostici in tempo reale" under DIAGNOSTICA) and is the only
     /// way this ever becomes `true`.
     public static var isEnabled: Bool {
         return LiveLogConsent.isEnabled
     }
 
-    /// SECURITY C-10 — flip the consent flag. When disabled we also
+    /// Flip the consent flag. When disabled we also
     /// tear the running pump down so consent withdrawal is immediate.
     public static func setEnabled(_ enabled: Bool) {
         UserDefaults.standard.set(enabled, forKey: consentKey)
@@ -167,7 +166,7 @@ public final class LiveLogStreamer {
         // W-CONSENTLATESTART (2026-08-29) — retain the endpoint and the two
         // provider closures BEFORE the consent gate, so consent granted
         // later in the same launch can start the pump without waiting for a
-        // relaunch. This is deliberately not a weakening of SECURITY C-10:
+        // relaunch. This is deliberately not a weakening of the consent gate:
         // the gate below still returns before ANY observable side effect —
         // no tee, no timer, no path monitor, no upload, no network of any
         // kind. What is kept is four references already held elsewhere in
@@ -180,7 +179,7 @@ public final class LiveLogStreamer {
         self.tokenProvider = getToken
         self.userIdProvider = getUserId
         self.refreshRequestProvider = requestTokenRefresh
-        // SECURITY C-10 — consent gate. No consent ⇒ no tee, no
+        // Consent gate. No consent ⇒ no tee, no
         // upload, no timer, no path monitor. Returns BEFORE any
         // side effect. Default is false (key absent ⇒ false).
         guard LiveLogStreamer.isEnabled else { return }
@@ -240,7 +239,7 @@ public final class LiveLogStreamer {
     }
 
     /// Fully tear down the pump. Safe to call when not started.
-    /// SECURITY C-10 — invoked on consent withdrawal so no timer or
+    /// Invoked on consent withdrawal so no timer or
     /// network monitor survives after the user opts out, and the buffered
     /// (already redacted) lines are dropped.
     public func stop() {

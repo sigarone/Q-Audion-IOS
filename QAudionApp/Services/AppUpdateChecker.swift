@@ -23,7 +23,7 @@ final class AppUpdateChecker: ObservableObject {
 
     private let serverUrl: String
     private let currentVersion: String
-    /// SECURITY C-6 — cert-pinned session for update checks.
+    /// Cert-pinned session for update checks.
     private lazy var session: URLSession = PinnedURLSession.make(for: serverUrl)
 
     init(serverUrl: String, currentVersion: String? = nil) {

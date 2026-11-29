@@ -1,7 +1,7 @@
 import XCTest
 @testable import QAudionEngine
 
-/// MASVS-CRYPTO remediation (2026-08-20/21) — unit coverage for the
+/// Unit coverage for the
 /// self-contained state-machine half of `ReKeyScheduler` (no I/O, no
 /// timers exercised here — those need a real clock; this covers the pure
 /// deadline/period math and trigger bookkeeping, which is what's safe to

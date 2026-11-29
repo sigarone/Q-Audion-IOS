@@ -27,17 +27,17 @@ public protocol AccountApi {
     /// Logout (revokes all tokens).
     func logout() async throws
 
-    /// Audit P0 #2.12 — server-side GDPR data export. Returns the raw
+    /// Server-side data export. Returns the raw
     /// JSON envelope containing the user's profile + device list +
     /// identity-key bundle. The caller merges this with its local
     /// archive into the final Art. 20 export.
     func accountExport() async throws -> Data
 
-    /// Audit P0 #2.12 — server-side account deletion. 204 on success.
+    /// Server-side account deletion. 204 on success.
     /// Caller MUST treat the JWT as invalidated even on error.
     func deleteAccount() async throws
 
-    /// Audit P0 #2.11 — per-device revocation. The deviceId MUST be
+    /// Per-device revocation. The deviceId MUST be
     /// linked to the authenticated user (server returns 403 otherwise).
     func revokeDevice(deviceId: String) async throws
     /// Get current user's profile.

@@ -28,7 +28,7 @@ import Foundation
 /// wire (older sender) decodes to `nil` / owner-direct / no-TTL / export-
 /// allowed, matching Android's documented defaults exactly.
 ///
-/// ATT-1 (`CRYPTO_PROTOCOL_AUDIT_2026-09-01.md` backlog item 1) — `sg` is a
+/// ATT-1 — `sg` is a
 /// NEW OPTIONAL field: the base64 detached Ed25519 signature over
 /// `FileAttachmentAnnounceSig.canon(...)`, signed with the sender's
 /// long-term device-identity key. Absent on the wire (older sender, or a

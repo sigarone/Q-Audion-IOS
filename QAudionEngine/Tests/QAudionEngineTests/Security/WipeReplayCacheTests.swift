@@ -1,7 +1,7 @@
 import XCTest
 @testable import QAudionEngine
 
-/// TRUST-2 (`docs/security/CRYPTO_PROTOCOL_AUDIT_2026-09-01.md`) — coverage
+///  — coverage
 /// for the persisted `(device_id, nonce)` replay set. Shape mirrors
 /// `KmsPreBootstrapReplayCache`'s own test coverage (TTL, LRU eviction,
 /// `putIfAbsent` semantics); the property `KmsPreBootstrapReplayCache` does
@@ -75,7 +75,7 @@ final class WipeReplayCacheTests: XCTestCase {
         XCTAssertEqual(cache.size(), 0)
     }
 
-    // MARK: - Persistence (TRUST-2's actual point: survive a relaunch)
+    // MARK: - Persistence (the point: survive a relaunch)
 
     func testEntrySurvivesAFreshInstanceOverTheSamePersistenceFile() {
         let first = WipeReplayCache(persistenceURL: tempURL)
