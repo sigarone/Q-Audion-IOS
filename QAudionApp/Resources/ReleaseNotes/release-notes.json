@@ -1,5 +1,34 @@
 [
   {
+    "version": "1.0.1307",
+    "notes": {
+      "it": [
+        "Notifiche dei messaggi più riservate: di base mostrano solo «Nuovo messaggio»",
+        "Le notifiche di una chat spariscono quando la leggi"
+      ],
+      "en": [
+        "More private message notifications: by default they only show \"New message\"",
+        "A chat's notifications disappear once you read it"
+      ],
+      "de": [
+        "Diskretere Nachrichtenbenachrichtigungen: standardmäßig nur „Neue Nachricht“",
+        "Die Benachrichtigungen eines Chats verschwinden, sobald Sie ihn lesen"
+      ],
+      "es": [
+        "Notificaciones de mensajes más privadas: por defecto solo muestran «Nuevo mensaje»",
+        "Las notificaciones de un chat desaparecen cuando lo lees"
+      ],
+      "fr": [
+        "Notifications de messages plus discrètes : elles n'affichent que « Nouveau message »",
+        "Les notifications d'une discussion disparaissent quand tu la lis"
+      ],
+      "pt-BR": [
+        "Notificações de mensagens mais privadas: por padrão mostram só \"Nova mensagem\"",
+        "As notificações de uma conversa somem quando você a lê"
+      ]
+    }
+  },
+  {
     "version": "1.0.1306",
     "notes": {
       "it": [
