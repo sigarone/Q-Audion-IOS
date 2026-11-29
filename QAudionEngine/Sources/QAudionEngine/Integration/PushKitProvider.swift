@@ -37,12 +37,11 @@ public final class PushKitProvider {
         public var hasVideo: Bool { callType == "video" }
     }
 
-    /// TRUST-6 (`docs/security/CRYPTO_PROTOCOL_AUDIT_2026-09-01.md`, security
-    /// audit backlog item 9) — decoded form of an opaque incoming-call wake
+    /// Decoded form of an opaque incoming-call wake
     /// push: `{"type":"opaque_wakeup","kind":"call","shash":"<hex>","ts":"<unix
     /// seconds>"}`. Deliberately carries NO caller identity, NO `call_id` —
     /// that is the whole point (the plaintext `ParsedPayload` above is what
-    /// TRUST-6 flags: `call_id`/`caller_id`/`caller_name`/`call_type` visible
+    /// Flags: `call_id`/`caller_id`/`caller_name`/`call_type` visible
     /// in cleartext push metadata to Apple/the server even though the call's
     /// content is E2EE). `senderHash`/`timestamp` are logged/telemetry only —
     /// never used to establish identity or to correlate with a specific call;
@@ -140,7 +139,7 @@ public final class PushKitProvider {
         )
     }
 
-    /// TRUST-6 — stateless parser for the opaque call-wakeup VoIP payload.
+    /// Stateless parser for the opaque call-wakeup VoIP payload.
     /// Pure function, testable on any platform, same discipline as
     /// `parsePayload`/`parseGroupPayload` above. `kind` MUST be exactly
     /// `"call"` — a bare `opaque_wakeup` with a different (or missing)

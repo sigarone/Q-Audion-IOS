@@ -2,7 +2,7 @@ import Foundation
 import LocalAuthentication
 
 extension Notification.Name {
-    /// SECURITY H-14 — posted when app-lock is enabled but the device
+    /// Posted when app-lock is enabled but the device
     /// has no biometry AND no passcode set, so the policy cannot be
     /// evaluated. UI should advise the user to set a device passcode;
     /// the app stays LOCKED rather than silently unlocking.
@@ -28,7 +28,7 @@ final class AppLockService: ObservableObject {
 
     @Published private(set) var isLocked: Bool = false
 
-    /// SECURITY H-13 — UserDefaults key persisting the wall-clock time
+    /// UserDefaults key persisting the wall-clock time
     /// the app last entered background. Survives process death so a
     /// cold start (app killed in background, relaunched) still locks:
     /// an in-memory-only timestamp was lost on kill, bypassing the lock.
@@ -37,7 +37,7 @@ final class AppLockService: ObservableObject {
     // MARK: - Scene phase callbacks
 
     func handleBackground() {
-        // SECURITY H-13: persist to disk, not just memory, so a kill +
+        // Persist to disk, not just memory, so a kill +
         // relaunch still sees a background timestamp.
         UserDefaults.standard.set(Date().timeIntervalSince1970,
                                   forKey: Self.backgroundedAtKey)
@@ -89,7 +89,7 @@ final class AppLockService: ObservableObject {
         let graceMs = PrivacyGate.appLockTimeoutMs
         let graceSec = Double(graceMs) / 1000.0
 
-        // SECURITY H-13: read persisted timestamp. Absent → distantPast
+        // Read persisted timestamp. Absent → distantPast
         // so a first launch (or post-kill cold start) with appLock
         // enabled LOCKS instead of bypassing.
         let defaults = UserDefaults.standard
@@ -122,7 +122,7 @@ final class AppLockService: ObservableObject {
         let context = LAContext()
         var nsError: NSError?
         guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &nsError) else {
-            // SECURITY H-14: no biometry AND no passcode set. DO NOT
+            // No biometry AND no passcode set. DO NOT
             // auto-unlock (the previous behavior defeated the lock for
             // any user without a device passcode). Stay locked and tell
             // the UI so it can advise the user to set a passcode.
@@ -155,7 +155,7 @@ final class AppLockService: ObservableObject {
     /// the lock simply by triggering / receiving a ringing call without
     /// ever answering it.
     ///
-    /// SECURITY M-25 / L-7: gate the bypass on `callState == .active`
+    /// Gate the bypass on `callState == .active`
     /// (or the post-key-exchange `.encrypted`). When the caller can
     /// supply the state we enforce it here; when it cannot (`nil`) we
     /// fall back to the legacy permissive behavior and flag the gap.
@@ -198,7 +198,7 @@ final class AppLockService: ObservableObject {
         // SAS) instead of the biometric lock. `answered` is driven by
         // AppState.callWasAnswered (answeredCallKitId), set ONLY in onAnswerCall —
         // a mere incoming ring never trips it, so an unanswered call still holds
-        // the lock (SECURITY M-25/L-7 preserved).
+        // the lock (preserved).
         if answered || groupCallActive {
             liftLockForCall()
             RTLog.info("call", "W-CALLFG-DIAG AppLockService.bypassForCall — bypassed (answered=\(answered) groupCallActive=\(groupCallActive)), isLocked=false")

@@ -1,11 +1,10 @@
 import Foundation
 
 /// Loads the DEDICATED remote-wipe signing public key that `WipeCommandVerifier`
-/// pins, from an SPKI PEM committed as a build asset — TRUST-2
-/// (`docs/security/CRYPTO_PROTOCOL_AUDIT_2026-09-01.md`).
+/// pins, from an SPKI PEM committed as a build asset.
 ///
 /// ## Why a NEW key, not the OTA/entitlement key
-/// TRUST-2 is explicit: the server must sign the wipe command with a NEW,
+/// Is explicit: the server must sign the wipe command with a NEW,
 /// DEDICATED Ed25519 keypair, never the OTA/entitlement signing key —
 /// different purpose, different blast radius if the private half is ever
 /// compromised. Reusing `bcrypto_entitlement_pubkey.pem` (or an OTA key) here
@@ -23,7 +22,7 @@ import Foundation
 /// `BCryptoOtaModelClient` was checked as an alternative template and
 /// rejected for the identical reason `EntitlementPublicKey.swift` already
 /// documents: its trust anchors are an injected, runtime-fetched map, not a
-/// pinned build asset — the opposite of what TRUST-2 asks for ("Client
+/// pinned build asset — the opposite of what the design asks for ("Client
 /// embeds the PUBLIC key only ... as a packaged asset, mirroring exactly how
 /// bcrypto_ota_pubkey.pem is already embedded" — iOS has no
 /// `bcrypto_ota_pubkey.pem`; `bcrypto_entitlement_pubkey.pem` /

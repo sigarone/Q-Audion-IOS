@@ -12,8 +12,8 @@ import QAudionEngine
 /// genuinely publishes `objectWillChange` on every state-mutating method
 /// (`adopt`/`loadCached`/`discard`/`refresh`'s success path).
 ///
-/// This is the load-bearing PREREQUISITE fact behind whole-phase-review
-/// finding I4's fix (`QAudionApp.swift`'s new
+/// This is the load-bearing PREREQUISITE fact behind
+/// the fix (`QAudionApp.swift`'s new
 /// `.environmentObject(appState.capabilityGate)`): SwiftUI's
 /// `@EnvironmentObject`/`@ObservedObject` machinery re-renders a view
 /// specifically because the injected object's `objectWillChange` fires —
@@ -38,7 +38,7 @@ import QAudionEngine
 /// fully testable here, and was written FIRST (TDD discipline, same as
 /// Tasks 1-4): verified by reading it would fail against a naive
 /// `isUnlocked(.callsGroupVideo)`-only check (the bug Android's own review
-/// finding I2 caught), then verified by reading the real call sites in
+/// Caught), then verified by reading the real call sites in
 /// `GroupChatScreen.swift`/`LiveInCallScreen.swift` already implement the
 /// AND, not the naive version.
 ///
@@ -136,7 +136,7 @@ final class CapabilityGateReactivityTests: XCTestCase {
 
     // MARK: - Group-video combined-unlock formula (GroupChatScreen / LiveInCallScreen)
 
-    /// Mirrors Android's own review finding I2: a video group call sends
+    /// Mirrors Android's own a video group call sends
     /// TWO gated server commands in sequence (group_call_create, then
     /// group_call_sfu_token), so a grant with `callsGroupVideo` but NOT
     /// `callsGroup` must still render the video button LOCKED — checking

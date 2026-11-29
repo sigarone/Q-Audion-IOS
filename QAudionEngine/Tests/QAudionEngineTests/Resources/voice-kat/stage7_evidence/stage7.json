@@ -9,7 +9,10 @@
       "name": "tie_block_sum",
       "description": "S = -T_1 = -11.5 exactly, five negative values, median -3.5: Differs (S <= -T_b, not S < -T_b)",
       "mode": "verify",
-      "constants": null,
+      "constants": {
+        "evidence": {"t_differs": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4, "delta_new": 3.0, "t_match": 6.0},
+        "call_local": {"t_change": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4}
+      },
       "events": [
         {"kind": "media_start", "t_ns": 9000000000000000},
         {
@@ -59,7 +62,10 @@
       "name": "above_block_sum",
       "description": "S = -11.25, one eighth above the threshold: not Differs, but weak (S <= -0.5 T_1 = -5.75)",
       "mode": "verify",
-      "constants": null,
+      "constants": {
+        "evidence": {"t_differs": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4, "delta_new": 3.0, "t_match": 6.0},
+        "call_local": {"t_change": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4}
+      },
       "events": [
         {"kind": "media_start", "t_ns": 9000000000000000},
         {
@@ -109,7 +115,10 @@
       "name": "tie_median",
       "description": "median exactly -3.0 = -m_min (S = -20, six negative values): Differs (med <= -m_min)",
       "mode": "verify",
-      "constants": null,
+      "constants": {
+        "evidence": {"t_differs": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4, "delta_new": 3.0, "t_match": 6.0},
+        "call_local": {"t_change": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4}
+      },
       "events": [
         {"kind": "media_start", "t_ns": 9000000000000000},
         {
@@ -159,7 +168,10 @@
       "name": "above_median",
       "description": "median -2.875 (S = -14.75, six negative values): not Differs, the median rule alone decides",
       "mode": "verify",
-      "constants": null,
+      "constants": {
+        "evidence": {"t_differs": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4, "delta_new": 3.0, "t_match": 6.0},
+        "call_local": {"t_change": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4}
+      },
       "events": [
         {"kind": "media_start", "t_ns": 9000000000000000},
         {
@@ -210,7 +222,8 @@
       "description": "with m_min lowered to 0.5 and t_differs to 8 the neg_min rule decides alone: four negative values (zero is not negative) and S = -16 is Differs; three negative values and S = -12 (beyond T_2 = 9.386) is not",
       "mode": "verify",
       "constants": {
-        "evidence": {"m_min": 0.5, "t_differs": 8.0}
+        "evidence": {"t_differs": 8.0, "tail_slope": 1.0, "neg_min": 4, "m_min": 0.5, "max_block": 4, "delta_new": 3.0, "t_match": 6.0},
+        "call_local": {"t_change": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4}
       },
       "events": [
         {"kind": "media_start", "t_ns": 9000000000000000},
@@ -293,7 +306,10 @@
       "name": "tie_weak",
       "description": "S = -5.75 = -0.5 T_1 exactly is weak (S <= -weak_frac T_b), not Differs; the second block (S = -5.5, T_2 = 12.886) is not weak",
       "mode": "verify",
-      "constants": null,
+      "constants": {
+        "evidence": {"t_differs": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4, "delta_new": 3.0, "t_match": 6.0},
+        "call_local": {"t_change": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4}
+      },
       "events": [
         {"kind": "media_start", "t_ns": 9000000000000000},
         {
@@ -375,7 +391,10 @@
       "name": "weak_blocks_matches",
       "description": "after a weak block Matches stays off while the next block is open, even with a recent sum above t_match; it comes back when that block closes",
       "mode": "verify",
-      "constants": null,
+      "constants": {
+        "evidence": {"t_differs": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4, "delta_new": 3.0, "t_match": 6.0},
+        "call_local": {"t_change": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4}
+      },
       "events": [
         {"kind": "media_start", "t_ns": 9000000000000000},
         {
@@ -457,7 +476,10 @@
       "name": "tie_match",
       "description": "R = 6.0 = t_match exactly with two windows: Matches (R >= t_match); the third window takes R to 5.875: Checking",
       "mode": "verify",
-      "constants": null,
+      "constants": {
+        "evidence": {"t_differs": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4, "delta_new": 3.0, "t_match": 6.0},
+        "call_local": {"t_change": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4}
+      },
       "events": [
         {"kind": "media_start", "t_ns": 9000000000000000},
         {
@@ -482,7 +504,8 @@
       "description": "t_match lowered to 3.5: one window of 4.0 is not enough (match_min_windows = 2), the second gives Matches",
       "mode": "verify",
       "constants": {
-        "evidence": {"t_match": 3.5}
+        "evidence": {"t_differs": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4, "delta_new": 3.0, "t_match": 3.5},
+        "call_local": {"t_change": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4}
       },
       "events": [
         {"kind": "media_start", "t_ns": 9000000000000000},
@@ -505,7 +528,10 @@
       "name": "tie_partial_block",
       "description": "uncertain windows lift R; the open block's sum is -2.875 = -0.25 T_1 exactly: not Matches (it needs a sum above -0.25 T_(b+1))",
       "mode": "verify",
-      "constants": null,
+      "constants": {
+        "evidence": {"t_differs": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4, "delta_new": 3.0, "t_match": 6.0},
+        "call_local": {"t_change": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4}
+      },
       "events": [
         {"kind": "media_start", "t_ns": 9000000000000000},
         {
@@ -533,7 +559,10 @@
       "name": "above_partial_block",
       "description": "the same with -2.75 in the open block: Matches",
       "mode": "verify",
-      "constants": null,
+      "constants": {
+        "evidence": {"t_differs": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4, "delta_new": 3.0, "t_match": 6.0},
+        "call_local": {"t_change": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4}
+      },
       "events": [
         {"kind": "media_start", "t_ns": 9000000000000000},
         {
@@ -561,7 +590,10 @@
       "name": "partial_block_next_threshold",
       "description": "after one block (b = 1) the open block is compared with -0.25 T_2 = -3.2216, not -0.25 T_1 = -2.875: a sum of -3.0 still allows Matches, -3.5 does not",
       "mode": "verify",
-      "constants": null,
+      "constants": {
+        "evidence": {"t_differs": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4, "delta_new": 3.0, "t_match": 6.0},
+        "call_local": {"t_change": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4}
+      },
       "events": [
         {"kind": "media_start", "t_ns": 9000000000000000},
         {
@@ -623,7 +655,10 @@
       "name": "tail_slope",
       "description": "T_b = 11.5 + 2 ln b: from block 2 on, S = -(T_b + 1e-6) is Differs and S = -(T_b - 1e-6) is not (blocks 2 to 5); T_b is compared with a relative tolerance because ln may differ in the last bit",
       "mode": "verify",
-      "constants": null,
+      "constants": {
+        "evidence": {"t_differs": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4, "delta_new": 3.0, "t_match": 6.0},
+        "call_local": {"t_change": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4}
+      },
       "events": [
         {"kind": "media_start", "t_ns": 9000000000000000},
         {
@@ -801,7 +836,10 @@
       "name": "flag_off_shadow",
       "description": "display.differs false: the candidate is DIFFERS but Checking is shown, logged as shadow",
       "mode": "verify",
-      "constants": null,
+      "constants": {
+        "evidence": {"t_differs": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4, "delta_new": 3.0, "t_match": 6.0},
+        "call_local": {"t_change": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4}
+      },
       "events": [
         {"kind": "media_start", "t_ns": 9000000000000000},
         {
@@ -851,7 +889,10 @@
       "name": "max_block",
       "description": "six blocks of -24: Differs is shown for b <= max_block = 4; at b = 5 the candidate is still DIFFERS but Checking is shown (shadow)",
       "mode": "verify",
-      "constants": null,
+      "constants": {
+        "evidence": {"t_differs": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4, "delta_new": 3.0, "t_match": 6.0},
+        "call_local": {"t_change": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4}
+      },
       "events": [
         {"kind": "media_start", "t_ns": 9000000000000000},
         {
@@ -1061,7 +1102,10 @@
       "name": "delta_new",
       "description": "device not covered: T_1 = 14.5 and S = -11.5 is not Differs; block 2 (T_2 = 15.886, S = -18.5) is, and the Differs shown carries the device_new detail",
       "mode": "verify",
-      "constants": null,
+      "constants": {
+        "evidence": {"t_differs": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4, "delta_new": 3.0, "t_match": 6.0},
+        "call_local": {"t_change": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4}
+      },
       "events": [
         {"kind": "media_start", "t_ns": 9000000000000000},
         {
@@ -1143,7 +1187,10 @@
       "name": "reset_discards_block",
       "description": "an accumulator reset discards the partial block but keeps b, recent and worst: after it three more windows do not close a block (it needs six)",
       "mode": "verify",
-      "constants": null,
+      "constants": {
+        "evidence": {"t_differs": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4, "delta_new": 3.0, "t_match": 6.0},
+        "call_local": {"t_change": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4}
+      },
       "events": [
         {"kind": "media_start", "t_ns": 9000000000000000},
         {
@@ -1175,7 +1222,10 @@
       "name": "uncertain_outside_block",
       "description": "uncertain windows enter `recent` but never the block: 24 windows alternating certain and uncertain close two blocks, on the 11th and the 23rd window",
       "mode": "verify",
-      "constants": null,
+      "constants": {
+        "evidence": {"t_differs": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4, "delta_new": 3.0, "t_match": 6.0},
+        "call_local": {"t_change": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4}
+      },
       "events": [
         {"kind": "media_start", "t_ns": 9000000000000000},
         {
@@ -1281,7 +1331,10 @@
       "name": "recent_cap",
       "description": "`recent` keeps the last 6 values: after seven windows R = 4 x 5 - 4 = 16",
       "mode": "verify",
-      "constants": null,
+      "constants": {
+        "evidence": {"t_differs": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4, "delta_new": 3.0, "t_match": 6.0},
+        "call_local": {"t_change": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4}
+      },
       "events": [
         {"kind": "media_start", "t_ns": 9000000000000000},
         {
@@ -1333,7 +1386,10 @@
       "name": "off_until_consent",
       "description": "no consent yet: the window before it is ignored and Off is shown; consent gives Checking at once, then two windows give Matches",
       "mode": "verify",
-      "constants": null,
+      "constants": {
+        "evidence": {"t_differs": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4, "delta_new": 3.0, "t_match": 6.0},
+        "call_local": {"t_change": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4}
+      },
       "events": [
         {"kind": "media_start", "t_ns": 9000000000000000},
         {"kind": "window", "t_ns": 9000001000000000, "x": 4.0, "certain": true},
@@ -1357,7 +1413,10 @@
       "name": "dwell_exact",
       "description": "Matches is shown at t0 + 2 s; the candidate drops at t0 + 3 s but a change needs 10 s after the last one: pending at 1 ns before, applied exactly 10 s after the change",
       "mode": "verify",
-      "constants": null,
+      "constants": {
+        "evidence": {"t_differs": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4, "delta_new": 3.0, "t_match": 6.0},
+        "call_local": {"t_change": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4}
+      },
       "events": [
         {"kind": "media_start", "t_ns": 9000000000000000},
         {
@@ -1385,7 +1444,10 @@
       "name": "differs_hold",
       "description": "Differs is shown at the 6th window; six windows of 4 end the DIFFERS candidate 6 s later, but Differs stays at least 20 s: pending 1 ns before, applied exactly at 20 s; `differed` stays set",
       "mode": "verify",
-      "constants": null,
+      "constants": {
+        "evidence": {"t_differs": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4, "delta_new": 3.0, "t_match": 6.0},
+        "call_local": {"t_change": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4}
+      },
       "events": [
         {"kind": "media_start", "t_ns": 9000000000000000},
         {
@@ -1471,7 +1533,10 @@
       "name": "consent_withdrawn",
       "description": "consent withdrawn mid-call: Off at once and a window while off is ignored; consent back: the evidence resumes where it was",
       "mode": "verify",
-      "constants": null,
+      "constants": {
+        "evidence": {"t_differs": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4, "delta_new": 3.0, "t_match": 6.0},
+        "call_local": {"t_change": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4}
+      },
       "events": [
         {"kind": "media_start", "t_ns": 9000000000000000},
         {
@@ -1507,7 +1572,10 @@
       "name": "tier_zero",
       "description": "tier 0: Matches is shown as Checking, Differs stays possible",
       "mode": "verify",
-      "constants": null,
+      "constants": {
+        "evidence": {"t_differs": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4, "delta_new": 3.0, "t_match": 6.0},
+        "call_local": {"t_change": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4}
+      },
       "events": [
         {"kind": "media_start", "t_ns": 9000000000000000},
         {
@@ -1563,7 +1631,10 @@
       "name": "needs_refresh",
       "description": "contact in Needs refresh: the Differs candidate is shown as Checking, logged as shadow",
       "mode": "verify",
-      "constants": null,
+      "constants": {
+        "evidence": {"t_differs": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4, "delta_new": 3.0, "t_match": 6.0},
+        "call_local": {"t_change": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4}
+      },
       "events": [
         {"kind": "media_start", "t_ns": 9000000000000000},
         {
@@ -1613,7 +1684,10 @@
       "name": "route_not_covered",
       "description": "route group not covered: the Differs candidate is shown as Checking with the detail different_setup, shadow",
       "mode": "verify",
-      "constants": null,
+      "constants": {
+        "evidence": {"t_differs": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4, "delta_new": 3.0, "t_match": 6.0},
+        "call_local": {"t_change": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4}
+      },
       "events": [
         {"kind": "media_start", "t_ns": 9000000000000000},
         {
@@ -1663,7 +1737,10 @@
       "name": "cannot_verify_audio",
       "description": "a window scored at t0 + 1 s; final VAD speech in the last 30 s of 7999 ms (no), 8000 ms (yes, but the window is inside the lookback), and at t0 + 31 s - 1 ns (still inside) and exactly t0 + 31 s (outside: the lookback is (t - 30 s, t]): Cannot verify (audio); then a fault (cpu) replaces the reason",
       "mode": "verify",
-      "constants": null,
+      "constants": {
+        "evidence": {"t_differs": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4, "delta_new": 3.0, "t_match": 6.0},
+        "call_local": {"t_change": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4}
+      },
       "events": [
         {"kind": "media_start", "t_ns": 9000000000000000},
         {
@@ -1697,7 +1774,10 @@
       "name": "cannot_verify_speech_boundary",
       "description": "no window has been scored: 7999 ms of speech in the last 30 s is Checking, exactly 8000 ms is Cannot verify (audio); a window scored a second later ends the reason, shown after the 10 s dwell",
       "mode": "verify",
-      "constants": null,
+      "constants": {
+        "evidence": {"t_differs": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4, "delta_new": 3.0, "t_match": 6.0},
+        "call_local": {"t_change": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4}
+      },
       "events": [
         {"kind": "media_start", "t_ns": 9000000000000000},
         {
@@ -1723,7 +1803,10 @@
       "name": "cannot_verify_not_over_matches",
       "description": "a fault does not override Matches or Differs: Matches stays with fault = path, and the Differs of the next block is shown",
       "mode": "verify",
-      "constants": null,
+      "constants": {
+        "evidence": {"t_differs": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4, "delta_new": 3.0, "t_match": 6.0},
+        "call_local": {"t_change": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4}
+      },
       "events": [
         {"kind": "media_start", "t_ns": 9000000000000000},
         {
@@ -1791,7 +1874,10 @@
       "name": "cannot_verify_reasons",
       "description": "Checking with a fault shows Cannot verify with that reason (locked, model, constants, cpu, path)",
       "mode": "verify",
-      "constants": null,
+      "constants": {
+        "evidence": {"t_differs": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4, "delta_new": 3.0, "t_match": 6.0},
+        "call_local": {"t_change": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4}
+      },
       "events": [
         {"kind": "media_start", "t_ns": 9000000000000000},
         {
@@ -1841,7 +1927,10 @@
       "name": "media_start_resets",
       "description": "media start resets everything (b, blocks, recent, flags, display, context): the new call starts from Off",
       "mode": "verify",
-      "constants": null,
+      "constants": {
+        "evidence": {"t_differs": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4, "delta_new": 3.0, "t_match": 6.0},
+        "call_local": {"t_change": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4}
+      },
       "events": [
         {"kind": "media_start", "t_ns": 9000000000000000},
         {
@@ -1903,7 +1992,10 @@
       "name": "cl_changed_hold",
       "description": "call-local: six windows of -4 against the reference are a change candidate, shown as Changed (display.change true); the same 20 s hold as Differs applies; Matches does not exist in this mode",
       "mode": "call_local",
-      "constants": null,
+      "constants": {
+        "evidence": {"t_differs": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4, "delta_new": 3.0, "t_match": 6.0},
+        "call_local": {"t_change": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4}
+      },
       "events": [
         {"kind": "media_start", "t_ns": 9000000000000000},
         {
@@ -1989,7 +2081,10 @@
       "name": "cl_flag_off",
       "description": "display.change false: Learning stays, the candidate is logged as shadow",
       "mode": "call_local",
-      "constants": null,
+      "constants": {
+        "evidence": {"t_differs": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4, "delta_new": 3.0, "t_match": 6.0},
+        "call_local": {"t_change": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4}
+      },
       "events": [
         {"kind": "media_start", "t_ns": 9000000000000000},
         {
@@ -2040,7 +2135,8 @@
       "description": "call-local constants: t_change 8 and m_min 1.5 give a change on six windows of -2 (S = -12 <= -8, median -2 <= -1.5) that the main rule (m_min = 3) would not",
       "mode": "call_local",
       "constants": {
-        "call_local": {"t_change": 8.0, "m_min": 1.5}
+        "evidence": {"t_differs": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4, "delta_new": 3.0, "t_match": 6.0},
+        "call_local": {"t_change": 8.0, "tail_slope": 1.0, "neg_min": 4, "m_min": 1.5, "max_block": 4}
       },
       "events": [
         {"kind": "media_start", "t_ns": 9000000000000000},
@@ -2092,7 +2188,8 @@
       "description": "call-local tail_slope 2 and neg_min 3 (m_min 1.5): block 1 has three negative values (S = -12, median -2) and is a change, which neg_min 4 would refuse; T_b = 11.5 + ln b, so S = -(T_b + 1e-6) is a change for b = 2 and 4 (the main section's T_b would be 12.886 and 14.273) and S = -(T_3 - 1e-6) is not",
       "mode": "call_local",
       "constants": {
-        "call_local": {"tail_slope": 2.0, "neg_min": 3, "m_min": 1.5}
+        "evidence": {"t_differs": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4, "delta_new": 3.0, "t_match": 6.0},
+        "call_local": {"t_change": 11.5, "tail_slope": 2.0, "neg_min": 3, "m_min": 1.5, "max_block": 4}
       },
       "events": [
         {"kind": "media_start", "t_ns": 9000000000000000},
@@ -2240,7 +2337,8 @@
       "description": "call-local max_block lowered to 2: a change is shown for b <= 2 and not from b = 3 on",
       "mode": "call_local",
       "constants": {
-        "call_local": {"max_block": 2}
+        "evidence": {"t_differs": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4, "delta_new": 3.0, "t_match": 6.0},
+        "call_local": {"t_change": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 2}
       },
       "events": [
         {"kind": "media_start", "t_ns": 9000000000000000},
@@ -2451,7 +2549,10 @@
       "name": "walk_verify",
       "description": "pseudo-random sequence of 150 events (seed 0x7701)",
       "mode": "verify",
-      "constants": null,
+      "constants": {
+        "evidence": {"t_differs": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4, "delta_new": 3.0, "t_match": 6.0},
+        "call_local": {"t_change": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4}
+      },
       "events": [
         {"kind": "media_start", "t_ns": 9000007000000000},
         {
@@ -3037,7 +3138,10 @@
       "name": "walk_call_local",
       "description": "pseudo-random sequence of 120 events (seed 0x7702)",
       "mode": "call_local",
-      "constants": null,
+      "constants": {
+        "evidence": {"t_differs": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4, "delta_new": 3.0, "t_match": 6.0},
+        "call_local": {"t_change": 11.5, "tail_slope": 1.0, "neg_min": 4, "m_min": 3.0, "max_block": 4}
+      },
       "events": [
         {"kind": "media_start", "t_ns": 9000007000000000},
         {
@@ -3633,6 +3737,356 @@
         {"i": 119, "kind": "window", "t_ns": 9000376500000000, "b": 15, "block_n": 1, "block_sum": -1.75, "R": 1.0, "recent_n": 6, "T_next": 17.045177444479563, "worst": 1.2399044748489423, "blocked": true, "closed": null, "cand": "checking", "shown": "learning", "detail": null, "changed": false, "pending": false, "shadow": false, "differed": false},
         {"i": 120, "kind": "reset", "t_ns": 9000377000000000, "b": 15, "block_n": 0, "block_sum": 0.0, "R": 1.0, "recent_n": 6, "T_next": 17.045177444479563, "worst": 1.2399044748489423, "blocked": true, "closed": null, "cand": "checking", "shown": "learning", "detail": null, "changed": false, "pending": false, "shadow": false, "differed": false},
         {"i": 121, "kind": "ctx", "t_ns": 9000377000000000, "b": 15, "block_n": 0, "block_sum": 0.0, "R": 1.0, "recent_n": 6, "T_next": 17.045177444479563, "worst": 1.2399044748489423, "blocked": true, "closed": null, "cand": "checking", "shown": "learning", "detail": null, "changed": false, "pending": false, "shadow": false, "differed": false}
+      ]
+    },
+    {
+      "name": "v1_block_sum_beyond",
+      "description": "bundle constants: five negative values, median -4, S = -15.8750 against t_differs 15.8: Differs",
+      "mode": "verify",
+      "constants": null,
+      "events": [
+        {"kind": "media_start", "t_ns": 9000000000000000},
+        {
+          "kind": "ctx",
+          "t_ns": 9000000000000000,
+          "set": {"consent": true, "tier": 1, "display_differs": true, "display_change": false}
+        },
+        {"kind": "window", "t_ns": 9000004096000000, "x": -4.0, "certain": true},
+        {"kind": "window", "t_ns": 9000008192000000, "x": -4.0, "certain": true},
+        {"kind": "window", "t_ns": 9000012288000000, "x": -4.0, "certain": true},
+        {"kind": "window", "t_ns": 9000016384000000, "x": -4.0, "certain": true},
+        {"kind": "window", "t_ns": 9000020480000000, "x": -0.125, "certain": true},
+        {"kind": "window", "t_ns": 9000024576000000, "x": 0.25, "certain": true}
+      ],
+      "expected": [
+        {"i": 0, "kind": "media_start", "t_ns": 9000000000000000, "b": 0, "block_n": 0, "block_sum": 0.0, "R": 0.0, "recent_n": 0, "T_next": 15.8, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "off", "detail": null, "changed": false, "pending": false, "shadow": false, "differed": false},
+        {"i": 1, "kind": "ctx", "t_ns": 9000000000000000, "b": 0, "block_n": 0, "block_sum": 0.0, "R": 0.0, "recent_n": 0, "T_next": 15.8, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "checking", "detail": null, "changed": true, "pending": false, "shadow": false, "differed": false},
+        {"i": 2, "kind": "window", "t_ns": 9000004096000000, "b": 0, "block_n": 1, "block_sum": -4.0, "R": -4.0, "recent_n": 1, "T_next": 15.8, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "checking", "detail": null, "changed": false, "pending": false, "shadow": false, "differed": false},
+        {"i": 3, "kind": "window", "t_ns": 9000008192000000, "b": 0, "block_n": 2, "block_sum": -8.0, "R": -8.0, "recent_n": 2, "T_next": 15.8, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "checking", "detail": null, "changed": false, "pending": false, "shadow": false, "differed": false},
+        {"i": 4, "kind": "window", "t_ns": 9000012288000000, "b": 0, "block_n": 3, "block_sum": -12.0, "R": -12.0, "recent_n": 3, "T_next": 15.8, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "checking", "detail": null, "changed": false, "pending": false, "shadow": false, "differed": false},
+        {"i": 5, "kind": "window", "t_ns": 9000016384000000, "b": 0, "block_n": 4, "block_sum": -16.0, "R": -16.0, "recent_n": 4, "T_next": 15.8, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "checking", "detail": null, "changed": false, "pending": false, "shadow": false, "differed": false},
+        {"i": 6, "kind": "window", "t_ns": 9000020480000000, "b": 0, "block_n": 5, "block_sum": -16.125, "R": -16.125, "recent_n": 5, "T_next": 15.8, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "checking", "detail": null, "changed": false, "pending": false, "shadow": false, "differed": false},
+        {
+          "i": 7,
+          "kind": "window",
+          "t_ns": 9000024576000000,
+          "b": 1,
+          "block_n": 0,
+          "block_sum": 0.0,
+          "R": -15.875,
+          "recent_n": 6,
+          "T_next": 15.8138629436112,
+          "worst": 1.004746835443038,
+          "blocked": true,
+          "closed": {"b": 1, "S": -15.875, "neg": 5, "med": -4.0, "T_b": 15.8, "differs": true, "weak": true, "worst": 1.004746835443038},
+          "cand": "differs",
+          "shown": "differs",
+          "detail": null,
+          "changed": true,
+          "pending": false,
+          "shadow": false,
+          "differed": true
+        }
+      ]
+    },
+    {
+      "name": "v1_block_sum_inside",
+      "description": "bundle constants: five negative values, median -4, S = -15.7500 against t_differs 15.8: not Differs",
+      "mode": "verify",
+      "constants": null,
+      "events": [
+        {"kind": "media_start", "t_ns": 9000000000000000},
+        {
+          "kind": "ctx",
+          "t_ns": 9000000000000000,
+          "set": {"consent": true, "tier": 1, "display_differs": true, "display_change": false}
+        },
+        {"kind": "window", "t_ns": 9000004096000000, "x": -4.0, "certain": true},
+        {"kind": "window", "t_ns": 9000008192000000, "x": -4.0, "certain": true},
+        {"kind": "window", "t_ns": 9000012288000000, "x": -4.0, "certain": true},
+        {"kind": "window", "t_ns": 9000016384000000, "x": -4.0, "certain": true},
+        {"kind": "window", "t_ns": 9000020480000000, "x": -0.125, "certain": true},
+        {"kind": "window", "t_ns": 9000024576000000, "x": 0.375, "certain": true}
+      ],
+      "expected": [
+        {"i": 0, "kind": "media_start", "t_ns": 9000000000000000, "b": 0, "block_n": 0, "block_sum": 0.0, "R": 0.0, "recent_n": 0, "T_next": 15.8, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "off", "detail": null, "changed": false, "pending": false, "shadow": false, "differed": false},
+        {"i": 1, "kind": "ctx", "t_ns": 9000000000000000, "b": 0, "block_n": 0, "block_sum": 0.0, "R": 0.0, "recent_n": 0, "T_next": 15.8, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "checking", "detail": null, "changed": true, "pending": false, "shadow": false, "differed": false},
+        {"i": 2, "kind": "window", "t_ns": 9000004096000000, "b": 0, "block_n": 1, "block_sum": -4.0, "R": -4.0, "recent_n": 1, "T_next": 15.8, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "checking", "detail": null, "changed": false, "pending": false, "shadow": false, "differed": false},
+        {"i": 3, "kind": "window", "t_ns": 9000008192000000, "b": 0, "block_n": 2, "block_sum": -8.0, "R": -8.0, "recent_n": 2, "T_next": 15.8, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "checking", "detail": null, "changed": false, "pending": false, "shadow": false, "differed": false},
+        {"i": 4, "kind": "window", "t_ns": 9000012288000000, "b": 0, "block_n": 3, "block_sum": -12.0, "R": -12.0, "recent_n": 3, "T_next": 15.8, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "checking", "detail": null, "changed": false, "pending": false, "shadow": false, "differed": false},
+        {"i": 5, "kind": "window", "t_ns": 9000016384000000, "b": 0, "block_n": 4, "block_sum": -16.0, "R": -16.0, "recent_n": 4, "T_next": 15.8, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "checking", "detail": null, "changed": false, "pending": false, "shadow": false, "differed": false},
+        {"i": 6, "kind": "window", "t_ns": 9000020480000000, "b": 0, "block_n": 5, "block_sum": -16.125, "R": -16.125, "recent_n": 5, "T_next": 15.8, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "checking", "detail": null, "changed": false, "pending": false, "shadow": false, "differed": false},
+        {
+          "i": 7,
+          "kind": "window",
+          "t_ns": 9000024576000000,
+          "b": 1,
+          "block_n": 0,
+          "block_sum": 0.0,
+          "R": -15.75,
+          "recent_n": 6,
+          "T_next": 15.8138629436112,
+          "worst": 0.9968354430379747,
+          "blocked": true,
+          "closed": {"b": 1, "S": -15.75, "neg": 5, "med": -4.0, "T_b": 15.8, "differs": false, "weak": true, "worst": 0.9968354430379747},
+          "cand": "checking",
+          "shown": "checking",
+          "detail": null,
+          "changed": false,
+          "pending": false,
+          "shadow": false,
+          "differed": false
+        }
+      ]
+    },
+    {
+      "name": "v1_neg_min_short",
+      "description": "bundle constants: 4 negative values (zero is not negative): not Differs (the count rule)",
+      "mode": "verify",
+      "constants": null,
+      "events": [
+        {"kind": "media_start", "t_ns": 9000000000000000},
+        {
+          "kind": "ctx",
+          "t_ns": 9000000000000000,
+          "set": {"consent": true, "tier": 1, "display_differs": true, "display_change": false}
+        },
+        {"kind": "window", "t_ns": 9000004096000000, "x": -4.0, "certain": true},
+        {"kind": "window", "t_ns": 9000008192000000, "x": -4.0, "certain": true},
+        {"kind": "window", "t_ns": 9000012288000000, "x": -4.0, "certain": true},
+        {"kind": "window", "t_ns": 9000016384000000, "x": -4.0, "certain": true},
+        {"kind": "window", "t_ns": 9000020480000000, "x": 0.0, "certain": true},
+        {"kind": "window", "t_ns": 9000024576000000, "x": 0.0, "certain": true}
+      ],
+      "expected": [
+        {"i": 0, "kind": "media_start", "t_ns": 9000000000000000, "b": 0, "block_n": 0, "block_sum": 0.0, "R": 0.0, "recent_n": 0, "T_next": 15.8, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "off", "detail": null, "changed": false, "pending": false, "shadow": false, "differed": false},
+        {"i": 1, "kind": "ctx", "t_ns": 9000000000000000, "b": 0, "block_n": 0, "block_sum": 0.0, "R": 0.0, "recent_n": 0, "T_next": 15.8, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "checking", "detail": null, "changed": true, "pending": false, "shadow": false, "differed": false},
+        {"i": 2, "kind": "window", "t_ns": 9000004096000000, "b": 0, "block_n": 1, "block_sum": -4.0, "R": -4.0, "recent_n": 1, "T_next": 15.8, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "checking", "detail": null, "changed": false, "pending": false, "shadow": false, "differed": false},
+        {"i": 3, "kind": "window", "t_ns": 9000008192000000, "b": 0, "block_n": 2, "block_sum": -8.0, "R": -8.0, "recent_n": 2, "T_next": 15.8, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "checking", "detail": null, "changed": false, "pending": false, "shadow": false, "differed": false},
+        {"i": 4, "kind": "window", "t_ns": 9000012288000000, "b": 0, "block_n": 3, "block_sum": -12.0, "R": -12.0, "recent_n": 3, "T_next": 15.8, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "checking", "detail": null, "changed": false, "pending": false, "shadow": false, "differed": false},
+        {"i": 5, "kind": "window", "t_ns": 9000016384000000, "b": 0, "block_n": 4, "block_sum": -16.0, "R": -16.0, "recent_n": 4, "T_next": 15.8, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "checking", "detail": null, "changed": false, "pending": false, "shadow": false, "differed": false},
+        {"i": 6, "kind": "window", "t_ns": 9000020480000000, "b": 0, "block_n": 5, "block_sum": -16.0, "R": -16.0, "recent_n": 5, "T_next": 15.8, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "checking", "detail": null, "changed": false, "pending": false, "shadow": false, "differed": false},
+        {
+          "i": 7,
+          "kind": "window",
+          "t_ns": 9000024576000000,
+          "b": 1,
+          "block_n": 0,
+          "block_sum": 0.0,
+          "R": -16.0,
+          "recent_n": 6,
+          "T_next": 15.8138629436112,
+          "worst": 1.0126582278481011,
+          "blocked": true,
+          "closed": {"b": 1, "S": -16.0, "neg": 4, "med": -4.0, "T_b": 15.8, "differs": false, "weak": true, "worst": 1.0126582278481011},
+          "cand": "checking",
+          "shown": "checking",
+          "detail": null,
+          "changed": false,
+          "pending": false,
+          "shadow": false,
+          "differed": false
+        }
+      ]
+    },
+    {
+      "name": "v1_median_tie_differs",
+      "description": "bundle constants: median exactly -m_min (-4.0) with S = -17.5 beyond -t_differs and every count met: Differs (med <= -m_min, not <); the operator is part of the spec",
+      "mode": "verify",
+      "constants": null,
+      "events": [
+        {"kind": "media_start", "t_ns": 9000000000000000},
+        {
+          "kind": "ctx",
+          "t_ns": 9000000000000000,
+          "set": {"consent": true, "tier": 1, "display_differs": true, "display_change": false}
+        },
+        {"kind": "window", "t_ns": 9000004096000000, "x": -4.0, "certain": true},
+        {"kind": "window", "t_ns": 9000008192000000, "x": -4.0, "certain": true},
+        {"kind": "window", "t_ns": 9000012288000000, "x": -4.0, "certain": true},
+        {"kind": "window", "t_ns": 9000016384000000, "x": -4.0, "certain": true},
+        {"kind": "window", "t_ns": 9000020480000000, "x": -1.0, "certain": true},
+        {"kind": "window", "t_ns": 9000024576000000, "x": -0.5, "certain": true}
+      ],
+      "expected": [
+        {"i": 0, "kind": "media_start", "t_ns": 9000000000000000, "b": 0, "block_n": 0, "block_sum": 0.0, "R": 0.0, "recent_n": 0, "T_next": 15.8, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "off", "detail": null, "changed": false, "pending": false, "shadow": false, "differed": false},
+        {"i": 1, "kind": "ctx", "t_ns": 9000000000000000, "b": 0, "block_n": 0, "block_sum": 0.0, "R": 0.0, "recent_n": 0, "T_next": 15.8, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "checking", "detail": null, "changed": true, "pending": false, "shadow": false, "differed": false},
+        {"i": 2, "kind": "window", "t_ns": 9000004096000000, "b": 0, "block_n": 1, "block_sum": -4.0, "R": -4.0, "recent_n": 1, "T_next": 15.8, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "checking", "detail": null, "changed": false, "pending": false, "shadow": false, "differed": false},
+        {"i": 3, "kind": "window", "t_ns": 9000008192000000, "b": 0, "block_n": 2, "block_sum": -8.0, "R": -8.0, "recent_n": 2, "T_next": 15.8, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "checking", "detail": null, "changed": false, "pending": false, "shadow": false, "differed": false},
+        {"i": 4, "kind": "window", "t_ns": 9000012288000000, "b": 0, "block_n": 3, "block_sum": -12.0, "R": -12.0, "recent_n": 3, "T_next": 15.8, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "checking", "detail": null, "changed": false, "pending": false, "shadow": false, "differed": false},
+        {"i": 5, "kind": "window", "t_ns": 9000016384000000, "b": 0, "block_n": 4, "block_sum": -16.0, "R": -16.0, "recent_n": 4, "T_next": 15.8, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "checking", "detail": null, "changed": false, "pending": false, "shadow": false, "differed": false},
+        {"i": 6, "kind": "window", "t_ns": 9000020480000000, "b": 0, "block_n": 5, "block_sum": -17.0, "R": -17.0, "recent_n": 5, "T_next": 15.8, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "checking", "detail": null, "changed": false, "pending": false, "shadow": false, "differed": false},
+        {
+          "i": 7,
+          "kind": "window",
+          "t_ns": 9000024576000000,
+          "b": 1,
+          "block_n": 0,
+          "block_sum": 0.0,
+          "R": -17.5,
+          "recent_n": 6,
+          "T_next": 15.8138629436112,
+          "worst": 1.1075949367088607,
+          "blocked": true,
+          "closed": {"b": 1, "S": -17.5, "neg": 6, "med": -4.0, "T_b": 15.8, "differs": true, "weak": true, "worst": 1.1075949367088607},
+          "cand": "differs",
+          "shown": "differs",
+          "detail": null,
+          "changed": true,
+          "pending": false,
+          "shadow": false,
+          "differed": true
+        }
+      ]
+    },
+    {
+      "name": "v1_median_above_tie",
+      "description": "bundle constants: median -3.875, one step (0.125) inside the tie, S beyond -t_differs and every count met: not Differs, the median rule alone decides",
+      "mode": "verify",
+      "constants": null,
+      "events": [
+        {"kind": "media_start", "t_ns": 9000000000000000},
+        {
+          "kind": "ctx",
+          "t_ns": 9000000000000000,
+          "set": {"consent": true, "tier": 1, "display_differs": true, "display_change": false}
+        },
+        {"kind": "window", "t_ns": 9000004096000000, "x": -4.0, "certain": true},
+        {"kind": "window", "t_ns": 9000008192000000, "x": -4.0, "certain": true},
+        {"kind": "window", "t_ns": 9000012288000000, "x": -4.0, "certain": true},
+        {"kind": "window", "t_ns": 9000016384000000, "x": -3.75, "certain": true},
+        {"kind": "window", "t_ns": 9000020480000000, "x": -1.0, "certain": true},
+        {"kind": "window", "t_ns": 9000024576000000, "x": -0.5, "certain": true}
+      ],
+      "expected": [
+        {"i": 0, "kind": "media_start", "t_ns": 9000000000000000, "b": 0, "block_n": 0, "block_sum": 0.0, "R": 0.0, "recent_n": 0, "T_next": 15.8, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "off", "detail": null, "changed": false, "pending": false, "shadow": false, "differed": false},
+        {"i": 1, "kind": "ctx", "t_ns": 9000000000000000, "b": 0, "block_n": 0, "block_sum": 0.0, "R": 0.0, "recent_n": 0, "T_next": 15.8, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "checking", "detail": null, "changed": true, "pending": false, "shadow": false, "differed": false},
+        {"i": 2, "kind": "window", "t_ns": 9000004096000000, "b": 0, "block_n": 1, "block_sum": -4.0, "R": -4.0, "recent_n": 1, "T_next": 15.8, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "checking", "detail": null, "changed": false, "pending": false, "shadow": false, "differed": false},
+        {"i": 3, "kind": "window", "t_ns": 9000008192000000, "b": 0, "block_n": 2, "block_sum": -8.0, "R": -8.0, "recent_n": 2, "T_next": 15.8, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "checking", "detail": null, "changed": false, "pending": false, "shadow": false, "differed": false},
+        {"i": 4, "kind": "window", "t_ns": 9000012288000000, "b": 0, "block_n": 3, "block_sum": -12.0, "R": -12.0, "recent_n": 3, "T_next": 15.8, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "checking", "detail": null, "changed": false, "pending": false, "shadow": false, "differed": false},
+        {"i": 5, "kind": "window", "t_ns": 9000016384000000, "b": 0, "block_n": 4, "block_sum": -15.75, "R": -15.75, "recent_n": 4, "T_next": 15.8, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "checking", "detail": null, "changed": false, "pending": false, "shadow": false, "differed": false},
+        {"i": 6, "kind": "window", "t_ns": 9000020480000000, "b": 0, "block_n": 5, "block_sum": -16.75, "R": -16.75, "recent_n": 5, "T_next": 15.8, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "checking", "detail": null, "changed": false, "pending": false, "shadow": false, "differed": false},
+        {
+          "i": 7,
+          "kind": "window",
+          "t_ns": 9000024576000000,
+          "b": 1,
+          "block_n": 0,
+          "block_sum": 0.0,
+          "R": -17.25,
+          "recent_n": 6,
+          "T_next": 15.8138629436112,
+          "worst": 1.0917721518987342,
+          "blocked": true,
+          "closed": {"b": 1, "S": -17.25, "neg": 6, "med": -3.875, "T_b": 15.8, "differs": false, "weak": true, "worst": 1.0917721518987342},
+          "cand": "checking",
+          "shown": "checking",
+          "detail": null,
+          "changed": false,
+          "pending": false,
+          "shadow": false,
+          "differed": false
+        }
+      ]
+    },
+    {
+      "name": "v1_cl_median_tie_differs",
+      "description": "call-local, bundle constants: median exactly -m_min (-3.0) of the call-local section, S = -17.0 beyond -t_change: a change candidate (med <= -m_min, not <)",
+      "mode": "call_local",
+      "constants": null,
+      "events": [
+        {"kind": "media_start", "t_ns": 9000000000000000},
+        {
+          "kind": "ctx",
+          "t_ns": 9000000000000000,
+          "set": {"consent": true, "tier": 1, "display_differs": true, "display_change": true, "contact": "learning"}
+        },
+        {"kind": "window", "t_ns": 9000004096000000, "x": -5.0, "certain": true},
+        {"kind": "window", "t_ns": 9000008192000000, "x": -4.0, "certain": true},
+        {"kind": "window", "t_ns": 9000012288000000, "x": -3.0, "certain": true},
+        {"kind": "window", "t_ns": 9000016384000000, "x": -3.0, "certain": true},
+        {"kind": "window", "t_ns": 9000020480000000, "x": -1.0, "certain": true},
+        {"kind": "window", "t_ns": 9000024576000000, "x": -1.0, "certain": true}
+      ],
+      "expected": [
+        {"i": 0, "kind": "media_start", "t_ns": 9000000000000000, "b": 0, "block_n": 0, "block_sum": 0.0, "R": 0.0, "recent_n": 0, "T_next": 11.5, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "off", "detail": null, "changed": false, "pending": false, "shadow": false, "differed": false},
+        {"i": 1, "kind": "ctx", "t_ns": 9000000000000000, "b": 0, "block_n": 0, "block_sum": 0.0, "R": 0.0, "recent_n": 0, "T_next": 11.5, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "learning", "detail": null, "changed": true, "pending": false, "shadow": false, "differed": false},
+        {"i": 2, "kind": "window", "t_ns": 9000004096000000, "b": 0, "block_n": 1, "block_sum": -5.0, "R": -5.0, "recent_n": 1, "T_next": 11.5, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "learning", "detail": null, "changed": false, "pending": false, "shadow": false, "differed": false},
+        {"i": 3, "kind": "window", "t_ns": 9000008192000000, "b": 0, "block_n": 2, "block_sum": -9.0, "R": -9.0, "recent_n": 2, "T_next": 11.5, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "learning", "detail": null, "changed": false, "pending": false, "shadow": false, "differed": false},
+        {"i": 4, "kind": "window", "t_ns": 9000012288000000, "b": 0, "block_n": 3, "block_sum": -12.0, "R": -12.0, "recent_n": 3, "T_next": 11.5, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "learning", "detail": null, "changed": false, "pending": false, "shadow": false, "differed": false},
+        {"i": 5, "kind": "window", "t_ns": 9000016384000000, "b": 0, "block_n": 4, "block_sum": -15.0, "R": -15.0, "recent_n": 4, "T_next": 11.5, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "learning", "detail": null, "changed": false, "pending": false, "shadow": false, "differed": false},
+        {"i": 6, "kind": "window", "t_ns": 9000020480000000, "b": 0, "block_n": 5, "block_sum": -16.0, "R": -16.0, "recent_n": 5, "T_next": 11.5, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "learning", "detail": null, "changed": false, "pending": false, "shadow": false, "differed": false},
+        {
+          "i": 7,
+          "kind": "window",
+          "t_ns": 9000024576000000,
+          "b": 1,
+          "block_n": 0,
+          "block_sum": 0.0,
+          "R": -17.0,
+          "recent_n": 6,
+          "T_next": 20.319293946059528,
+          "worst": 1.4782608695652173,
+          "blocked": true,
+          "closed": {"b": 1, "S": -17.0, "neg": 6, "med": -3.0, "T_b": 11.5, "differs": true, "weak": true, "worst": 1.4782608695652173},
+          "cand": "differs",
+          "shown": "changed",
+          "detail": null,
+          "changed": true,
+          "pending": false,
+          "shadow": false,
+          "differed": true
+        }
+      ]
+    },
+    {
+      "name": "v1_cl_median_above_tie",
+      "description": "call-local, bundle constants: median -2.9375, 0.0625 inside the tie, S beyond -t_change: no change candidate",
+      "mode": "call_local",
+      "constants": null,
+      "events": [
+        {"kind": "media_start", "t_ns": 9000000000000000},
+        {
+          "kind": "ctx",
+          "t_ns": 9000000000000000,
+          "set": {"consent": true, "tier": 1, "display_differs": true, "display_change": true, "contact": "learning"}
+        },
+        {"kind": "window", "t_ns": 9000004096000000, "x": -5.0, "certain": true},
+        {"kind": "window", "t_ns": 9000008192000000, "x": -4.0, "certain": true},
+        {"kind": "window", "t_ns": 9000012288000000, "x": -3.0, "certain": true},
+        {"kind": "window", "t_ns": 9000016384000000, "x": -2.875, "certain": true},
+        {"kind": "window", "t_ns": 9000020480000000, "x": -1.0, "certain": true},
+        {"kind": "window", "t_ns": 9000024576000000, "x": -1.0, "certain": true}
+      ],
+      "expected": [
+        {"i": 0, "kind": "media_start", "t_ns": 9000000000000000, "b": 0, "block_n": 0, "block_sum": 0.0, "R": 0.0, "recent_n": 0, "T_next": 11.5, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "off", "detail": null, "changed": false, "pending": false, "shadow": false, "differed": false},
+        {"i": 1, "kind": "ctx", "t_ns": 9000000000000000, "b": 0, "block_n": 0, "block_sum": 0.0, "R": 0.0, "recent_n": 0, "T_next": 11.5, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "learning", "detail": null, "changed": true, "pending": false, "shadow": false, "differed": false},
+        {"i": 2, "kind": "window", "t_ns": 9000004096000000, "b": 0, "block_n": 1, "block_sum": -5.0, "R": -5.0, "recent_n": 1, "T_next": 11.5, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "learning", "detail": null, "changed": false, "pending": false, "shadow": false, "differed": false},
+        {"i": 3, "kind": "window", "t_ns": 9000008192000000, "b": 0, "block_n": 2, "block_sum": -9.0, "R": -9.0, "recent_n": 2, "T_next": 11.5, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "learning", "detail": null, "changed": false, "pending": false, "shadow": false, "differed": false},
+        {"i": 4, "kind": "window", "t_ns": 9000012288000000, "b": 0, "block_n": 3, "block_sum": -12.0, "R": -12.0, "recent_n": 3, "T_next": 11.5, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "learning", "detail": null, "changed": false, "pending": false, "shadow": false, "differed": false},
+        {"i": 5, "kind": "window", "t_ns": 9000016384000000, "b": 0, "block_n": 4, "block_sum": -14.875, "R": -14.875, "recent_n": 4, "T_next": 11.5, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "learning", "detail": null, "changed": false, "pending": false, "shadow": false, "differed": false},
+        {"i": 6, "kind": "window", "t_ns": 9000020480000000, "b": 0, "block_n": 5, "block_sum": -15.875, "R": -15.875, "recent_n": 5, "T_next": 11.5, "worst": 0.0, "blocked": false, "closed": null, "cand": "checking", "shown": "learning", "detail": null, "changed": false, "pending": false, "shadow": false, "differed": false},
+        {
+          "i": 7,
+          "kind": "window",
+          "t_ns": 9000024576000000,
+          "b": 1,
+          "block_n": 0,
+          "block_sum": 0.0,
+          "R": -16.875,
+          "recent_n": 6,
+          "T_next": 20.319293946059528,
+          "worst": 1.4673913043478262,
+          "blocked": true,
+          "closed": {"b": 1, "S": -16.875, "neg": 6, "med": -2.9375, "T_b": 11.5, "differs": false, "weak": true, "worst": 1.4673913043478262},
+          "cand": "checking",
+          "shown": "learning",
+          "detail": null,
+          "changed": false,
+          "pending": false,
+          "shadow": false,
+          "differed": false
+        }
       ]
     }
   ]

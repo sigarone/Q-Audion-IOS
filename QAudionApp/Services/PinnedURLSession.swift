@@ -1,7 +1,7 @@
 import Foundation
 import QAudionEngine
 
-/// App-layer cert-pinning helper — extends SECURITY C-6 to call sites that use
+/// App-layer cert-pinning helper — extends to call sites that use
 /// raw URLSession instead of BCryptoRestClient.
 ///
 /// Uses BackendConfig.pinned() + BCryptoRestClient to obtain a URLSession backed

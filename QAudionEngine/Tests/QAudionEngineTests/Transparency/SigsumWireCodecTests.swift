@@ -1,7 +1,7 @@
 import XCTest
 @testable import QAudionEngine
 
-/// TRUST-1 residual. Parsing tests for `SigsumWireCodec` against REAL,
+/// Residual. Parsing tests for `SigsumWireCodec` against REAL,
 /// literal HTTP response bodies fetched from `https://test.sigsum.org/barreleye`
 /// during development of this port (`curl`, not reconstructed) — this
 /// pins the codec against the actual wire format, not just a description

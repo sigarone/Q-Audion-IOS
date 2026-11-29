@@ -1206,7 +1206,11 @@ public final class ConversationStore {
     /// after the commit has succeeded — best-effort remove the files.
     /// A missing file or filesystem error is logged and swallowed; it
     /// never blocks or fails the DB delete itself.
-    public func deleteExpiredMessages() {
+    /// Returns the conversations that lost messages and the client message ids of the messages removed.
+    @discardableResult
+    public func deleteExpiredMessages() -> (conversationIds: Set<UUID>, clientMsgIds: Set<String>) {
+        var affected: Set<UUID> = []
+        var clientIds: Set<String> = []
         do {
             let now = Date()
             var cachedPathsToRemove: [String] = []
@@ -1218,6 +1222,8 @@ public final class ConversationStore {
                     .fetchAll(db)
                 cachedPathsToRemove = expired.compactMap { $0.mediaLocalPath }.filter { !$0.isEmpty }
                 rowKeysToRemove = expired.map { $0.id.uuidString }
+                affected = Set(expired.map { $0.conversationId })
+                clientIds = Set(expired.compactMap { $0.clientMsgId }.filter { !$0.isEmpty })
                 try Message
                     .filter(Column("expiresAt") != nil)
                     .filter(Column("expiresAt") <= now)
@@ -1239,6 +1245,7 @@ public final class ConversationStore {
         } catch {
             print("[ConversationStore] deleteExpiredMessages failed: \(error)")
         }
+        return (affected, clientIds)
     }
 
     /// Persist the per-conversation ephemeral timer.

@@ -1,13 +1,10 @@
 import Foundation
 import CryptoKit
 
-/// TRUST-1 residual (`CRYPTO_PROTOCOL_AUDIT_2026-09-01.md` backlog item 7,
-/// this app's Key-Transparency finding: "only key transparency ... or
-/// cross-signing ... removes the server from this decision for TOFU peers")
-/// — the identity-binding preimage that a Q-Audion Sigsum log entry logs.
+/// The identity-binding preimage that a Q-Audion Sigsum log entry logs.
 ///
 /// Direct byte-for-byte port of Android `SigsumProof.computeLeaf`
-/// (ADR-026 §4.2) — that layout is confirmed correct and is NOT changed
+/// — that layout is confirmed correct and is NOT changed
 /// here. What Android's `SigsumProof.kt` got wrong is everything AFTER this
 /// step: it never turns this value into a real Sigsum `tree_leaf`
 /// (checksum||signature||key_hash), never applies the RFC 6962 leaf-hash
@@ -32,7 +29,7 @@ import CryptoKit
 /// See `SigsumCrypto` for the checksum/signature/key_hash steps and
 /// `SigsumMerkle` for `tree_leaf` → `leaf_hash` and inclusion verification.
 ///
-/// ## Preimage layout (ADR-026 §4.2 — byte-identical across Android/iOS/Desktop)
+/// ## Preimage layout (byte-identical across Android/iOS/Desktop)
 /// ```
 /// "qaudion-kt-leaf-v1 "   || 19 bytes  ASCII "qaudion-kt-leaf-v1" + trailing 0x20 (space)
 /// uuid_raw                || 16 bytes  the user's UUID, raw octets, big-endian field layout

@@ -39,7 +39,7 @@ final class TransportDiagnostics: ObservableObject {
 
     private let appState: AppState
     private let confirmationStore = TransportCheckConfirmationStore()
-    /// SECURITY C-6 — cert-pinned session for transport diagnostics.
+    /// Cert-pinned session for transport diagnostics.
     private lazy var session: URLSession = PinnedURLSession.make(for: appState.serverUrl)
 
     init(appState: AppState) {

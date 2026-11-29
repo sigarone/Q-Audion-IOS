@@ -28,7 +28,7 @@ import Foundation
 /// extension and password are copied into the sign-in fields.
 ///
 /// ============================================================
-/// SECURITY H-3 — PLAINTEXT CREDENTIAL IN QR
+/// PLAINTEXT CREDENTIAL IN QR
 /// ============================================================
 /// The `password` field below is the user's account password carried
 /// **in cleartext inside the QR code**. Anyone who photographs / shoulder-
@@ -52,7 +52,7 @@ public struct FastSetupPayload: Codable, Equatable {
     public let server: String
     public let extensionNumber: Int64
     public let phoneId: String
-    // SECURITY H-3: plaintext credential in QR — server OTP endpoint
+    // Plaintext credential in QR — server OTP endpoint
     // required (see struct doc block). Never log this.
     public let password: String
     public let displayName: String

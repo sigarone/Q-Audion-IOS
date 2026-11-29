@@ -153,8 +153,8 @@ public final class BCryptoEntitlementsApiClient: EntitlementsApiClient, @uncheck
 ///     `AppState`'s `currentUserId` `didSet` calling `loadCached()` again
 ///     on every login/logout/account-switch (a mid-session account switch,
 ///     before the next successful `refresh()` has a chance to overwrite it
-///     with the new user's own grant). Whole-phase-review finding I1
-///     (2026-08-17): this invariant does NOT hold for a session-ending
+///     with the new user's own grant).
+///     This invariant does NOT hold for a session-ending
 ///     event that clears `TokenVault` WITHOUT also nilling `currentUserId`
 ///     — 4 of `AuthService.clearToken()`'s 5 call sites do exactly that
 ///     (only `AppState.logout()` nils `currentUserId` too). Those 4 sites
@@ -175,8 +175,8 @@ public final class CapabilityGate: ObservableObject {
     /// idiom — Grep-verified, not exhaustively audited — so that specific
     /// trap does not exist here.
     ///
-    /// **A DIFFERENT, real reactivity gap DOES exist today (whole-phase-
-    /// review finding I4, 2026-08-17), left for Task 5 (real UI call sites)
+    /// **A DIFFERENT, real reactivity gap DOES exist today
+    /// — left for Task 5 (real UI call sites)
     /// to close, not fixed here:** `QAudionApp.swift` only does
     /// `.environmentObject(appState)`, never
     /// `.environmentObject(appState.capabilityGate)`, and `capabilityGate`
@@ -213,9 +213,8 @@ public final class CapabilityGate: ObservableObject {
 
     /// True unless a verified grant is currently loaded AND it explicitly
     /// lacks `capability`. Mirrors Android's `isUnlocked` (added in its own
-    /// Task 4 review, findings C1/C2): "nothing verified yet" — cold start,
-    /// offline, a mint-endpoint hiccup, or the pinned EGT pubkey still
-    /// being Task 1's placeholder test key (true of every build today) —
+    /// Task 4 review): "nothing verified yet" — cold start,
+    /// offline, or a mint-endpoint hiccup —
     /// must never render as locked, or every capability would show
     /// Pro-locked to every user, Pro included, until the first successful
     /// token load. `has(_:)` alone conflates "no grant loaded yet" and
@@ -254,7 +253,7 @@ public final class CapabilityGate: ObservableObject {
     /// Explicitly discards the in-memory grant and its persisted Keychain
     /// copy, WITHOUT requiring `AppState.currentUserId` to change first.
     ///
-    /// Whole-phase-review finding I1 (2026-08-17): `loadCached()`'s discard
+    /// `loadCached()`'s discard
     /// only ever fires reactively through `currentUserId`'s `didSet`, but
     /// `AuthService.clearToken()` (which wipes the Keychain EGT via
     /// `TokenVault.clear()`) has 5 call sites in this app and only

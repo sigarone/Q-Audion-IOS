@@ -123,7 +123,7 @@ public final class RuntimeLogSink: ObservableObject {
         }
         // Mirror to OSLog for Console.app + retain the formatted
         // form so a future os_log_store snapshot picks it up too.
-        // SECURITY M-20 — `.private` so Apple sysdiagnose / device
+        // `.private` so Apple sysdiagnose / device
         // log captures redact tag+message as <private>, while a
         // developer attached via Console.app (or the in-app dump)
         // still sees the full text. Prevents inadvertent leak of
@@ -266,7 +266,7 @@ public final class RuntimeLogSink: ObservableObject {
     private var stdoutPipeSource: DispatchSourceRead?
     private var teeAttached: Bool = false
 
-    // W-LIVELOGOFFMAIN (2026-09-21) -- the redactors (SECURITY H-2 stdout-tee scrub and the
+    // W-LIVELOGOFFMAIN (2026-09-21) -- the redactors (stdout-tee scrub and the
     // P2 fail-closed EGRESS scrub) now live, unchanged, in `LogRedactor`, which is not
     // main-actor isolated: the log shipper's worker runs them off the main thread. These
     // forwards keep every existing call site exactly as it was, on the one implementation.
@@ -371,7 +371,7 @@ public final class RuntimeLogSink: ObservableObject {
                     // (a process run with OS_ACTIVITY_DT_MODE echoes every Logger line to stderr, i.e. into this
                     // pipe) is dropped here, on the RAW line, before any redaction rewrites its prefix.
                     if StdoutTeeLines.isOwnOSLogMirror(line) { continue }
-                    // SECURITY H-2 — scrub obvious secrets out of
+                    // Scrub obvious secrets out of
                     // captured stdout/stderr BEFORE they enter the
                     // ring buffer (which can be uploaded by the
                     // diagnostics dump). Redaction runs off-main.

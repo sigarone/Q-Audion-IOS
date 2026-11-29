@@ -40,7 +40,7 @@ enum LogRedactor {
         return KeyMaterialScrubber.scrubLines(text)
     }
 
-    /// SECURITY H-2 — best-effort secret scrubber for the
+    /// Best-effort secret scrubber for the
     /// stdout/stderr tee. Masks bearer tokens, `token=`/`token:`
     /// values, Authorization headers, and any long hex/base64 run
     /// (>= 24 chars, which catches raw keys / JWTs / hashes). Not a
@@ -195,7 +195,7 @@ enum LogRedactor {
     // I8 FIX (2026-09-29) -- TWO-LAYER check, not a shape regex alone (a
     // shape-only version of this was measured, against 500k random base52
     // strings -- the exact encoding scripts/ship-ios-logs.py's own
-    // red-team fixtures target -- at a 2.7% full-match false-positive
+    // test fixtures target -- at a 2.7% full-match false-positive
     // rate: too high for a fail-closed security sweep). Layer 1
     // (`codeIdentifierRegex`): letters-only CamelCase/lowerCamelCase
     // candidate shape -- an optional lowercase lead word (covers an

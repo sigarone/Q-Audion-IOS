@@ -70,8 +70,8 @@ enum ContactVoiceRowText {
 }
 
 /// The "Voice recognition" row of the contact screen. It reads the record of the contact (state, net speech, sessions, days, date),
-/// never the contact database. With the check available it shows for every contact; without the entitlement it shows only for a
-/// contact that has a learned voice, and then offers only "Forget this voice": deleting never depends on the entitlement.
+/// never the contact database. With the check available it shows for every contact; when it is not available it shows only for a
+/// contact that has a learned voice, and then offers only "Forget this voice": deleting never depends on availability.
 struct ContactVoiceRecognitionRow: View {
     @Environment(\.qaudionScheme) private var scheme
     @Environment(\.qaudionType) private var type

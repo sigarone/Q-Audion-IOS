@@ -178,7 +178,7 @@ public final class QAudionDatabase {
             ])
         }
 
-        // MASVS-STORAGE remediation (2026-08-21, I6) — the message/
+        // The message/
         // conversation database was the one local data class in this
         // app WITHOUT backup exclusion (avatar cache and every Keychain
         // item already have it). An unencrypted local iTunes/Finder

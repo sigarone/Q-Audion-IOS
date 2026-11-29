@@ -1,0 +1,35 @@
+# Voice bundle drift lock
+#
+# The voice bundle (constants, cohort, fbank tables, speech model, reference vectors) is produced once by the measurement
+# harness and copied byte for byte into the Android and iOS apps. This job fails the build if this repo's copy stops matching
+# the canonical manifest: MANIFEST.sha256 lists the SHA-256 of every file of the bundle, so a changed, missing or extra
+# file shows here.
+#
+# The bundle lives in two folders of this repo (the runtime files and the reference vectors under kat/). The reading texts,
+# the report and the vectors of the stages that no test here runs are listed in the manifest and are not copied (public
+# repository); the check skips exactly those entries, and the unit tests check the same list.
+#
+# To update the bundle: copy the new files into both folders, update EXPECTED below and the pins in VoiceBundle.swift, in this
+# repo and in the Android repo, and push together.
+
+name: Voice bundle drift lock
+
+on:
+  pull_request:
+    branches: [main, release/*]
+    paths:
+      - 'QAudionEngine/Sources/QAudionEngine/Resources/voice/**'
+      - 'QAudionEngine/Tests/QAudionEngineTests/Resources/voice-kat/**'
+      - '.github/workflows/voice-bundle-lock.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Verify the bundle against the canonical manifest
+        run: bash scripts/verify-voice-bundle.sh d93870420ecac0fd1cf2fc6ac20bc25aa59cb036f424c47f5ea58187cca620bc

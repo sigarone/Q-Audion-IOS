@@ -1,7 +1,7 @@
 import XCTest
 @testable import QAudionEngine
 
-/// TRUST-1 residual. Covers the two hardcoded named policies
+/// Residual. Covers the two hardcoded named policies
 /// (`sigsum-test-2025-3`, `sigsum-generic-2025-1`) and
 /// `SigsumPolicy.quorumSatisfied`'s recursive group evaluation.
 ///

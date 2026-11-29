@@ -3,7 +3,7 @@ import CryptoKit
 @testable import QAudionEngine
 
 /// One real ONNX Runtime inference per voice model, on whatever runtime the test job runs on (the iOS Simulator in CI).
-/// Silero VAD (MIT, see Resources/voice/silero_vad_LICENSE.txt) and CAM++ are both read from the copies the app bundle
+/// The speech detector model and the speaker model are both read from the copies the app bundle
 /// already carries (QAudionEngine/Sources/QAudionEngine/Resources), so neither is duplicated.
 final class VoiceModelRunnerTests: XCTestCase {
 

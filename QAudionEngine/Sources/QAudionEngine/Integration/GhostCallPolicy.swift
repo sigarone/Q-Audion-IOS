@@ -76,7 +76,7 @@ public enum GhostCallPolicy {
         /// (`activeCallKitId == nil`) or a DIFFERENT call is active — accepting
         /// would overwrite the live call's id.
         ///
-        /// Latent limit: the TRUST-6 opaque-wakeup placeholder is deliberately NOT
+        /// Latent limit: the opaque-wakeup placeholder is deliberately NOT
         /// in `activeCallKitId` until the real `call_incoming` arrives, so an
         /// Answer tapped on it before then lands here too (see the note at
         /// `onIncomingOpaqueCallWakeup` in AppState).

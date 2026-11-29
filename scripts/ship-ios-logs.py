@@ -575,7 +575,7 @@ SAS_DROP_SUBSTRINGS = [
 # Fail-closed on purpose: a legit telemetry line with a very long number list
 # is dropped too; that costs a log line, never a key.
 #
-# W-KEYWORDS 2026-09-24 (red-team finding 3): the numeric-list rules alone were
+# W-KEYWORDS 2026-09-24: the numeric-list rules alone were
 # not enough. The same native trace also prints "secret [WORD:WORD] len 32 slat
 # << [] len 0" (8 real lines / 14 days, tag stdout): the bracket held words, not
 # numbers, so _has_key_bytes() said False and the line shipped (`slat [..]` /
@@ -708,13 +708,13 @@ RE_MIXED_ALNUM_SECRET = re.compile(
     r"^(?=[A-Za-z0-9]*[A-Za-z])(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{8,}$")
 
 # ---------------------------------------------------------------------------
-# 1e-bis. FREE-WORD PLAUSIBILITY (W-FREEWORD 2026-09-24, red-team finding 1).
+# 1e-bis. FREE-WORD PLAUSIBILITY (W-FREEWORD 2026-09-24).
 #
 # The gate above only COUNTED "free" words; it never asked whether a token reads
 # like a word. Any alphabetic token of 3-11 letters was accepted as ordinary
 # text, so a secret written in base26 / base52 (letters only), cut into
 # 11-letter blocks and interleaved with structural tokens ("... <block> active
-# <block> ice=connected ...") shipped VERBATIM: the red-team round-tripped 32
+# <block> ice=connected ...") shipped VERBATIM: a probe round-tripped 32
 # synthetic bytes through the shipped body. Sibling holes in the same gate: a
 # 1-2 character token was "neutral" (unlimited), an UNPROTECTED key=value token
 # was structural whatever followed the '=' / ':' (`k=abcdefghi`, `abcdefghijk:`),
@@ -1525,7 +1525,7 @@ _RE_LIVE_FULL = re.compile(
 )
 
 
-# CONTACT-VOICE CHECK LINES (call / stdout tags): the ten shapes of the QA-VOICE family (QAudionEngine VoiceEngine,
+# CONTACT-VOICE CHECK LINES (call / stdout tags): the eleven shapes of the QA-VOICE family (QAudionEngine VoiceEngine,
 # VoiceDailyCounters). Every value is a fixed word or a number from a closed range; the call is the first eight characters of the
 # call id (or "-"), and no line has a contact, a name, a number of the user, a score, a LLR or a threshold. The generic gate gives
 # bare words a budget of zero, so each shape is accepted by the whole-line match only: one extra word, a value outside its set or
@@ -1558,6 +1558,9 @@ _RE_VOICE_FULL = re.compile(
     + r" rdt=" + _VOICE_N4 + r" rnb=" + _VOICE_N4 + r" rmix=" + _VOICE_N4 + r" rskip=" + _VOICE_N4 + r" rown=" + _VOICE_N4
     + r" margin=[0-4] sc=(?:[0-9]|-) cov=[01] newdev=[01] emb50=" + _VOICE_N4 + r" emb95=" + _VOICE_N4 + r" vad95=[0-9]{1,3}"
     r" route=(?:ear|spk|bt|wired|car|unk)"
+    r"|perf " + _VOICE_CALL + r" nw=" + _VOICE_N4 + r" emb50=[0-9]{1,6} emb95=[0-9]{1,6} embmax=[0-9]{1,6} vn=[0-9]{1,6}"
+    r" vad50=[0-9]{1,6} vad95=[0-9]{1,6} vadmax=[0-9]{1,6} mem=[0-9]{1,5} bat0=(?:[0-9]{1,3}|-) bat1=(?:[0-9]{1,3}|-)"
+    r" th0=[0-3] th1=[0-3] qos=(?:ui|init|dflt|util|bg|unsp) dev=[A-Za-z0-9,]{1,20}"
     r")\Z"
 )
 
@@ -2017,8 +2020,8 @@ _KV_VERSION_KEYS = frozenset(["version", "ver", "appversion", "osversion",
 _KV_EPOCH_KEYS = frozenset(["version", "ver", "selfver", "peerver", "cached"])
 # Keys that carry a short truncated-id prefix -- never a full id, never
 # reversible key material -- matching this codebase's `qa.call.h8` /
-# `qa.call.short8` / `CallService.short8` convention (id.review finding,
-# W-KVPRECISION-3 2026-09-27): `h8=`/`id=` already survived the blob sweeps
+# `qa.call.short8` / `CallService.short8` convention (W-KVPRECISION-3
+# 2026-09-27): `h8=`/`id=` already survived the blob sweeps
 # below by the coincidence of staying under RE_BASE64_BLOB's 12-char total
 # token length; `call8=<8hex>` (14 chars) does not, so
 # `CrashBreadcrumbs.setCallContext`'s call-context line silently lost its
@@ -2102,7 +2105,7 @@ def _kv_enum_key(key):
 
 def _kv_key_denied(key, numeric=False):
     """True if the key names an identity / key material / free-content field.
-    W-KVPRECISION-2 (red-team finding 4): the identity words (id, name, email,
+    W-KVPRECISION-2: the identity words (id, name, email,
     phone, ip, number, ...) are NEVER waived. Only the ROLE words in
     _KV_MEASURE_WAIVE (peer, user, caller, ...) are, and only for a numeric
     value under a measurement key (peerReadyAgeMs, userCount): the old code
@@ -2202,7 +2205,7 @@ def _kv_classify(key, val):
         kind = "bool"
     elif RE_KV_INT.match(val) or RE_KV_DEC.match(val) or RE_KV_UNITNUM.match(val):
         kind = "num"
-    # W-KVPRECISION-2 (red-team finding 2): the version / tag / epoch channels
+    # W-KVPRECISION-2: the version / tag / epoch channels
     # used to survive under ANY key. Now they need a key from a short list and
     # a value from a closed shape (v<1-2 digits>[-ctrl|-chat|-fallback];
     # major.minor[.patch]; epoch seconds), so they cannot smuggle data.

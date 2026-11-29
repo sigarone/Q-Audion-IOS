@@ -874,6 +874,7 @@ final class ChatContainer: ObservableObject {
         // row so the chat stays in the list. See `deleteConversation` for
         // the full-conversation counterpart.
         store.deleteMessages(conversationId: conversationId)
+        AppState.shared.clearMessageBanners(conversationIds: [conversationId.uuidString], peerUserIds: [peerUserId])
         BluetoothHeldFiles.sweepOrphans()
         // The shares of this conversation end and their keys, positions and cards go (WIRE_SPEC 14.6.6).
         LocationShareCenter.shared.conversationCleared(peerUserId: peerUserId)
@@ -981,6 +982,7 @@ final class ChatContainer: ObservableObject {
         }
         // 1. Apply locally first so the bubble flips immediately.
         store.applyDeleteByClientMsgId(cmid)
+        AppState.shared.clearMessageBanners(messageIds: [cmid])
         // A live share of one's own ends with its start row (WIRE_SPEC 14.6.1 rule 7).
         LocationShareCenter.shared.ownRowDeletedForEveryone(clientMsgId: cmid)
         refreshFromStore()
@@ -1009,6 +1011,7 @@ final class ChatContainer: ObservableObject {
         }
         // Apply tombstone locally — no peer envelope.
         store.applyDeleteByClientMsgId(cmid)
+        AppState.shared.clearMessageBanners(messageIds: [cmid])
         BluetoothHeldFiles.sweepOrphans()
         // A location row: the share it started ends and its card goes; the two ids stay for the duplicate test (WIRE_SPEC 14.6.2).
         LocationShareCenter.shared.rowDeletedForMe(clientMsgId: cmid, peerUserId: peerUserId)

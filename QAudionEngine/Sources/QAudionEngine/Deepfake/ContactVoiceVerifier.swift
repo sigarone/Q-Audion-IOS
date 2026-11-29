@@ -1,60 +1,25 @@
 import Foundation
 
-/// "Voce remota" (Tier 2 / Feature B) per-contact continuous verification —
-/// 2026-08-01 iOS port of Android's `bridges/EngineBridges.kt`
-/// `VoicePrintBridgeImpl`. Owns ONE `SpeakerVerifier` instance (never
-/// shared with Tier 1 — `OwnerContinuityMonitor` owns its own, matching
-/// Android's separate `VoicePrintVault` vs
-/// `deepfake.SpeakerVerifier` class split) and switches its loaded
-/// template whenever the active call's peer changes.
+/// The Guardian index of a call: the deepfake classifier and the liveness arithmetic over the received audio, scored on a
+/// timer while a peer is active. No voice identity enters it (the contact-voice check has its own engine, `Voice/`).
 ///
-/// Auto-enrollment: if no stored template exists for a contact, the first
-/// ~3s of real (VAD-gated) RX speech auto-enrolls one for this call only —
-/// see `SpeakerVerifier.startAutoEnrollment`/`feedVerificationFrame`. Nothing
-/// writes a contact template to the store any more, so every call starts here.
+/// The index is c_ex = (0.4 df' + 0.3 lv') / 0.7 with the per-sub-score `calibrate()` remap and a whole-tick VAD gate.
+/// The deepfake classifier (`DeepfakeClassifier`) takes a 16kHz window made with `SpeakerVerifier.resampleTo16k`; liveness has
+/// no separate ML model on Android either: it is `heuristicLiveness` below, a direct port of Android's
+/// `OnnxDeepfakeClassifier.heuristicLiveness` (RMS to dBFS to sigmoid, no model needed).
 ///
-/// W-GUARDIAN3SIG (2026-09-11) — this class reproduces Android's
-/// `DeepfakeMonitor` fusion (deepfake classifier + liveness), not just a
-/// single sub-score. The voiceprint is NOT part of it:
-/// voice evidence is shown once, on the voice card, and never moves the
-/// Guardian index, its alerts or the re-key timing. The index is
-/// c_ex = (0.4 df' + 0.3 lv') / 0.7 with the per-sub-score `calibrate()`
-/// remap, and a whole-tick VAD gate. The deepfake classifier (`DeepfakeClassifier`) and its 16kHz
-/// resampler (`SpeakerVerifier.resampleTo16k`) already existed on iOS but
-/// were unwired outside their own files; liveness has no separate ML model
-/// on Android either — it's `heuristicLiveness` below, a direct port of
-/// Android's `OnnxDeepfakeClassifier.heuristicLiveness` (RMS → dBFS →
-/// sigmoid, no model needed).
+/// Owns the ~3s-throttled score cadence itself (a private `DispatchSourceTimer` on its own queue), so the app layer makes
+/// exactly two calls: `setActiveContact` once the peer is known, `feedContinuous` on every RX frame (cheap, always safe to
+/// call unconditionally).
 ///
-/// Owns the ~3s-throttled score-compute cadence itself (a private
-/// `DispatchSourceTimer` on its own queue) — Android's equivalent cadence
-/// lives in `CallController.contactVoiceScoreJob`, a coroutine loop on a
-/// dedicated dispatcher; iOS has no directly equivalent shared call-scoped
-/// coroutine context, so this class is deliberately self-contained instead
-/// (mirrors `OwnerContinuityMonitor`'s own self-paced design), giving the
-/// app layer exactly two calls to make: `setActiveContact` once the peer
-/// is known, `feedContinuous` on every RX frame (cheap, always safe to
-/// call unconditionally — a no-op internally whenever no contact is
-/// active, see `SpeakerVerifier.feedVerificationFrame`'s `.idle` branch).
-///
-/// Interval widened from the original 1.0s to 3.0s (2026-09-11, matches
-/// Android's `SCORE_INTERVAL_MS`) — a tick now does THREE sequential
-/// passes (deepfake ONNX inference + liveness arithmetic + CAM++
-/// embedding), the same shape of work Android's own comment on
-/// `SCORE_INTERVAL_MS` says caused real speech loss at a tighter interval
-/// on a live call. No reason to assume iOS's ONNX/CoreML path is cheaper.
+/// A tick does two sequential passes (deepfake ONNX inference and liveness arithmetic); the interval is 3.0 s, as on Android
+/// (`SCORE_INTERVAL_MS`).
 public final class ContactVoiceVerifier: @unchecked Sendable {
     static let scoreIntervalSeconds: Double = 3.0
     /// Score period while the app is NOT in the foreground. The check keeps running, less often: a tick is the
-    /// heaviest recurring work of a call (CAM++ embedding plus the deepfake model), and a long run of it in the
-    /// background is what the system's CPU budget for background apps counts.
-    ///
-    /// Cost: every result that needs several consecutive ticks arrives later in proportion, not by one period.
-    /// The speaker-change detector counts samples (`SpeakerChangeDetector.defaultConfirmSamples`,
-    /// `baselineWindow`: it reports a suspect voice after about 2 samples and a changed one after about 4, and
-    /// learns its reference over 16). At 10 s per tick instead of 3 s that is roughly 20 s instead of 6 s for the
-    /// first, 40 s instead of 12 s for the second, and 160 s instead of 48 s to learn the reference. Back in the
-    /// foreground the period is 3 s again from that moment (`BackgroundAwareTimer` re-arms on the flag's change).
+    /// heaviest recurring work of a call (the deepfake model), and a long run of it in the background is what the
+    /// system's CPU budget for background apps counts. Back in the foreground the period is 3 s again from that moment
+    /// (`BackgroundAwareTimer` re-arms on the flag's change).
     static let backgroundScoreIntervalSeconds: Double = 10.0
 
     /// Deepfake-classifier rolling window — the model wants ~4.04s
@@ -78,24 +43,6 @@ public final class ContactVoiceVerifier: @unchecked Sendable {
     /// actual deepfake signal).
     private static let genuineFloor: Float = 0.20
     private static let displayFloor: Float = 0.95
-
-    private let verifier: SpeakerVerifier
-    private let store: VoiceprintStore
-
-    /// "Interlocutore cambiato" — relative change detection over the voice
-    /// score stream. It adds only arithmetic on the CAM++ inference the timer
-    /// below already triggers, never a second embedding pass. It asks only
-    /// whether the voice changed during the call, measured against the call's
-    /// own audio and therefore unaffected by codec, room or handset.
-    ///
-    /// Deliberately fed the raw voiceprint/AS-Norm score only, NEVER the
-    /// deepfake+liveness+voiceprint combine below — "did the physical
-    /// speaker change" and "does this audio look synthetic" are different
-    /// questions, exactly like Android keeps `SpeakerChangeDetector`
-    /// (relative CUSUM) entirely separate from `DeepfakeMonitor` (3-signal
-    /// fusion). Mixing the two here would blur a signal this class already
-    /// documents as scoped to speaker identity alone.
-    private let speakerChange = RemoteSpeakerChangeMonitor()
 
     private let scoreQueue = DispatchQueue(label: "com.bcrypto.qaudion.contactVoiceScore", qos: .utility)
     private let lock = NSLock()
@@ -126,7 +73,7 @@ public final class ContactVoiceVerifier: @unchecked Sendable {
     private var pcm16kRingPos = 0
     private var pcm16kRingCount = 0
 
-    /// MASVS-CRYPTO remediation (2026-08-20/21) — the raw 0..1 continuity
+    /// The raw 0..1 continuity
     /// score, fired on `scoreQueue` (not the caller's thread — same
     /// cross-thread callback contract as `OwnerContinuityMonitor.onStateChanged`;
     /// hop to your own thread before touching UI state) on every scoring
@@ -148,46 +95,8 @@ public final class ContactVoiceVerifier: @unchecked Sendable {
     /// behavior or value.
     public var onScoreBreakdown: ((_ deepfake: Float, _ liveness: Float, _ combined: Float) -> Void)?
 
-    /// Fires on `scoreQueue` whenever the speaker-change verdict actually
-    /// changes. Informational: the app layer shows it and does nothing else
-    /// with it — no muting, no teardown, no key action.
-    public var onSpeakerChanged: ((RemoteSpeakerChangeMonitor.Verdict) -> Void)?
-
-    /// Current speaker-change verdict for the trust badges.
-    public var speakerChangeVerdict: RemoteSpeakerChangeMonitor.Verdict { speakerChange.verdict }
-
-    /// Discard the change detector's reference and rebuild it on whoever is
-    /// speaking now.
-    ///
-    /// Call this on a media-path switch. A change of path — direct to relay
-    /// and back, or an ICE recovery — changes what the received audio sounds
-    /// like: different loss, different concealment, more of the far end's
-    /// speech reconstructed rather than transmitted. The detector measures
-    /// against a reference built earlier in this call, so a path switch
-    /// invalidates it, and a detector that did not know would report the
-    /// network event as a person walking in. Re-anchoring costs the warm-up
-    /// again and is the honest answer.
-    public func acousticPathChanged() {
-        speakerChange.reanchor()
-    }
-
-    /// - Parameter cohortNormalizer: AS-Norm impostor-cohort back-end fed
-    ///   into the owned `SpeakerVerifier` — see `SpeakerCohortNormalizer`'s
-    ///   class kdoc and `SpeakerVerifier.computeAsNormScore()`'s kdoc.
-    ///   Defaults to the process-wide `.shared` instance; `ContactVoiceVerifier`
-    ///   is the ONLY `SpeakerVerifier` call site in this codebase that wants
-    ///   AS-Norm scoring (mirrors Android's `VoicePrintBridgeImpl`-only
-    ///   wiring — Tier 1's manual-enrollment-only verifiers stay on the
-    ///   `nil` default).
-    public convenience init(
-        embedder: CamPlusSpeakerEmbedder = .shared,
-        store: VoiceprintStore = VoiceprintStore(),
-        cohortNormalizer: SpeakerCohortNormalizer = .shared
-    ) {
+    public convenience init() {
         self.init(
-            embedder: embedder,
-            store: store,
-            cohortNormalizer: cohortNormalizer,
             backgroundFlag: .shared,
             protectedData: .shared,
             foregroundIntervalSeconds: ContactVoiceVerifier.scoreIntervalSeconds,
@@ -198,11 +107,7 @@ public final class ContactVoiceVerifier: @unchecked Sendable {
     }
 
     /// Same as the public initializer with the background state, both periods and the timer injected (tests).
-    /// The embedder is typed as the protocol so a test can pass a stand-in: the production path is the one above.
     init(
-        embedder: any SpeakerEmbedding,
-        store: VoiceprintStore,
-        cohortNormalizer: SpeakerCohortNormalizer?,
         backgroundFlag: AppBackgroundFlag,
         protectedData: ProtectedDataFlag = ProtectedDataFlag(),
         foregroundIntervalSeconds: Double,
@@ -210,68 +115,30 @@ public final class ContactVoiceVerifier: @unchecked Sendable {
         armTimer: @escaping BackgroundAwareTimer.Arm,
         governor: BackgroundCpuGovernor? = nil
     ) {
-        self.verifier = SpeakerVerifier(embedder: embedder, cohortNormalizer: cohortNormalizer)
-        self.store = store
         self.backgroundFlag = backgroundFlag
         self.protectedData = protectedData
         self.foregroundIntervalSeconds = foregroundIntervalSeconds
         self.backgroundIntervalSeconds = backgroundIntervalSeconds
         self.armTimer = armTimer
         self.governor = governor
-        speakerChange.onVerdictChanged = { [weak self] verdict in
-            self?.onSpeakerChanged?(verdict)
-        }
     }
 
-    /// Switch the active contact (`nil` when the call ends / no peer is
-    /// bound yet). Loads the stored template if one exists; otherwise
-    /// starts auto-enrollment from live RX audio via `feedContinuous`. A
-    /// no-op if `contactId` is already the active one (cheap to call
-    /// redundantly, matching Android's `setActiveContact`).
-    ///
-    /// The auto-enrollment started here lives in memory for this call only
-    /// and never writes to the store, so a store that cannot be read
-    /// (`VoiceprintLookup.unreadable`) costs nothing but the stored
-    /// template for this call: the change detector still works from the
-    /// opening seconds of the call, and nothing is written over the profile
-    /// that could not be read.
+    /// Switch the active contact (`nil` when the call ends / no peer is bound yet). Starts the score timer for a peer. A no-op
+    /// if `contactId` is already the active one (cheap to call redundantly, matching Android's `setActiveContact`).
     public func setActiveContact(_ contactId: String?) {
         lock.lock()
         guard contactId != loadedContactId else { lock.unlock(); return }
         loadedContactId = contactId
         stopTimerLocked()
         resetRingLocked()
-        lock.unlock()
-
-        speakerChange.reset()
-        guard let contactId else {
-            verifier.reset()
-            return
-        }
-        switch store.lookup(contactId: contactId) {
-        case .present(let template):
-            verifier.importTemplate(template)
-        case .absent, .unreadable:
-            verifier.startAutoEnrollment(contactId: contactId)
-        }
-
-        lock.lock()
-        startTimerLocked()
+        if contactId != nil { startTimerLocked() }
         lock.unlock()
     }
 
-    /// Cheap — safe to call unconditionally on every decoded RX frame, even
-    /// with no active contact (internally a no-op via `SpeakerVerifier`'s
-    /// own state gate). Never triggers the expensive embedding recompute;
-    /// pairs with the internal timer's own separately-throttled cadence.
-    ///
-    /// Also feeds this class's own 16kHz ring buffer for the deepfake
-    /// classifier — a second, independent accumulation from the SAME PCM
-    /// frame, since `SpeakerVerifier`'s own buffer is scoped to CAM++
-    /// embedding windows, not the deepfake model's window shape.
+    /// Cheap: safe to call unconditionally on every decoded RX frame, even with no active contact. Never triggers the expensive
+    /// inference; pairs with the internal timer's own throttled cadence. Feeds this class's 16kHz ring buffer for the deepfake
+    /// classifier.
     public func feedContinuous(_ pcmFrame: Data) {
-        verifier.feedVerificationFrame(pcmFrame)
-
         let floats = SpeakerVerifier.pcmToFloat(pcmFrame)
         guard !floats.isEmpty else { return }
         let resampled = SpeakerVerifier.resampleTo16k(floats, fromHz: SpeakerVerifier.nativeSampleRate)
@@ -357,9 +224,8 @@ public final class ContactVoiceVerifier: @unchecked Sendable {
         return out
     }
 
-    /// One scoring pass. The cheap, synchronous part (voiceprint score,
-    /// `speakerChange` feed, VAD gate) runs directly on `scoreQueue`
-    /// via the timer, preserving this class's existing "these callbacks
+    /// One scoring pass. The cheap, synchronous part (the VAD gate) runs directly on `scoreQueue`
+    /// via the timer, preserving this class's "these callbacks
     /// fire on scoreQueue" contract. Only the deepfake classifier call is
     /// `async` (ONNX/CoreML inference) — that part runs in a `Task`, and
     /// its result is hopped BACK onto `scoreQueue` before `onScoreUpdated`
@@ -384,8 +250,7 @@ public final class ContactVoiceVerifier: @unchecked Sendable {
         guard dataReadable else { return }
 
         // CPU governor (background only, see `BackgroundCpuGovernor`). A tick held back ends here, before it
-        // touches anything: the speaker-change monitor and the callbacks are not fed, so the
-        // last score stays what it was and no run of results is cut or advanced. `scoreQueue` is serial, so
+        // touches anything: the callbacks are not fed, so the last score stays what it was. `scoreQueue` is serial, so
         // nothing else can set `tickInFlight` between the check above and the line below.
         if let governor {
             let decision = governor.decide()
@@ -399,12 +264,6 @@ public final class ContactVoiceVerifier: @unchecked Sendable {
         tickInFlight = true
         let window = snapshotRingLocked()
         lock.unlock()
-
-        // The voiceprint pass feeds the speaker-change monitor ONLY (the in-memory chain of today's change card, removed with
-        // that card). Its result is not an input of the Guardian index below.
-        let vp = verifier.computeVerificationScore()
-        let asNorm = verifier.computeAsNormScore()
-        speakerChange.feed(asNorm ?? vp)
 
         // Whole-tick VAD gate on the deepfake-classifier window — mirrors
         // Android's `DeepfakeMonitor.feed()`: silence/comfort-noise skips

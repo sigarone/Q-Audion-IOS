@@ -180,7 +180,7 @@ public final class KeychainRatchetVault: RatchetVault, @unchecked Sendable {
         return attrs[kSecValueData as String] as? Data
     }
 
-    // SECURITY C-7: the write path now propagates Keychain failures.
+    // The write path now propagates Keychain failures.
     // The RatchetVault contract requires a durable flush BEFORE the
     // caller transmits the ciphertext; swallowing a failed write would
     // re-introduce the catastrophic nonce-reuse hazard (spec §6) — on a

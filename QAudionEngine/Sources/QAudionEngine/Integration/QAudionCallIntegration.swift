@@ -597,10 +597,6 @@ public final class QAudionCallIntegration: @unchecked Sendable {
     /// no-op with no active contact — see `ContactVoiceVerifier
     /// .feedContinuous`).
     private let contactVoiceVerifier = ContactVoiceVerifier()
-    /// Turns the app's reports of the media path in use into a re-anchor of
-    /// the speaker-change reference, once a changed path has held for a few
-    /// seconds (see `AcousticPathAnchor`). Fed by `mediaPathObserved(_:)`.
-    private let acousticPathAnchor = AcousticPathAnchor()
     private var sendOpaque: ((Data) async throws -> Void)?
     private var resolvedBcryptoUserId: String?
     private var bcryptoUserIdCache: [String: String] = [:]  // recipientId -> BCrypto userId
@@ -838,27 +834,7 @@ public final class QAudionCallIntegration: @unchecked Sendable {
     /// UI state.
     public var onOwnerContinuityStateChanged: ((OwnerContinuityMonitor.State) -> Void)?
 
-    /// "Interlocutore cambiato" — fires when the receive-side change verdict
-    /// actually changes. Informational: no muting, no teardown, no key
-    /// action follows from it.
-    public var onSpeakerChangeVerdict: ((RemoteSpeakerChangeMonitor.Verdict) -> Void)?
-
-    /// Re-anchor the change detector after a media-path switch — see
-    /// `ContactVoiceVerifier.acousticPathChanged` for why a path change must
-    /// not be reported as a person walking in.
-    public func acousticPathChanged() {
-        contactVoiceVerifier.acousticPathChanged()
-    }
-
-    /// The media path in use changed: the app's own words for it ("p2p",
-    /// "turn", "relay"), or "" while none is reported. Calls
-    /// `acousticPathChanged()` once a path that differs from the one the
-    /// reference was built under has held for a few seconds, and not for a
-    /// burst of reports that ends where it started (`AcousticPathAnchor`).
-    public func mediaPathObserved(_ path: String) {
-        acousticPathAnchor.observe(path)
-    }
-    /// MASVS-CRYPTO remediation (2026-08-20/21) — see
+    /// See
     /// `ContactVoiceVerifier.onScoreUpdated` kdoc. Feeds `ReKeyScheduler`.
     public var onContactVoiceScoreUpdated: ((Float) -> Void)?
     /// W-GUARDIAN3SIG (2026-09-11) — pass-through of
@@ -1448,9 +1424,7 @@ public final class QAudionCallIntegration: @unchecked Sendable {
         guardianMode.onAlert = { [weak self] level, score in self?.onDeepfakeAlert?(level, score) }
         ownerContinuityMonitor.onStateChanged = { [weak self] state in self?.onOwnerContinuityStateChanged?(state) }
         ownerContinuityMonitor.userIdProvider = { [weak self] in self?.resolveVoiceAccountId?() ?? "" }
-        contactVoiceVerifier.onSpeakerChanged = { [weak self] verdict in self?.onSpeakerChangeVerdict?(verdict) }
-        acousticPathAnchor.onReanchor = { [weak self] in self?.acousticPathChanged() }
-        // MASVS-CRYPTO remediation (2026-08-20/21) — relay the raw score.
+        // Relay the raw score.
         // See ContactVoiceVerifier's `onScoreUpdated` kdoc.
         contactVoiceVerifier.onScoreUpdated = { [weak self] score in self?.onContactVoiceScoreUpdated?(score) }
         contactVoiceVerifier.onScoreBreakdown = { [weak self] df, lv, combined in
@@ -5200,9 +5174,7 @@ public final class QAudionCallIntegration: @unchecked Sendable {
         return try engine.processOutgoingAudio(pcmFrame: pcmFrame)
     }
 
-    /// Tier 2 ("voce remota") — switch the active contact for continuous
-    /// per-contact RX verification (auto-enrolls from live call audio if
-    /// no template exists yet for `contactId`). Call once the call's peer
+    /// Switch the active contact of the Guardian index (deepfake and liveness over the received audio). Call once the call's peer
     /// is known; safe to call redundantly (a no-op if `contactId` is
     /// already active). See `deactivateContactVoiceVerification` for the
     /// call-end counterpart.
@@ -5213,19 +5185,12 @@ public final class QAudionCallIntegration: @unchecked Sendable {
         // the first call).
         guardianMode.warmUp()
         contactVoiceVerifier.setActiveContact(contactId)
-        // The reference this call is about to build belongs to the path it
-        // is on now, so that path is not a change to re-anchor for. This runs
-        // more than once per call, so it anchors only for a contact that was
-        // not anchored yet: a repeat must not cancel a path change that is
-        // still waiting to settle.
-        acousticPathAnchor.anchorToCurrent(forContact: contactId)
     }
 
     /// Tier 2 counterpart to `activateContactVoiceVerification` — stops the
     /// continuous per-contact check without persisting anything partial.
     public func deactivateContactVoiceVerification() {
         contactVoiceVerifier.deactivate()
-        acousticPathAnchor.reset()
     }
 
     /// True after `OwnerContinuityMonitor`'s own hysteresis streak has
@@ -5348,7 +5313,7 @@ public final class QAudionCallIntegration: @unchecked Sendable {
         // recompute; that runs on `ContactVoiceVerifier`'s own internal
         // ~1s-throttled timer, off this thread entirely.
         contactVoiceVerifier.feedContinuous(pcm)
-        // Unified call UI — voice biometrics (pitch/stress/HNR) of the REMOTE
+        // Unified call UI — contact voice (pitch/stress/HNR) of the REMOTE
         // party. Moved here from processOutgoingAudio (2026-07-04): it used to
         // analyze the TX mic (YOUR OWN voice), while the Guardian ribbon
         // gauges are explicitly about the INTERLOCUTOR — Android has always
@@ -5426,7 +5391,6 @@ public final class QAudionCallIntegration: @unchecked Sendable {
         // reuses this instance starts with clean, empty buffers rather than
         // straddling into a prior, unrelated call's leftover audio.
         contactVoiceVerifier.deactivate()
-        acousticPathAnchor.reset()
         ownerContinuityMonitor.stop()
         ownerContinuityMonitor.start()
         // M-15 — cancel any pending capability-exchange fallback so it

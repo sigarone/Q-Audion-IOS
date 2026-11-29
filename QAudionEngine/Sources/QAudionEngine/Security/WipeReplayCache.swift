@@ -1,7 +1,7 @@
 import Foundation
 
 /// Persisted `(device_id, nonce)` replay set for signed `remote_wipe`
-/// commands — TRUST-2. A wipe command is single-use: the same
+/// commands. A wipe command is single-use: the same
 /// `(device_id, nonce)` pair must never verify twice, including across an
 /// app relaunch inside the freshness window (a killed-and-relaunched app is
 /// exactly when an attacker replaying a captured wipe envelope would try).
@@ -9,11 +9,11 @@ import Foundation
 /// Shape mirrors `KmsPreBootstrapReplayCache` (`Crypto/KmsPreBootstrap.swift`)
 /// — same TTL+LRU-eviction discipline, same `putIfAbsent` contract — with
 /// ONE deliberate difference: that cache is in-memory only (acceptable for
-/// its own ADR-014a threat model), but a wipe replay MUST survive a process
+/// its own threat model), but a wipe replay MUST survive a process
 /// restart within the freshness window, so this one persists to a small JSON
 /// file under Application Support (`FileManager` pattern taken from
 /// `QAudionDatabase.defaultDirectoryURL()` — `.applicationSupportDirectory`,
-/// `create: true`). "Doesn't need to be fancy" (TRUST-2 fix note): entries
+/// `create: true`). "Doesn't need to be fancy": entries
 /// are few (wipe commands are rare) and the file is small, so every mutating
 /// call re-persists the whole set synchronously rather than maintaining a
 /// journal or database.
@@ -43,7 +43,7 @@ public final class WipeReplayCache: @unchecked Sendable {
 
     /// - Parameters:
     ///   - ttlMillis: how long a `(device_id, nonce)` pair is remembered.
-    ///     Default (15 min) is intentionally wider than TRUST-2's 5-minute
+    ///     Default (15 min) is intentionally wider than the 5-minute
     ///     `issued_at` freshness window — the freshness check independently
     ///     rejects a stale `issued_at` regardless of this TTL, so the margin
     ///     only guards against clock skew between the two checks, never

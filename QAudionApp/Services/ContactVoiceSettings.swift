@@ -1,11 +1,11 @@
 import Foundation
 import QAudionEngine
 
-/// The owner setting of the contact-voice check and its entitlement, in ONE place for the whole app: the settings screen, the
+/// The owner setting of the contact-voice check and its availability, in ONE place for the whole app: the settings screen, the
 /// contact screen and the call all read it here.
 ///
-/// Availability follows the voice-biometrics entitlement, fail closed: a verified grant that carries the capability is needed, and
-/// "nothing loaded yet" counts as not entitled. Deletion never depends on it (`ContactVoiceOwnerSetting.ui`).
+/// Availability is fail closed: "nothing loaded yet" counts as not available. Deletion never depends on it
+/// (`ContactVoiceOwnerSetting.ui`).
 enum ContactVoiceSettings {
     static let shared = ContactVoiceOwnerSetting(
         pref: UserDefaultsContactVoiceOwnerPref(),
@@ -13,7 +13,7 @@ enum ContactVoiceSettings {
         featureOn: { VoiceCallWiring.isEnabled },
         wipeAll: { VoiceCallWiring.ownerTurnedOff() })
 
-    /// The entitlement is main-actor state; a worker waits for the answer, the main thread never waits for a worker.
+    /// The availability is main-actor state; a worker waits for the answer, the main thread never waits for a worker.
     static func entitledNow() -> Bool {
         let read: () -> Bool = { MainActor.assumeIsolated { AppState.shared.capabilityGate.has(.voiceBiometrics) } }
         if Thread.isMainThread { return read() }

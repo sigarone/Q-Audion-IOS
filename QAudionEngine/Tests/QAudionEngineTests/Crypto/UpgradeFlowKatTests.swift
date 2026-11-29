@@ -582,7 +582,7 @@ final class UpgradeFlowKatTests: XCTestCase {
         XCTAssertEqual(engine.dueActions(nowMs: 7000), [.sinkReattach])
         XCTAssertEqual(engine.dueActions(nowMs: 13_000), [.mediaReadyReannounce])
         XCTAssertEqual(engine.stage, 3)
-        // Audit item 2 (2026-08-26) — every rung fired above bumped the
+        // (2026-08-26) — every rung fired above bumped the
         // matching cumulative counter.
         XCTAssertEqual(engine.totalRungFireCounts, [1, 1, 1])
         // Exhausted ladder: keeps ticking, takes no further action, NEVER

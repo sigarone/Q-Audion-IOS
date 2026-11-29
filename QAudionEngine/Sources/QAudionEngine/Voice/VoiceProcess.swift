@@ -119,7 +119,7 @@ final class VoiceProcess: @unchecked Sendable {
         }
     }
 
-    /// Where the lines of the log go, and whether the per-call lines are written for this account (`voice.diag_lines`).
+    /// Where the lines of the log go, and whether the per-call lines are written (diagnostic lines).
     func setLogging(sink: @escaping (String) -> Void, diagLinesEnabled: @escaping () -> Bool) {
         lock.lock()
         logSink = sink
@@ -127,7 +127,7 @@ final class VoiceProcess: @unchecked Sendable {
         lock.unlock()
     }
 
-    /// The owner choice together with the entitlement (what a call reads once, at its start), and the enrolled voice template of
+    /// The owner choice together with the availability (what a call reads once, at its start), and the enrolled voice template of
     /// the owner for the diagnostic counter only. Until the app installs them the check is off.
     func setOwnerPolicy(ownerOn: @escaping () -> Bool, ownerTemplate: @escaping () -> [Float]?, available: @escaping () -> Bool = { false }) {
         lock.lock()
@@ -137,7 +137,7 @@ final class VoiceProcess: @unchecked Sendable {
         lock.unlock()
     }
 
-    /// True when the check is available to this account (the entitlement): an owner who turned the setting off then sees "Off for this
+    /// True when the check is available: an owner who turned the setting off then sees "Off for this
     /// call"; an account without it sees no card at all.
     var checkAvailable: Bool {
         lock.lock()
@@ -166,7 +166,15 @@ final class VoiceProcess: @unchecked Sendable {
         lock.unlock()
     }
 
-    /// A per-call line: written only for an account that has the diagnostic flag. The line has a call number and no other id.
+    /// True while diagnostic lines are on (read once at the start of a call).
+    var diagLinesOn: Bool {
+        lock.lock()
+        let allowed = diagLines
+        lock.unlock()
+        return allowed()
+    }
+
+    /// A per-call line: written only while diagnostic lines are on. The line has a call number and no other id.
     func emitCallLine(_ line: String) {
         lock.lock()
         let sink = logSink

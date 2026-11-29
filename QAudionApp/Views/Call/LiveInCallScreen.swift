@@ -167,7 +167,7 @@ struct LiveInCallScreen: View {
             NarrowbandBluetoothBanner()
         }
         .onAppear {
-            // SECURITY F-3: the in-call screen renders the SAS words +
+            // The in-call screen renders the SAS words +
             // peer identity. Mirror ChatDetailScreen's secure-window
             // lifecycle so screenshots / screen recording / AirPlay
             // mirroring of that material are blocked while it is up.
@@ -185,7 +185,7 @@ struct LiveInCallScreen: View {
             speakerOn = appState.callSpeakerOn
         }
         .onDisappear {
-            // SECURITY F-3: release the secure window when the call
+            // Release the secure window when the call
             // surface unmounts (same unconditional unlock pattern as
             // ChatDetailScreen.handleScreenDisappear).
             ScreenshotLockService.unlock(owner: "call")
@@ -494,7 +494,6 @@ struct LiveInCallScreen: View {
                 // hidden or falls back to the static `peerVoiceKeyEnrolled`
                 // fact in that case, see InCallScreen's own gating.
                 peerOwnerContinuityLevel: appState.peerOwnerContinuityLevel,
-                speakerChange: appState.speakerChangeVerdict,
                 peerOnHold: appState.callService.peerOnHold,
                 peerNotAudible: appState.callService.peerNotAudible
             )

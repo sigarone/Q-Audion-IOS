@@ -695,7 +695,7 @@ public final class CallKitProvider: NSObject, CallKitManaging, CXProviderDelegat
     /// (see `CallKitCallLedger.markAudioSelfActivated`).
     private func activateAudioSession(logSite: String, source: AudioSessionActivationSource, uuid: UUID?, groupActivation: Bool = false) async {
         let rtcSession = RTCAudioSession.sharedInstance()
-        // W-NOMIXOPTION (2026-09-10) — best-practices audit: `.interruptSpoken
+        // W-NOMIXOPTION (2026-09-10) — `.interruptSpoken
         // AudioAndMixWithOthers` is Apple's documented option for apps whose
         // OWN audio is occasional and spoken over background audio
         // (navigation, exercise) — never intended for continuous full-duplex
@@ -869,7 +869,7 @@ public final class CallKitProvider: NSObject, CallKitManaging, CXProviderDelegat
         // blessed "outside" channel, forwarded via `audioSessionDidActivate`)
         // and `RTCAudioSession`'s lock — invisible to its bookkeeping
         // regardless of the locked `activateAudioSession` call moments
-        // later. Found via a best-practices audit matching a pattern
+        // later. Found by matching a pattern
         // several Apple Developer Forums threads describe: an app's own
         // AVAudioSession mutation outside both the CallKit delegate
         // callbacks and RTCAudioSession's lock can race CallKit's own

@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 r"""
 Regression tests for the 2026-09-24 hardening of the phone-log redactor
-(scripts/ship-ios-logs.py), one group per red-team finding. SYNTHETIC fixtures
+(scripts/ship-ios-logs.py), one group per hardening case. SYNTHETIC fixtures
 only: every "secret" below is derived from a fixed counter (sha256 of a label,
 or the byte list 1..32) -- never a real key.
 
@@ -144,7 +144,7 @@ check(long_survivors == 0,
       "F1: %d block(s) of 10-11 letters survived (base26/base52 chunks)" % long_survivors)
 check(survivors_max <= 2,
       "F1: up to %d letter blocks survived in ONE body (cap is 2)" % survivors_max)
-# the red-team's exact shape: 11-letter blocks separated by the word 'active'.
+# the exact shape: 11-letter blocks separated by the word 'active'.
 s = enc(bytes(range(1, 33)), B26)
 bl = chunks(s, 11)
 line = "state=active " + " active ".join(bl) + " ice=connected"
@@ -621,7 +621,7 @@ _shipped = red(CRASH_CONTEXT_LINE, "stdout")
 # 12+-char blob sweep ("CrashReporter" alone is 13 letters) -- pre-existing,
 # unrelated to this finding (see the finding's own reproduction, which shows
 # the identical artifact). Only the fields after "context:" are this fix's
-# concern; the id.review finding's own repro leaves the prefix out of scope.
+# concern; the earlier repro leaves the prefix out of scope.
 check("in_call=1 native=1 call8=abcd1234 phase=snapshot" in _shipped,
       "W-KVPRECISION-3: crash-context call8= lost (got %r)" % _shipped)
 check("call8=91fe5cf7" in red("context: in_call=1 native=0 role=caller call8=91fe5cf7 phase=ended", "stdout"),

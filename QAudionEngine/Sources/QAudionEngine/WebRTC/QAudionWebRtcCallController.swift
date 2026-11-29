@@ -752,7 +752,7 @@ public final class QAudionWebRtcCallController: NSObject, QAudionPeerConnection.
     public private(set) var audioRtpPacketsReceived: Int64 = -1
     public private(set) var audioRtpPacketsSent: Int64 = -1
 
-    /// W-SRTPLOSSDIAG (2026-09-09, best-practices audit) — the audio
+    /// W-SRTPLOSSDIAG — the audio
     /// `inbound-rtp` row's own `packetsLost` (RFC 3550 cumulative count) and
     /// `jitter` (RFC 3550 interarrival jitter estimate, seconds), plus the
     /// two standard WebRTC audio concealment counters. Before this, the
@@ -1265,7 +1265,7 @@ public final class QAudionWebRtcCallController: NSObject, QAudionPeerConnection.
     //   effectiveMaxBps = routeTier.senderMaxBitrateBps × backpressureFactor
     // then intersected with the peer's reported VBWCAP via
     // `VideoBandwidthCap.clamp`, then intersected with the locally-measured
-    // GoogCC BWE ceiling (`BweSenderCeiling`, best-practices audit item 1) —
+    // GoogCC BWE ceiling —
     // mirrors Android's documented `cap = min(local, remote-requested,
     // relay)` composition (`AdaptiveQualityRuntime.localCapBps` doc,
     // PeerConnectionHolder.kt W-ROUTECLAMP), now with a real local-BWE term
@@ -1282,9 +1282,9 @@ public final class QAudionWebRtcCallController: NSObject, QAudionPeerConnection.
     /// single poll. Now routed through `RouteTierDwell`, which requires the
     /// same multi-poll dwell agreement `evaluateBackpressure` already
     /// applies to the CPU-backpressure knob before committing a transition —
-    /// see that type's doc (Item 3, best-practices audit 2026-08-26).
+    /// see that type's doc.
     private var _routeTierDwell = RouteTierDwell()
-    /// W-BWECOMPOSE (2026-08-27, best-practices audit item 1) — GoogCC's own
+    /// W-BWECOMPOSE — GoogCC's own
     /// `availableOutgoingBitrate` congestion estimate, composed as one more
     /// narrowing clamp in the same chain. See `BweSenderCeiling`'s own kdoc
     /// for the full rationale and the asymmetric-hysteresis shape it
@@ -1806,7 +1806,9 @@ public final class QAudionWebRtcCallController: NSObject, QAudionPeerConnection.
             }
             live.pollOnce(deliver)
         })
-        pc.setVoiceRxTap(session.rxTap)
+        // The tap is attached only while the check will run for this call (the owner setting and the availability): otherwise every
+        // buffer would be copied for nothing.
+        if VoiceProcess.shared.ownerOn { pc.setVoiceRxTap(session.rxTap) }
         session.mediaStart(held: held)
         return true
     }
@@ -1869,7 +1871,7 @@ public final class QAudionWebRtcCallController: NSObject, QAudionPeerConnection.
         didSet {
             guard let pc = peerConnection, pc !== oldValue else { return }
             voiceConnectionReady?()
-            if let voice = voiceLatch.currentSession { pc.setVoiceRxTap(voice.rxTap) }
+            if let voice = voiceLatch.currentSession, VoiceProcess.shared.ownerOn { pc.setVoiceRxTap(voice.rxTap) }
             cryptorAttachQueue.async { [weak self] in
                 guard let self, self.peerConnection === pc else { return }
                 pc.setNativeAudioSrtpMuted(self.nativeSenderMuted, source: "pcinit")
@@ -5956,7 +5958,7 @@ public final class QAudionWebRtcCallController: NSObject, QAudionPeerConnection.
     /// exposes it — so that half of this poll has no event-driven
     /// replacement and stays on the timer.
     ///
-    /// RE-VERIFIED (2026-08-27, best-practices audit item 3) — the prior
+    /// RE-VERIFIED — the prior
     /// conclusion right above was checked ONLY against
     /// `RTCPeerConnectionDelegate`. This pass re-fetched and grepped the
     /// pinned `webrtc-sdk/webrtc` `m144_release` tag's ENTIRE ObjC SDK
@@ -6097,7 +6099,7 @@ public final class QAudionWebRtcCallController: NSObject, QAudionPeerConnection.
     /// (W-BACKPRESSURE), floored at `VideoConstants.minVideoBitrateBps`,
     /// then intersected with the peer's reported VBWCAP (W-BWCAP) via
     /// `VideoBandwidthCap.clamp`, then intersected with the locally-measured
-    /// GoogCC BWE ceiling (W-BWECOMPOSE, best-practices audit item 1) via
+    /// GoogCC BWE ceiling via
     /// `_bweSenderCeiling.ceilingBps` — re-floored afterward since
     /// intersecting four independent signals can in principle land below
     /// the same floor `localMax` was already clamped to above. Mirrors
@@ -6227,8 +6229,8 @@ public final class QAudionWebRtcCallController: NSObject, QAudionPeerConnection.
                     inFps = (s.values["framesPerSecond"] as? NSNumber)?.intValue ?? inFps
                 }
             }
-            // Audit item 1 (2026-08-26, best-practices audit) —
-            // OBSERVABILITY FIRST per the audit's own suggested approach
+            // —
+            // OBSERVABILITY FIRST per the suggested approach
             // ("read GoogCC's own exposed stats into the existing 3s
             // pollVideoStatsOnce loop as observability first, then adapt
             // the WS-relay path's AbrController rule engine for the native
@@ -6247,8 +6249,8 @@ public final class QAudionWebRtcCallController: NSObject, QAudionPeerConnection.
             // pure read with zero effect on route-tier/backpressure
             // behavior.
             //
-            // PHASE 2 — W-BWECOMPOSE (2026-08-27, best-practices audit item
-            // 1). This used to be read-only ("no app-level congestion
+            // PHASE 2 — W-BWECOMPOSE (2026-08-27).
+            // This used to be read-only ("no app-level congestion
             // response is wired to it yet"). It now is: right below,
             // `_bweSenderCeiling.observe` folds this same sample into the
             // pure `BweSenderCeiling` decision helper (see its own kdoc for
@@ -6319,7 +6321,7 @@ public final class QAudionWebRtcCallController: NSObject, QAudionPeerConnection.
                 // W-VIDTELFPS — real measured fps on both directions (was never read).
                 "out_fps": outFps,
                 "in_fps": inFps,
-                // Audit item 1 — GoogCC's own live send-bandwidth estimate,
+                // — GoogCC's own live send-bandwidth estimate,
                 // read-only (see the extraction site above for why this is
                 // a separate lookup from the rtp rows above it). -1 = no
                 // succeeded pair yet / field absent, never a fabricated 0.

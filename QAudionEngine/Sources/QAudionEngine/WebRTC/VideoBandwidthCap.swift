@@ -100,7 +100,7 @@ public enum RouteTier: Equatable {
     }
 }
 
-/// W-ROUTETIERDWELL (2026-08-26, best-practices audit item 3) — pure
+/// W-ROUTETIERDWELL — pure
 /// decision helper adding multi-poll dwell confirmation to a route-tier
 /// reclassification, mirroring the asymmetric hysteresis
 /// `QAudionWebRtcCallController.evaluateBackpressure` already applies to the
@@ -204,7 +204,7 @@ public struct RouteTierDwell: Equatable {
     }
 }
 
-/// W-BWECOMPOSE (2026-08-27, best-practices audit item 1) — pure decision
+/// W-BWECOMPOSE — pure decision
 /// helper composing GoogCC's own `availableOutgoingBitrate` congestion
 /// estimate — already read, read-only, by `QAudionWebRtcCallController
 /// .pollVideoStatsOnce` since `3967cc7` but never wired to any behavior —
@@ -214,7 +214,7 @@ public struct RouteTierDwell: Equatable {
 /// threshold-rule SHAPE this package's app-target sibling `AbrController`
 /// already uses on the WS-relay path — decrease immediately on a bad
 /// reading, require several consecutive healthy readings before trusting a
-/// recovery — per the best-practices audit's own suggested approach,
+/// recovery — per the suggested approach,
 /// rather than inventing a new algorithm. The hysteresis here is one-sided
 /// (decrease-fast / increase-slow) over a CONTINUOUS bps value, unlike
 /// `RouteTierDwell`'s symmetric N-polls-either-way dwell over a discrete

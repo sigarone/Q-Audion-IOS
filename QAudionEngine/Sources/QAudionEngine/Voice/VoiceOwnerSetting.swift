@@ -29,19 +29,19 @@ public enum ContactVoiceUi: Equatable, Sendable {
     case hidden
     /// The toggle, the learned voices and the rows of the contacts.
     case full
-    /// Only the way to delete: learned voices exist but the account is not entitled (or the feature is off). No toggle, no learning.
+    /// Only the way to delete: learned voices exist but the check is not available (or the feature is off). No toggle, no learning.
     case deleteOnly
 }
 
 /// The owner setting "Recognise my contacts voices" (default ON, no notice screen, no prompt) and the ONE place that decides whether
 /// the check is available to this account.
 ///
-/// Availability follows the voice-biometrics entitlement, fail closed (`entitled`): without a verified grant that carries the
-/// capability nothing is processed, nothing is learned and there is no toggle; "nothing loaded yet" counts as not entitled.
-/// Deletion never sits behind the entitlement: while any learned voice exists the list with "Delete all" and the "Forget this voice"
-/// row stay reachable (`ui`), and nothing is deleted automatically when the entitlement is missing.
+/// Availability is fail closed (`entitled`): while the check is not available nothing is processed, nothing is learned and there is no
+/// toggle; "nothing loaded yet" counts as not available.
+/// Deletion never sits behind availability: while any learned voice exists the list with "Delete all" and the "Forget this voice"
+/// row stay reachable (`ui`), and nothing is deleted automatically when the check is not available.
 ///
-/// `ownerOn` is what a call reads once at its start: the flag, the choice AND the entitlement. Turning the choice off stores it first
+/// `ownerOn` is what a call reads once at its start: the flag, the choice AND the availability. Turning the choice off stores it first
 /// and then deletes every learned voice, `meta.bin` and the key through `wipeAll` (it moves the wipe generation on before it deletes,
 /// so a write that is still on its way cannot bring anything back). Turning it on again changes nothing else.
 public final class ContactVoiceOwnerSetting: @unchecked Sendable {
@@ -60,7 +60,7 @@ public final class ContactVoiceOwnerSetting: @unchecked Sendable {
     /// The stored choice; true when none was ever made.
     public var choice: Bool { pref.stored ?? true }
 
-    /// What a call reads at its start: the flag, the choice and the entitlement.
+    /// What a call reads at its start: the flag, the choice and the availability.
     public var ownerOn: Bool { featureOn() && choice && entitled() }
 
     /// True when the toggle and the rows of the contacts are available.
@@ -72,8 +72,8 @@ public final class ContactVoiceOwnerSetting: @unchecked Sendable {
         return hasRecords ? .deleteOnly : .hidden
     }
 
-    /// Stores the choice; off also deletes everything learned. Turning it on is refused (false, nothing stored) without the
-    /// entitlement. False when the deletion left something (the choice stays off).
+    /// Stores the choice; off also deletes everything learned. Turning it on is refused (false, nothing stored) while the check is
+    /// not available. False when the deletion left something (the choice stays off).
     @discardableResult
     public func setOn(_ on: Bool) -> Bool {
         if on {

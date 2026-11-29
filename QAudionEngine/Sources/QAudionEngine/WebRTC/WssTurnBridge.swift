@@ -53,7 +53,7 @@ public final class WssTurnBridge: @unchecked Sendable {
     private let credential: String?
     private let accessToken: String?
     /// W-AUXPIN (2026-09-02) — the caller's already cert-pinned REST
-    /// `URLSession` (SECURITY C-6), reused for this bridge's WSS-TURN
+    /// `URLSession`, reused for this bridge's WSS-TURN
     /// handshake instead of `URLSession.shared` (no pin). `nil` (the
     /// default) preserves today's behavior byte-for-byte — no caller before
     /// this change passed one. See `start()`'s session-selection comment.
@@ -256,8 +256,8 @@ public final class WssTurnBridge: @unchecked Sendable {
         let session: URLSession
         if PinnedSessionPolicy.auxiliaryClientsUsePinnedSession, let pinnedSession {
             // W-AUXPIN (2026-09-02) — no SOCKS proxy in play, so the
-            // caller's pinned REST session (see init doc, B11 / audit P1
-            // item 6) is a drop-in replacement for `.shared`: identical
+            // caller's pinned REST session (see init doc)
+            // is a drop-in replacement for `.shared`: identical
             // trust decision to every other pinned request to this host,
             // zero new `URLSession` construction. A caller that passes no
             // session (any `CallingApi` that doesn't override

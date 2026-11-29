@@ -76,7 +76,7 @@ final class CallService: @unchecked Sendable {
     var onTxWaveformUpdate: (([Float]) -> Void)?
     var onRxWaveformUpdate: (([Float]) -> Void)?
     var onCipherWaveformUpdate: (([Float]) -> Void)?
-    /// Unified call UI — Guardian ribbon voice biometrics (pitch/stress/
+    /// Unified call UI — Guardian ribbon contact voice (pitch/stress/
     /// health/speech-rate/confidence). Wired 1:1 alongside onDeepfakeAlert/
     /// onDeepfakeScore below, on BOTH integration binding sites (`startCall`
     /// outgoing + `activateIncomingCallAudio` responder — the old
@@ -103,17 +103,7 @@ final class CallService: @unchecked Sendable {
     /// publishing, same as every other cross-thread call-engine callback.
     var onOwnerContinuityStateChanged: ((OwnerContinuityMonitor.State) -> Void)?
 
-    /// "Interlocutore cambiato" — pass-through of
-    /// `QAudionCallIntegration.onSpeakerChangeVerdict` to AppState.
-    var onSpeakerChangeVerdict: ((RemoteSpeakerChangeMonitor.Verdict) -> Void)?
-
-    /// Tell the engine which media path the call is on ("p2p", "turn",
-    /// "relay", or "" for none yet), so the speaker-change reference is
-    /// rebuilt after a settled path switch. No-op when no call is live.
-    func mediaPathObserved(_ path: String) {
-        callIntegration?.mediaPathObserved(path)
-    }
-    /// MASVS-CRYPTO remediation (2026-08-20/21) — see
+    /// See
     /// `QAudionCallIntegration.onContactVoiceScoreUpdated` kdoc. Feeds
     /// `ReKeyScheduler` in `AppState`.
     var onContactVoiceScoreUpdated: ((Float) -> Void)?
@@ -1173,7 +1163,7 @@ final class CallService: @unchecked Sendable {
     /// pattern and wiring site as the byte pair above.
     public var getAudioRtpPacketsSent: (() -> Int64)?
     public var getAudioRtpPacketsReceived: (() -> Int64)?
-    /// W-SRTPLOSSDIAG (2026-09-09, best-practices audit) — audio
+    /// W-SRTPLOSSDIAG — audio
     /// `inbound-rtp.packetsLost`/`jitter` from the live PeerConnection, or
     /// -1 when there is no audio RTP leg. Same live-getter pattern and
     /// wiring site as the pair above. Without these, "audio sounded
@@ -2740,7 +2730,7 @@ final class CallService: @unchecked Sendable {
             self.onDeepfakeScore?(level, score)
         }
 
-        // Unified call UI — Guardian ribbon voice biometrics. Battery/perf
+        // Unified call UI — Guardian ribbon contact voice. Battery/perf
         // gate: only assign `onResult` (i.e. only ever receive callbacks)
         // when the engine config has voice analysis enabled. EngineConfig
         // .production() has enableVoiceAnalysis=true; .batteryOptimized()
@@ -2774,9 +2764,6 @@ final class CallService: @unchecked Sendable {
         // battery-cost pipeline gated on `enableVoiceAnalysis`.
         integration.onOwnerContinuityStateChanged = { [weak self] state in
             self?.onOwnerContinuityStateChanged?(state)
-        }
-        integration.onSpeakerChangeVerdict = { [weak self] verdict in
-            self?.onSpeakerChangeVerdict?(verdict)
         }
         integration.onContactVoiceScoreUpdated = { [weak self] score in
             self?.onContactVoiceScoreUpdated?(score)
@@ -3106,9 +3093,6 @@ final class CallService: @unchecked Sendable {
         // as the voiceAnalysis mirror immediately above this block).
         integration.onOwnerContinuityStateChanged = { [weak self] state in
             self?.onOwnerContinuityStateChanged?(state)
-        }
-        integration.onSpeakerChangeVerdict = { [weak self] verdict in
-            self?.onSpeakerChangeVerdict?(verdict)
         }
         integration.onContactVoiceScoreUpdated = { [weak self] score in
             self?.onContactVoiceScoreUpdated?(score)

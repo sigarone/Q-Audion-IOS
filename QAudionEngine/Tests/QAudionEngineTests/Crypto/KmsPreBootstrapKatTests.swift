@@ -7,7 +7,7 @@ import CryptoKit
 // against the shared cross-platform fixture.
 // swiftlint:disable identifier_name
 
-/// gap A2 / ADR-014a — `qa_kms_prebootstrap:1` envelope cross-platform
+/// `qa_kms_prebootstrap:1` envelope cross-platform
 /// verifier (iOS side).
 ///
 /// Loads `Resources/kat/kms-prebootstrap-kat.json` (vendored byte-copy of the

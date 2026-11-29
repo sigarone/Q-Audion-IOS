@@ -169,7 +169,7 @@ final class VoiceKatStage6Tests: XCTestCase {
     func testTheCohortLoaderChecksThePinTheSizeAndTheValues() throws {
         let constants = try VoiceScoringKat.constants().cohort
         let bytes = try VoiceScoringKat.cohortData()
-        XCTAssertEqual(try VoiceCohort.parse(bytes, constants: constants).count, 80)
+        XCTAssertEqual(try VoiceCohort.parse(bytes, constants: constants).count, 100)
 
         var flipped = bytes
         flipped[100] ^= 0x01
@@ -212,8 +212,8 @@ final class VoiceKatStage6Tests: XCTestCase {
         let directory = try XCTUnwrap(VoiceBundle.moduleDirectory())
         let data = try Data(contentsOf: directory.appendingPathComponent(VoiceBundle.constantsFile))
         let c = try VoiceScoringConstants.decode(data)
-        XCTAssertEqual(c.cohort.count, 80)
-        XCTAssertEqual(c.cohort.topN, 40)
+        XCTAssertEqual(c.cohort.count, 100)
+        XCTAssertEqual(c.cohort.topN, 100)
         XCTAssertEqual(c.qmf.q.count, 8)
         XCTAssertEqual(c.callLocal.refWindows, 5)
         XCTAssertEqual(c.evidence.blockWindows, 6)

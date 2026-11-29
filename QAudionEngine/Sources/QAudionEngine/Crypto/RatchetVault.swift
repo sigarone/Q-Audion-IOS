@@ -32,7 +32,7 @@ public protocol RatchetVault: AnyObject {
 
     /// Persist a snapshot — synchronous durable flush required.
     ///
-    /// SECURITY C-7: this MUST throw on persistence failure. The encrypt
+    /// This MUST throw on persistence failure. The encrypt
     /// path depends on a durable `CK_{n+1}` write BEFORE returning the
     /// wire blob; a silently-dropped write re-introduces the catastrophic
     /// nonce-reuse hazard (spec §6). Callers MUST treat a throw as fatal
@@ -112,7 +112,7 @@ public extension RatchetVault {
     }
 }
 
-/// SECURITY C-7: persistence failures the ratchet vault may surface.
+/// Persistence failures the ratchet vault may surface.
 public enum VaultError: Error, Equatable {
     /// Keychain `SecItemAdd`/`SecItemUpdate` returned a non-success status.
     case persistFailed(OSStatus)

@@ -23,7 +23,7 @@ import UIKit
 /// secret material or of other people come out black in it while the person keeps seeing and using them. The owners stay
 /// registered and the content is hosted again when the share is over or another display shows the screen.
 ///
-/// SECURITY H-18: the screenshot-lock preference
+/// The screenshot-lock preference
 /// (`qaudion.chat.screenshot_lock_enabled`) defaults to `true`. This service
 /// holds no default-read of the preference itself.
 @MainActor

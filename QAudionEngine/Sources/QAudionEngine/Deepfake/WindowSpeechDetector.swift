@@ -8,7 +8,7 @@ public protocol WindowSpeechDetector: AnyObject, Sendable {
     func speechMs(pcm16k: [Float]) -> Int
 }
 
-/// `WindowSpeechDetector` on the Silero VAD of the voice bundle (SHA-256 pinned by `VoiceBundle`): one speech
+/// `WindowSpeechDetector` on the speech detector model of the voice bundle (SHA-256 pinned by `VoiceBundle`): one speech
 /// probability per 512-sample (32 ms) chunk, a chunk counts as speech at or above the bundle's `vad.on` (0.5), no
 /// hysteresis. The model state is reset for every window, so a window is judged on its own.
 ///

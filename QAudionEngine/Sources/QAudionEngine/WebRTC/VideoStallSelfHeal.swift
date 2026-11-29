@@ -165,7 +165,7 @@ public final class VideoStallEscalationEngine {
     /// Monotonic ms timestamp of stall detection; -1 = not stalled.
     public private(set) var stallStartMs: Int64 = -1
 
-    /// Audit item 2 (2026-08-26, best-practices audit) — cumulative count
+    /// — cumulative count
     /// of each rung firing across the WHOLE call, index-aligned with
     /// `VideoStallSelfHeal.escalationLadder` (0=keyframeRequest,
     /// 1=sinkReattach, 2=mediaReadyReannounce). UNLIKE `stage`, this is

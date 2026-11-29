@@ -55,7 +55,7 @@ final class VoiceBundleTests: XCTestCase {
         let manifestData = try Data(contentsOf: runtime.appendingPathComponent("MANIFEST.sha256"))
         XCTAssertEqual(
             VoiceHash.sha256Hex(manifestData),
-            "93593a13cf084beeae5461471a351862bb69b4549f7001969e8bbb6cbb4cc09c")
+            "d93870420ecac0fd1cf2fc6ac20bc25aa59cb036f424c47f5ea58187cca620bc")
         let text = String(decoding: manifestData, as: UTF8.self)
         var checked = 0
         var skipped = 0
@@ -79,7 +79,7 @@ final class VoiceBundleTests: XCTestCase {
             XCTAssertEqual(VoiceHash.sha256Hex(data), parts[0], path)
             checked += 1
         }
-        XCTAssertEqual(checked, 177)
+        XCTAssertEqual(checked, 179)
         XCTAssertEqual(skipped, 24)
         // No reading text of the vectors and no report in the shipped folders, whatever the manifest lists.
         for directory in [runtime, kat] {
@@ -100,13 +100,13 @@ final class VoiceBundleTests: XCTestCase {
         XCTAssertEqual(try VoiceBundle.loadFromModule().cohortURL.lastPathComponent, "cohort.bin")
         let scoring = try VoiceScoringConstants.decode(try Data(contentsOf: runtime.appendingPathComponent(VoiceBundle.constantsFile)))
         XCTAssertEqual(scoring.cohort.file, "cohort.bin")
-        XCTAssertEqual(scoring.cohort.sha256, "e5ff93a8fcd08560427c5f7de998bf02c87e189e06660000fddd0e258d18c221")
+        XCTAssertEqual(scoring.cohort.sha256, "2f5264fe70cb6b5c257c5ae805bb790e9bd28346548b30cf95832aae4068751e")
         XCTAssertEqual(VoiceHash.sha256Hex(try VoiceScoringKat.cohortData()), scoring.cohort.sha256)
     }
 
     func testAFileWithAWrongHashIsRejected() throws {
         let runtime = try runtimeDirectory()
-        for name in [VoiceBundle.constantsFile, VoiceBundle.tablesFile, VoiceBundle.vadFile] {
+        for name in [VoiceBundle.constantsFile, "cohort.bin", VoiceBundle.tablesFile, VoiceBundle.vadFile] {
             let copy = try temporaryCopy(of: runtime)
             defer { try? FileManager.default.removeItem(at: copy) }
             let url = copy.appendingPathComponent(name)

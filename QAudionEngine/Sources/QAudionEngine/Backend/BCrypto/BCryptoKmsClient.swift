@@ -426,7 +426,7 @@ public final class BCryptoKmsClient {
         }
     }
 
-    /// ADR-014a §2.3 — full v2 identity bundle for a peer, used by the
+    /// Full v2 identity bundle for a peer, used by the
     /// group-call KMS-prebootstrap send path (gap A2, see
     /// `AppState.attemptGroupCtrlKmsPreBootstrap`). Unlike
     /// `fetchUserIdentityKey`/`fetchUserIdentityKeySet` (which only read the
@@ -527,7 +527,7 @@ public final class BCryptoKmsClient {
     }
 
     /// One-time prekey DTO — `GET /api/v1/identity/{uuid}/prekey/next`
-    /// (ADR-014a §2.3 step 2 / §4.1 sig preimage). Mirrors Android's prekey
+    /// (sig preimage). Mirrors Android's prekey
     /// DTO (`BCryptoApi.kt` / `KmsPreBootstrapSender.fetchAndVerifyPrekey`)
     /// and the server handler `handleFetchNextPrekey`.
     public struct OneTimePrekeyDTO {
@@ -541,7 +541,7 @@ public final class BCryptoKmsClient {
     /// Fetch + atomically consume one of the peer's published one-time
     /// prekeys (server does get-then-delete under a per-target mutex).
     /// Returns `nil` on 204 (pool empty — caller falls back to the peer's
-    /// long-term bundle keys per ADR-014a §3.4), 404 (peer doesn't exist),
+    /// long-term bundle keys per the pre-bootstrap design), 404 (peer doesn't exist),
     /// 429 (rate-limited), 503 (DR read-only replica — see `prekeys.go`
     /// L317-324), transport error, or a malformed response. All of these
     /// collapse to `nil` here because `BCryptoRestClient.get` throws

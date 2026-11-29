@@ -1,8 +1,8 @@
 import Foundation
 import CryptoKit
 
-/// RFC 6962 / Sigsum Merkle-tree hashing and proof verification — TRUST-1
-/// residual. Ported from `sigsum.org/sigsum-go`'s `pkg/merkle` (functions
+/// RFC 6962 / Sigsum Merkle-tree hashing and proof verification
+/// Ported from `sigsum.org/sigsum-go`'s `pkg/merkle` (functions
 /// `HashLeafNode`/`HashInteriorNode`/`HashEmptyTree` in `merkle.go`,
 /// `VerifyInclusion`/`VerifyConsistency`/`pathLength` in `verify.go`) — the
 /// Go package is the reference implementation this file is checked against,

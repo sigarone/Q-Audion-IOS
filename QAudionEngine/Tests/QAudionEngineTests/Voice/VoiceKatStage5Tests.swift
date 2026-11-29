@@ -3,7 +3,7 @@ import Foundation
 import CryptoKit
 @testable import QAudionEngine
 
-/// The shipped CAM++ model on the stored stage 4 windows (400 x 80 after CMN): the raw 512-vector must match the stored one
+/// The shipped speaker model on the stored stage 4 windows (400 x 80 after CMN): the raw 512-vector must match the stored one
 /// (cosine and norm). One real ONNX Runtime inference per window on whatever runtime the test job runs on.
 final class VoiceKatStage5Tests: XCTestCase {
 

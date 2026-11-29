@@ -98,7 +98,7 @@ public final class SecureBytes: @unchecked Sendable {
 
     /// Pin the allocation so the OS does not swap it to disk.
     ///
-    /// SECURITY M-35: a failed `mlock` previously failed silently, so
+    /// A failed `mlock` previously failed silently, so
     /// key material could be paged to disk/swap with no signal. We now
     /// log a warning (and leave `locked = false` so `deinit` does not
     /// call `munlock` on an unpinned region). We deliberately do NOT

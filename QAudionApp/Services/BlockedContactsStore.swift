@@ -33,13 +33,13 @@ struct BlockedContactsStore {
 
     // MARK: - Read
 
-    /// The whole list. Read on the serial queue, like every other access (SECURITY M-30, see `isBlocked`).
+    /// The whole list. Read on the serial queue, like every other access (see `isBlocked`).
     static func loadBlockedIds() -> Set<String> {
         return queue.sync { readIds() }
     }
 
     static func isBlocked(_ userId: String) -> Bool {
-        // SECURITY M-30: this is called from the WS call-signalling
+        // This is called from the WS call-signalling
         // path on a non-main thread concurrently with add()/remove()
         // (which mutate on `queue`). Reading UserDefaults outside the
         // serial queue races a concurrent persist() and can observe a

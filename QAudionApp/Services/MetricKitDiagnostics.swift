@@ -16,7 +16,7 @@ import MetricKit
 /// pretty-printed blob. Pushing that through the W417 telemetry pipe is
 /// structurally broken, as the three real downstream components prove:
 ///
-///  1. `RuntimeLogSink.redact()` (SECURITY H-2) runs the regex
+///  1. `RuntimeLogSink.redact()` runs the regex
 ///     `[A-Za-z0-9+/=_-]{24,}` on EVERY tee'd line. MetricKit JSON is
 ///     full of base64 microstackshots, mach addresses and binary UUIDs
 ///     >= 24 chars, so the raw blob would be shredded into

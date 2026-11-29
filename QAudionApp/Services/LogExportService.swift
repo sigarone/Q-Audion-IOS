@@ -62,7 +62,7 @@ public final class LogExportService {
         // ---- Header ---------------------------------------------------
         out.append("=== Q-Audion iOS runtime log dump ===\n")
         out.append("generated_at  : \(LogExportService.isoFormatter.string(from: Date()))\n")
-        // SECURITY M-17 — only the first 8 chars of the user id
+        // Only the first 8 chars of the user id
         // (matches the upload-filename prefix convention) so the
         // dump body cannot tie a log to a full account identity.
         // server_url is intentionally REMOVED: the server already

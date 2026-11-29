@@ -2,8 +2,7 @@ import Foundation
 import CryptoKit
 
 /// Verifies a server-signed `remote_wipe` command before ANY caller is
-/// allowed to run `LocalCryptoWipe.wipeAll()` — TRUST-2
-/// (`docs/security/CRYPTO_PROTOCOL_AUDIT_2026-09-01.md`).
+/// allowed to run `LocalCryptoWipe.wipeAll()`.
 ///
 /// ## The bug this closes
 /// Before this, iOS wiped every key and all data on receipt of a BARE
@@ -13,7 +12,7 @@ import CryptoKit
 /// tries an FCM push but `hub.go:615` SKIPS it for ios-apns devices, so the
 /// WS envelope is the ONLY delivery path on this platform — anyone able to
 /// inject on that authenticated channel could already wipe a device with no
-/// proof of anything beyond "I can send a WS frame"). TRUST-2's fix is a
+/// proof of anything beyond "I can send a WS frame"). The fix is a
 /// cryptographic command, not a marker field: the server signs
 /// `domain_tag || device_id || wipe_id || issued_at(8B BE) || nonce(16B)`
 /// with a DEDICATED Ed25519 keypair (never the OTA/entitlement key — see
@@ -51,7 +50,7 @@ public final class WipeCommandVerifier: @unchecked Sendable {
     /// note above, same caveat applies to this constant.
     public static let domainTag = Data("qaudion-wipe-v1".utf8)
 
-    /// TRUST-2 fix note: "issued_at is within a tight window (e.g. 5
+    /// Fix note: "issued_at is within a tight window (e.g. 5
     /// minutes)".
     public static let defaultFreshnessWindowSeconds: Int64 = 300
 
@@ -106,7 +105,7 @@ public final class WipeCommandVerifier: @unchecked Sendable {
     /// `domain_tag || device_id (UTF-8) || wipe_id (UTF-8) ||
     /// issued_at_unix_seconds (8 bytes, big-endian) || nonce (16 bytes)`.
     /// No separators, no length prefixes — literal concatenation, per the
-    /// TRUST-2 fix note. Public + pure so it is independently testable and
+    /// Fix note. Public + pure so it is independently testable and
     /// so a KAT vector (once the server's real one exists) can be dropped in
     /// without touching `verify`.
     public static func canonicalBytes(deviceId: String, wipeId: String, issuedAtUnixSeconds: Int64, nonce: Data) -> Data {
