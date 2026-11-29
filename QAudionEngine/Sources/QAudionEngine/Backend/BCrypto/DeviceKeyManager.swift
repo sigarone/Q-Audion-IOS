@@ -213,7 +213,7 @@ public final class DeviceKeyManager: @unchecked Sendable {
         return pub
     }
 
-    /// gap A2 / ADR-014a — public-only counterpart of the device's own
+    /// Public-only counterpart of the device's own
     /// X25519 identity public key. `currentKeys()` only surfaces
     /// `x25519Priv` (needed for the classical KMS PSK-decrypt hot path);
     /// the KMS-prebootstrap receive path (`AppState.decodeKmsPreBootstrapEnvelope`)

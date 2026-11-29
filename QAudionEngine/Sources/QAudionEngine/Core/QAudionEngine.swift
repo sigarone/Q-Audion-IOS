@@ -663,7 +663,7 @@ public final class QAudionEngine: @unchecked Sendable {
         while rxSkippedFrameKeys.count > Self.maxRetainedSkippedKeys {
             guard let oldest = rxSkippedFrameKeys.keys.min() else { break }
             if var stale = rxSkippedFrameKeys.removeValue(forKey: oldest) {
-                // SECURITY C-8 parity — scrub the evicted key rather than
+                // Parity — scrub the evicted key rather than
                 // letting ARC drop the buffer unzeroed.
                 CryptoConstants.zeroize(&stale)
             }

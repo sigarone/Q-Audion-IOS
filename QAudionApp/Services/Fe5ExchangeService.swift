@@ -14,8 +14,8 @@ import QAudionEngine
 ///   GET   /peer         — fetch peer phone's earbud data (polls until available)
 ///   POST  /publish_ct   — upload ct_ee after RESPONDER pairing so the INITIATOR can complete Stage-2
 ///
-/// Auth: Bearer access token from TokenVault (Keychain, SECURITY C-5).
-/// Pinning: SECURITY C-6 — cert-pinned URLSession via PinnedURLSession.
+/// Auth: Bearer access token from TokenVault (Keychain).
+/// Pinning: cert-pinned URLSession via PinnedURLSession.
 final class Fe5ExchangeService {
 
     struct PeerData {

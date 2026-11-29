@@ -147,7 +147,7 @@ public final class BCryptoWebSocketClient: @unchecked Sendable {
     public var activeCallIdProvider: (@Sendable () -> String?)?
 
     private var webSocketTask: URLSessionWebSocketTask?
-    /// SECURITY C-6 / H-5 — strong ref to the session delegate so it
+    /// Strong ref to the session delegate so it
     /// survives the lifetime of the `URLSession` (URLSession only holds
     /// its delegate weakly via the configuration; without this the
     /// pinning + open-callback delegate would be deallocated immediately
@@ -1100,7 +1100,7 @@ public final class BCryptoWebSocketClient: @unchecked Sendable {
         // when the app is in background.
         sessionConfig.networkServiceType = .callSignaling
 
-        // SECURITY C-6 / H-1 / H-5 — pick the TLS-challenge mode the same
+        // Pick the TLS-challenge mode the same
         // way BCryptoRestClient does, and route the WS-open event so the
         // auth token is sent ONLY after the upgrade completes (H-5):
         //   - DEBUG + acceptSelfSignedCerts → trust-all (local dev only)
@@ -3009,7 +3009,7 @@ public final class BCryptoWebSocketClient: @unchecked Sendable {
     }
 }
 
-/// SECURITY C-6 / H-1 / H-5 — the WS session's single delegate. It
+/// The WS session's single delegate. It
 /// (a) handles the TLS server-trust challenge with the same DER-SHA256
 /// pinning the REST client uses, and (b) fires `onOpen` exactly when
 /// the WebSocket upgrade completes so the auth token is never sent

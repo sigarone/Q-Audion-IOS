@@ -2943,7 +2943,7 @@ public final class AudioCapture {
     /// `setActive` itself "can prevent CallKit from doing the necessary
     /// work", and this exact app-owned deactivation, racing CallKit's async
     /// release of the SAME session, was one of two concrete causes found
-    /// (best-practices audit, 2026-09-09) behind real `inp=0`/`'what'`
+    /// behind real `inp=0`/`'what'`
     /// mic-route failures on a call placed seconds after a prior one ended.
     /// `stop()` is also called mid-call from `recoverAudioSrtpFallback()`
     /// (native audio-srtp resuming ownership from the manual fallback) —

@@ -99,6 +99,7 @@ final class VoiceRxTap: @unchecked Sendable {
     /// One buffer of the tap, as the renderer hands it over: any layout. Samples that are not 16-bit integers advance the
     /// position and queue nothing (the engine sees the gap as a dropped block).
     func render(buffer: AVAudioPCMBuffer) {
+        if isStopped { return }
         let frames = Int(buffer.frameLength)
         let rate = Int(buffer.format.sampleRate)
         guard frames > 0, rate > 0 else { return }

@@ -15,7 +15,7 @@ import Security
 /// + the SAS-words bundle so a tampered chain key (which would change
 /// the SAS) auto-invalidates the verification.
 ///
-/// **SECURITY M-7 — format + storage change (invalidates old data):**
+/// **format + storage change (invalidates old data):**
 /// - Fingerprint is now SHA-256 truncated to 16 bytes (32 hex chars)
 ///   instead of a 64-bit FNV-1a (16 hex chars). FNV is non-cryptographic
 ///   and trivially collidable, so an attacker who could write the store
@@ -90,7 +90,7 @@ public final class SasVerificationStore {
 
     /// Returns the previously-stored fingerprint, or nil if the user
     /// has never confirmed an SAS for this peer (or the store was
-    /// reset). SECURITY M-7: reads from Keychain; falls back to a
+    /// reset). Reads from Keychain; falls back to a
     /// one-time UserDefaults migration of any legacy value.
     public func storedFingerprint(peerUserId: String) -> String? {
         let account = prefix + peerUserId
@@ -118,7 +118,7 @@ public final class SasVerificationStore {
     /// rotated key from inheriting an old confirmation.
     public func isVerified(peerUserId: String, currentFingerprint: String,
                            currentIdentityTag: String) -> Bool {
-        // SECURITY M-7's constant-time comparison now lives in [SasBinding.matches].
+        // The constant-time comparison now lives in [SasBinding.matches].
         storedBinding(peerUserId: peerUserId)?
             .matches(sasFingerprint: currentFingerprint, identityTag: currentIdentityTag) ?? false
     }
@@ -135,7 +135,7 @@ public final class SasVerificationStore {
     }
 
     /// Compute the canonical fingerprint for a SAS-words bundle.
-    /// SECURITY M-7: SHA-256 truncated to 16 bytes (32 hex chars),
+    /// SHA-256 truncated to 16 bytes (32 hex chars),
     /// replacing the previous 64-bit FNV-1a. The fingerprint is what
     /// gets persisted — derived from the SAS rather than the raw
     /// session key so a manual reset doesn't expose secret material.
@@ -154,7 +154,7 @@ public final class SasVerificationStore {
 
     // MARK: - Keychain helpers (M-7)
 
-    /// SECURITY F-2: atomic write. The previous `SecItemDelete` then
+    /// Atomic write. The previous `SecItemDelete` then
     /// `SecItemAdd` (ignoring status) could silently lose the
     /// `AfterFirstUnlockThisDeviceOnly` accessibility flag if the add
     /// failed (e.g. `errSecInteractionNotAllowed` while the device is
@@ -194,7 +194,7 @@ public final class SasVerificationStore {
         logIfFailed("reset", account: account, status: addStatus)
     }
 
-    /// SECURITY F-2: do not silently swallow a failed keychain write.
+    /// Do not silently swallow a failed keychain write.
     /// The log string is built into a single `let line: String`
     /// outside any closure (CLAUDE.md Swift-6 type-checker trap).
     private static func logIfFailed(_ op: String,

@@ -1,6 +1,6 @@
 import Foundation
 
-/// TRUST-1 residual — Sigsum trust policy: known logs, known witnesses, and
+/// Residual — Sigsum trust policy: known logs, known witnesses, and
 /// the quorum rule a cosigned tree head must satisfy. Semantics match
 /// `sigsum-go`'s policy-file format (`doc/policy.md` §"Defining a witness
 /// group": `group <name> all|any|<k> <member>...`, quorum reference by

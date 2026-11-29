@@ -84,7 +84,7 @@ final class PushKitPayloadDecodingTests: XCTestCase {
     }
 
     func test_opaqueCallWakeupCarriesNoCallIdOrCallerIdentity() throws {
-        // TRUST-6's core property: a payload with the plaintext identity
+        // The core property: a payload with the plaintext identity
         // fields present alongside the opaque type must decode WITHOUT ever
         // surfacing them — OpaqueCallWakeupPayload has no fields to hold
         // them in the first place, so this documents (and would fail to

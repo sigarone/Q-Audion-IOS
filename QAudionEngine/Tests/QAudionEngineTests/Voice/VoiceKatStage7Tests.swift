@@ -16,6 +16,10 @@ final class VoiceKatStage7Tests: XCTestCase {
                 case ("evidence", "m_min"): c.evidence.mMin = v.double
                 case ("evidence", "t_differs"): c.evidence.tDiffers = v.double
                 case ("evidence", "t_match"): c.evidence.tMatch = v.double
+                case ("evidence", "delta_new"): c.evidence.deltaNew = v.double
+                case ("evidence", "tail_slope"): c.evidence.tailSlope = v.double
+                case ("evidence", "neg_min"): c.evidence.negMin = v.int
+                case ("evidence", "max_block"): c.evidence.maxBlock = v.int
                 case ("call_local", "t_change"): c.callLocal.tChange = v.double
                 case ("call_local", "m_min"): c.callLocal.mMin = v.double
                 case ("call_local", "tail_slope"): c.callLocal.tailSlope = v.double
@@ -60,11 +64,11 @@ final class VoiceKatStage7Tests: XCTestCase {
         v.isNull ? nil : v.string
     }
 
-    func testAll38CasesGiveTheStoredRecordAfterEveryEvent() throws {
+    func testAll45CasesGiveTheStoredRecordAfterEveryEvent() throws {
         let s7 = try VoiceKat.json("stage7_evidence/stage7.json")
         let base = try VoiceScoringKat.constants()
         let cases = s7["cases"].array
-        XCTAssertEqual(cases.count, 38)
+        XCTAssertEqual(cases.count, 45)
         var records = 0
         for c in cases {
             let name = c["name"].string
@@ -133,6 +137,6 @@ final class VoiceKatStage7Tests: XCTestCase {
                 records += 1
             }
         }
-        XCTAssertEqual(records, 726)
+        XCTAssertEqual(records, 782)
     }
 }

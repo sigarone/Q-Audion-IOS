@@ -99,8 +99,8 @@ public enum RestartIceDecisions {
     /// total — comfortably under the old fixed budget, matches Android's
     /// `RESTART_OFFER_MAX_RETRIES`).
     ///
-    /// ⚠️ NOT CURRENTLY WIRED TO THE LIVE iOS SEND PATH (audit item 4,
-    /// best-practices audit 2026-08-26). This constant — and the specific
+    /// ⚠️ NOT CURRENTLY WIRED TO THE LIVE iOS SEND PATH.
+    /// This constant — and the specific
     /// 250ms/500ms/1s/2s/4s ladder it implies — exists only as a ported,
     /// unit-tested reference of Android's `RESTART_OFFER_MAX_RETRIES`
     /// shape; `BCryptoCallingApiImpl.sendIceRestartOffer` (the actual live

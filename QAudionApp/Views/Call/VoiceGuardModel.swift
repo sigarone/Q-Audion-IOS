@@ -415,8 +415,7 @@ enum VoiceGuardIcon: Equatable {
 ///                  call (it says nothing about past calls);
 ///  - `suspect`     the LOCAL detector sees a possible change of voice;
 ///  - `changed`     the local detector confirmed that the voice changed.
-/// What the far end reports about its own detector is not a state of this
-/// card (see `RemoteSpeakerChangeMonitor`). None of the lines says anything
+/// None of the lines says anything
 /// about emotion, stress, health, sincerity or coercion.
 enum VoiceGuardLine: Equatable, CaseIterable {
     case waiting
@@ -426,49 +425,6 @@ enum VoiceGuardLine: Equatable, CaseIterable {
 }
 
 enum VoiceGuard {
-    /// The verdict of "is this still the voice the call started with". An
-    /// unknown verdict has no level: the card then shows the neutral wording.
-    static func level(of change: RemoteSpeakerChangeMonitor.Level) -> VoiceGuardLevel? {
-        switch change {
-        case .unknown: return nil
-        case .steady:  return .verified
-        case .suspect: return .caution
-        case .changed: return .highRisk
-        }
-    }
-
-    /// The card's level from the monitor's verdict. The verdict is built from
-    /// the local detector alone, so nothing the far end reports can reach the
-    /// card through here.
-    static func level(ofVerdict verdict: RemoteSpeakerChangeMonitor.Verdict) -> VoiceGuardLevel? {
-        level(of: verdict.level)
-    }
-
-    /// Whether the call screen draws the card at all. `displayed` is the
-    /// monitor's display switch (`RemoteSpeakerChangeMonitor.verdictShownToUser`);
-    /// while it is off the card, with all its lines, is not part of the screen.
-    static func showsCard(displayed: Bool = RemoteSpeakerChangeMonitor.verdictShownToUser) -> Bool {
-        displayed
-    }
-
-    /// The line a verdict level reads as on the call screen, or nil while the
-    /// verdict is not displayed: nothing is drawn for it then.
-    static func shownLine(forChange change: RemoteSpeakerChangeMonitor.Level,
-                          displayed: Bool = RemoteSpeakerChangeMonitor.verdictShownToUser) -> VoiceGuardLine? {
-        guard displayed else { return nil }
-        return line(forLevel: level(of: change))
-    }
-
-    /// The line of the trust-bar shield for a verdict level. Only a possible
-    /// or a confirmed change has a shield; nil for every other level, and for
-    /// all of them while the verdict is not displayed.
-    static func shieldLine(forChange change: RemoteSpeakerChangeMonitor.Level,
-                           displayed: Bool = RemoteSpeakerChangeMonitor.verdictShownToUser) -> VoiceGuardLine? {
-        guard let shown = shownLine(forChange: change, displayed: displayed),
-              shown == .suspect || shown == .changed else { return nil }
-        return shown
-    }
-
     /// The line of text a card content reads as.
     static func line(for content: VoiceGuardContent) -> VoiceGuardLine {
         switch content {

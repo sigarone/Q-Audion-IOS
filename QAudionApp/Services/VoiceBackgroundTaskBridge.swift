@@ -13,12 +13,12 @@ enum VoiceBackgroundTaskBridge {
         // read from the keychain (what `AppState.currentUserIdSnapshot` returns), never from the main thread: the store runs on
         // background queues. Nobody signed in gives nil and the store refuses.
         VoiceCallWiring.setAccountProvider { TokenVault.loadUserId() }
-        // The lines of the contact-voice check go to the log. The per-call lines (each has a call number) are written only for an
-        // account that has the diagnostic flag; the id-free daily counters are written whenever the check runs.
+        // The lines of the contact-voice check go to the log. The per-call lines (each has a call number) are written only while
+        // diagnostic lines are on; the id-free daily counters are written whenever the check runs.
         VoiceCallWiring.setLogging(
             sink: { RTLog.info("call", $0) },
             diagLinesEnabled: { diagLinesFlag() })
-        // What a call reads once at its start: the owner setting together with the entitlement, and the owner template (read only, for a
+        // What a call reads once at its start: the owner setting together with the availability, and the owner template (read only, for a
         // diagnostic counter).
         VoiceCallWiring.setOwnerPolicy(
             ownerOn: { ContactVoiceSettings.shared.ownerOn }, ownerTemplate: { ContactVoiceSettings.ownerTemplate() },

@@ -214,7 +214,7 @@ public protocol CallingApi {
     func getRelaysResponse() async throws -> RelayResponse
 
     /// W-AUXPIN (2026-09-02) — this backend's already cert-pinned REST
-    /// `URLSession` (SECURITY C-6), if it has one. Exists so Engine-side
+    /// `URLSession`, if it has one. Exists so Engine-side
     /// callers that need a plain `URLSession` bound to the SAME pin/
     /// delegate — but have no reachable route to `BackendConfig
     /// .pinned(serverUrl:)`/`PinnedServerHost` (both QAudionApp-target-

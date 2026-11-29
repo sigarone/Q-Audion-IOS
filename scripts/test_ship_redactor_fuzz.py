@@ -442,7 +442,7 @@ def leak_fraction(body, blocks):
 KNOWN_OPEN = {"bytes_single_interleaved"}
 if IS_SERVER:
     # the server leg has never had the key-byte list rules of the iOS leg (not part
-    # of the 2026-09-24 red-team findings; server lines are server-authored).
+    # of the 2026-09-24 hardening; server lines are server-authored).
     # Reported, not asserted. (Compressed IPv6 was in this set until the rule of
     # the iOS leg was ported.)
     KNOWN_OPEN |= {"bytelist_dec", "bytelist_hex", "hex_spaced_pairs"}

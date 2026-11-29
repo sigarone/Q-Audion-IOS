@@ -386,9 +386,11 @@ final class AppState: ObservableObject {
     /// "banner pops up while I'm reading the message" UX gaffe.
     internal var activePeerUserId: String? {
         didSet {
-            // Opening a chat clears the generic message alerts the server pushed while the app had no socket.
-            if activePeerUserId != nil {
+            // Opening a chat clears the generic message alerts the server pushed while the app had no socket, and the banners
+            // the app posted for this conversation.
+            if let peer = activePeerUserId {
                 clearGenericMessageAlerts(for: .chatOpened)
+                clearMessageBanners(peerUserIds: [peer])
             }
         }
     }
@@ -398,8 +400,9 @@ final class AppState: ObservableObject {
     /// the group the user is actively viewing (mirrors `activePeerUserId`).
     internal var activeGroupHex: String? {
         didSet {
-            if activeGroupHex != nil {
+            if let group = activeGroupHex {
                 clearGenericMessageAlerts(for: .chatOpened)
+                clearMessageBanners(groupIds: [group])
             }
         }
     }
@@ -527,7 +530,7 @@ final class AppState: ObservableObject {
     private var lastVoipRegisteredHex: String?
     private var lastVoipRegisteredAt: Date?
     private static let voipRegisterCoalesceWindowSec: TimeInterval = 90
-    /// SECURITY C-6: cert-pinned URLSession for VoIP push token registration.
+    /// Cert-pinned URLSession for VoIP push token registration.
     /// Lazy — created once on first use against the server URL configured at
     /// login time. Avoids per-call URLSession + thread-pool allocation.
     ///
@@ -2335,16 +2338,7 @@ final class AppState: ObservableObject {
     /// ""       — no network path reported yet (start of a call, before ICE selects one)
     /// The LiveInCallScreen maps these to TransportMode for the chip label ("" is
     /// `.disconnected`); the security badge prints a dash for "".
-    @Published var backendType: String = "" {  // "" | "p2p" | "turn" | "relay"
-        didSet {
-            // Every writer of the call's media path funnels through here, so
-            // this is the one place that sees each change (ICE connected,
-            // the real candidate pair, a degrade to the relay, the reset at
-            // the end of a call). The engine decides when a change has held
-            // long enough to rebuild the speaker-change reference.
-            if backendType != oldValue { callService.mediaPathObserved(backendType) }
-        }
-    }
+    @Published var backendType: String = ""  // "" | "p2p" | "turn" | "relay"
     @Published var pskActive: Bool = false
     @Published var pskName: String = ""
     @Published var pskFingerprint: String = ""
@@ -3674,7 +3668,7 @@ final class AppState: ObservableObject {
     /// only once per keepalive ping (20 s on Wi-Fi, 30 s on a wired or unknown path, 60 s on cellular). The security
     /// badge shows it as "Ping segnalazione".
     @Published var latencyMs: Int = 0
-    /// Unified call UI — Guardian ribbon voice biometrics (pitch, stress,
+    /// Unified call UI — Guardian ribbon contact voice (pitch, stress,
     /// voice health, speech rate, confidence). Fed by
     /// `CallService.onVoiceAnalysis`, itself wired from
     /// `QAudionCallIntegration.getVoiceAnalysis().onDisplay` on BOTH the
@@ -3743,13 +3737,6 @@ final class AppState: ObservableObject {
     /// "voce come chiave" shield alongside `callPeerVoiceKeyEnrolled`.
     /// Reset in endCall().
     @Published var peerOwnerContinuityLevel: VoiceContinuityLevel = .unknown
-
-    /// "Interlocutore cambiato" — is the voice arriving now still the voice
-    /// this call started with. It measures against the call's own opening
-    /// audio, so it is unaffected by codec, room or handset, and it is the
-    /// signal that actually catches a handset being passed to somebody else.
-    /// Informational only.
-    @Published var speakerChangeVerdict = RemoteSpeakerChangeMonitor.Verdict(level: .unknown)
 
     /// Item 5 (2026-07-31 InCallScreen Android→iOS port) — rolling window
     /// of RAW (un-smoothed) per-analyzed-frame Guardian confidence scores
@@ -3881,7 +3868,7 @@ final class AppState: ObservableObject {
     var callStartGate = CallStartGate()
     let authService = AuthService()
     let callService = CallService()
-    /// MASVS-CRYPTO remediation (2026-08-20/21) — UNVERIFIED, see
+    /// UNVERIFIED, see
     /// `ReKeyScheduler`'s file-level kdoc for the full context: this drives
     /// the adaptive re-key deadline off the live "voce remota" confidence
     /// signal, but the actual mid-call PQC re-handshake trigger is not yet
@@ -4046,6 +4033,31 @@ final class AppState: ObservableObject {
         Task { @MainActor in await NotificationCenterService.shared.clearRemoteMessageAlerts(for: trigger) }
     }
 
+    /// Removes the delivered banners the app posted for these conversations: the chat was opened or read, or its content is gone.
+    func clearMessageBanners(
+        conversationIds: Set<String> = [], peerUserIds: Set<String> = [], groupIds: Set<String> = [], messageIds: Set<String> = []
+    ) {
+        Task { @MainActor in
+            await NotificationCenterService.shared.clearMessageBanners(
+                conversationIds: conversationIds, peerUserIds: peerUserIds, groupIds: groupIds, messageIds: messageIds)
+        }
+    }
+
+    /// Removes the delivered banners of every conversation that has nothing unread (the app came forward, or messages expired):
+    /// a conversation that no longer exists counts as read.
+    func clearBannersOfReadConversations() {
+        Task { @MainActor in
+            let all = ConversationStore().loadConversations()
+            let unread = Set(all.filter { $0.unreadCount > 0 }.map { $0.id.uuidString })
+            let known = Set(all.map { $0.id.uuidString })
+            await NotificationCenterService.shared.clearBannersOfReadConversations { delivered in
+                if let group = delivered.groupId { return GroupMessageStore.shared.unreadCount(forGroupHex: group) == 0 }
+                guard let conversation = delivered.conversationId else { return false }
+                return !unread.contains(conversation) || !known.contains(conversation)
+            }
+        }
+    }
+
     /// A tap on the notice of a pending phone-number transfer: show the chat list, where the banner is,
     /// and read the transfer state again without waiting (a launch by the tap reads it once the socket
     /// authenticates).
@@ -4058,7 +4070,7 @@ final class AppState: ObservableObject {
     /// pending transfers would start, so it cannot lag behind the lock the way an observer can.
     var isAppLocked: (@MainActor () -> Bool)?
 
-    /// TRUST-2 (CRYPTO_PROTOCOL_AUDIT_2026-09-01.md) — Ed25519 verifier bound
+    ///  — Ed25519 verifier bound
     /// to the pinned, DEDICATED wipe-signing public key
     /// (`WipeSigningPublicKey`, a SEPARATE asset from the entitlement key
     /// above). Unlike `capabilityGate`, a missing/corrupt asset here does
@@ -4067,7 +4079,7 @@ final class AppState: ObservableObject {
     /// never wipe, never trap the process over a wipe-path packaging bug).
     lazy var wipeCommandVerifier: WipeCommandVerifier? = WipeSigningPublicKey.makeVerifier()
 
-    /// TRUST-2 — persisted `(device_id, nonce)` replay set for signed
+    /// Persisted `(device_id, nonce)` replay set for signed
     /// `remote_wipe` commands. Lazy + instance-scoped (not `static`) so
     /// tests get a fresh cache per `AppState`, matching this file's other
     /// lazy security state (`capabilityGate`, `wipeCommandVerifier` above);
@@ -4076,13 +4088,13 @@ final class AppState: ObservableObject {
     /// ever one live `AppState` per process.
     lazy var wipeReplayCache: WipeReplayCache = WipeReplayCache()
 
-    /// TRUST-2 gate for the `remote_wipe` WS handler. Returns `true` ONLY
+    /// Gate for the `remote_wipe` WS handler. Returns `true` ONLY
     /// when `data` decodes into a well-formed `WipeCommand` whose signature
     /// verifies against the pinned wipe-signing key, whose `issued_at` is
     /// fresh, whose `device_id` matches THIS device's own id
     /// (`TokenVault.loadDeviceId()`), and whose `(device_id, nonce)` pair
     /// has not been seen before. `false` on absolutely anything else —
-    /// missing payload (a pre-TRUST-2 server, or a forged bare envelope),
+    /// missing payload (a server that predates signed wipe commands, or a forged bare envelope),
     /// unparseable fields, wrong device, expired timestamp, bad signature,
     /// or replay. The caller (`remote_wipe` handler above) MUST treat
     /// `false` as "do nothing" — not clear the token, not discard
@@ -4318,7 +4330,7 @@ final class AppState: ObservableObject {
     /// even before the PQC handshake reaches `.encrypted` — so a PushKit-woken,
     /// just-answered call surfaces the Q-Audion in-call screen (securing → SAS)
     /// instead of the lock screen. A mere ring never sets it, so the lock still
-    /// holds for an unanswered incoming call (SECURITY M-25/L-7 preserved).
+    /// holds for an unanswered incoming call (preserved).
     var callWasAnswered: Bool { answeredCallKitId != nil }
     /// W-CKHOLD (2026-09-02) — B5: true only while a SYSTEM
     /// `CXSetHeldCallAction(isOnHold: true)` is the reason local video is
@@ -5585,7 +5597,7 @@ final class AppState: ObservableObject {
             }
         }
 
-        // Unified call UI — Guardian ribbon voice biometrics. Mirrors the
+        // Unified call UI — Guardian ribbon contact voice. Mirrors the
         // onDeepfakeScore subscription immediately above: hop to MainActor,
         // publish the result. This does NOT touch/invert deepfakeAlert —
         // it is a separate @Published field driven by a separate closure.
@@ -5641,15 +5653,7 @@ final class AppState: ObservableObject {
                 self.maybeAnnounceOwnerContinuity(state)
             }
         }
-        callService.onSpeakerChangeVerdict = { [weak self] verdict in
-            // The verdict reaches the screens only while the monitor's display switch is on.
-            guard RemoteSpeakerChangeMonitor.verdictShownToUser else { return }
-            Task { @MainActor in
-                guard let self else { return }
-                self.speakerChangeVerdict = verdict
-            }
-        }
-        // MASVS-CRYPTO remediation (2026-08-20/21) — feed the raw
+        // Feed the raw
         // continuity score into the re-key scheduler's adaptive deadline.
         // Off-main is fine here: `observeConfidence` is thread-safe (own
         // lock) and touches no `@MainActor` state.
@@ -6103,7 +6107,7 @@ final class AppState: ObservableObject {
                         PendingIceCandidateQueue.shared.wipeAll()
                     }
                     #endif
-                    // W-CKPCRESET follow-up (review finding, 2026-09-02) —
+                    // W-CKPCRESET follow-up (2026-09-02) —
                     // handleAudioSessionDeactivated() only flips
                     // audioSessionActive=false; it never stops
                     // AudioCapture/AVAudioEngine (that is teardownAudioStack,
@@ -6340,7 +6344,7 @@ final class AppState: ObservableObject {
                         let line: String = "[AppState] getProfile: device credential rejected after full refresh+device-renew cascade — clearing session, QR re-pair required"
                         print(line)
                         authService.clearToken()
-                        // Whole-phase-review finding I1 (2026-08-17): this
+                        // This
                         // branch clears the Keychain token but does NOT nil
                         // `currentUserId` (pre-existing behavior, not
                         // changed here — widening what nilling it touches
@@ -7379,7 +7383,7 @@ final class AppState: ObservableObject {
                 // seeing it and rejecting it, which
                 // `onGroupCallControlEnvelope`'s own logging covers).
                 //
-                // gap A2 / ADR-014a (W-GRPKMSPB) — this closure is now
+                // (W-GRPKMSPB) — this closure is now
                 // `async` (`GroupCallController.onSendControlEnvelope`'s
                 // type changed accordingly) so the KMS-prebootstrap
                 // fallback below can `await` real network fetches. The
@@ -7464,7 +7468,7 @@ final class AppState: ObservableObject {
                     // GAP A2 — no CONTROL session for this peer (with or without
                     // a pairwise CHAT session / PSK): attempt the
                     // KMS-prebootstrap fallback (REAL now, not a documented
-                    // no-op — mirrors Android's ADR-014a bootstrap-off-
+                    // no-op — mirrors Android's pre-bootstrap off-
                     // published-bundle path). Real network round-trip
                     // (bundle + prekey fetch), which is exactly why this
                     // whole closure had to become `async`.
@@ -7918,7 +7922,7 @@ final class AppState: ObservableObject {
         // about to fire (all synchronous guards passed). Cleared on every
         // terminal outcome below so a later genuine re-assert isn't blocked.
         voipRegisterInFlightHex = hex
-        // SECURITY C-6 — cert-pinned session for push token registration.
+        // Cert-pinned session for push token registration.
         // Capture the lazy session once; avoids per-call URLSession allocation.
         let session = voipPushSession
         Task { [weak self, hex, session] in
@@ -10665,7 +10669,7 @@ final class AppState: ObservableObject {
         emitVideoStallEscalationTelemetry(action: action)
     }
 
-    /// Audit item 2 (2026-08-26, best-practices audit) — structured
+    /// — structured
     /// counterpart to the `selfheal ev=heal1/2/3` RTLog lines right above:
     /// makes "how often does the keyframe-ladder escalation fire" queryable
     /// through the SAME `TelemetryService` pipeline every other video.*
@@ -11572,8 +11576,8 @@ final class AppState: ObservableObject {
             }
         }
 
-        // W330 / TRUST-2 (CRYPTO_PROTOCOL_AUDIT_2026-09-01.md, security audit
-        // backlog item 6): handle `remote_wipe`. Security/compliance —
+        // W330 — handle `remote_wipe`.
+        // Security/compliance —
         // server sends this when an admin or recovery flow has triggered a
         // remote wipe. Server also tries to send an FCM push but hub.go:615
         // SKIPS the push for ios-apns devices, so the WS envelope is the
@@ -11587,7 +11591,7 @@ final class AppState: ObservableObject {
         // decision already shipped on Android/Desktop ("logout wipes crypto
         // keys same as remote-wipe").
         //
-        // TRUST-2 (2026-09-02) — this handler used to wipe on a BARE
+        // This handler used to wipe on a BARE
         // `{"type":"remote_wipe"}` envelope with ZERO payload validation:
         // not even a `wipe_id` non-empty filter (Android/Desktop already had
         // that much). Anyone able to inject a frame on the authenticated WS
@@ -11622,7 +11626,7 @@ final class AppState: ObservableObject {
                 self.endLiveCallsForSessionEnd()
                 self.authService.clearToken()
                 SavedLoginStore.shared.deleteAll()
-                // Whole-phase-review finding I1 (2026-08-17): this handler
+                // This handler
                 // clears the Keychain token but neither nils `currentUserId`
                 // nor flips `isAuthenticated` (pre-existing — the latter is
                 // a wider gap outside entitlements scope, not touched
@@ -11654,7 +11658,7 @@ final class AppState: ObservableObject {
                 self?.endLiveCallsForSessionEnd()
                 self?.authService.clearToken()
                 SavedLoginStore.shared.deleteAll()
-                // Whole-phase-review finding I1 (2026-08-17) — same
+                // Same
                 // reasoning as the `remote_wipe` handler just above.
                 self?.capabilityGate.discard()
                 self?.phoneTransferNotice.reset()
@@ -12613,7 +12617,7 @@ final class AppState: ObservableObject {
         // but only for a genuinely NEW inbound row (never on a re-delivery
         // that merged into an existing message).
         if inserted {
-            presentGroupMessageBanner(groupHex: groupHex, senderId: senderId, plaintext: shownText)
+            presentGroupMessageBanner(groupHex: groupHex, senderId: senderId, plaintext: shownText, messageId: clientMsgId ?? serverMsgId)
             // Fase 2 — notify the ORIGINAL SENDER this device received
             // their message (targeted group_msg_receipt, best-effort, not
             // persisted). Distinct from `sendGroupDelivered` below, which
@@ -12689,7 +12693,7 @@ final class AppState: ObservableObject {
             let previewName = att.filename
             presentGroupMessageBanner(
                 groupHex: groupHex, senderId: senderId,
-                plaintext: (envelope.caption?.isEmpty == false) ? envelope.caption! : previewName)
+                plaintext: (envelope.caption?.isEmpty == false) ? envelope.caption! : previewName, messageId: rowId)
             // Fase 2 — see the text-message path above for the reasoning.
             sendGroupMsgDelivered(groupId: groupIdUuid, serverMsgId: serverMsgId)
             // Download + decrypt off the critical path; stamp the row when done.
@@ -12757,7 +12761,7 @@ final class AppState: ObservableObject {
                 fileV2: true)
             let inserted = GroupMessageStore.shared.append(groupHex: groupHex, stored)
             if inserted {
-                presentGroupMessageBanner(groupHex: groupHex, senderId: senderId, plaintext: info.previewText)
+                presentGroupMessageBanner(groupHex: groupHex, senderId: senderId, plaintext: info.previewText, messageId: rowId)
                 sendGroupMsgDelivered(groupId: groupIdUuid, serverMsgId: serverMsgId)
                 Task { @MainActor [weak self] in
                     guard let self else { return }
@@ -12813,7 +12817,7 @@ final class AppState: ObservableObject {
                 ts: ts,
                 locationBody: pinBody))
         if inserted {
-            presentGroupMessageBanner(groupHex: groupHex, senderId: senderId, plaintext: shown)
+            presentGroupMessageBanner(groupHex: groupHex, senderId: senderId, plaintext: shown, messageId: clientMsgId ?? serverMsgId)
             sendGroupMsgDelivered(groupId: groupIdUuid, serverMsgId: serverMsgId)
         }
         if live { sendGroupDelivered(serverMsgId) }
@@ -12889,7 +12893,15 @@ final class AppState: ObservableObject {
     ///   - quiet-hours / in-app-sound are handled inside `scheduleLocal`.
     /// Title = group name; body = "sender: preview" or a generic fallback.
     /// No per-group mute exists in the current group model, so none is applied.
-    private func presentGroupMessageBanner(groupHex: String, senderId: String, plaintext: String) {
+    /// The `userInfo` of a local message banner, with the id of its message when there is one (the banner is removed with it).
+    nonisolated static func messageBannerInfo(_ base: [String: String], messageId: String?) -> [String: String] {
+        guard let messageId, !messageId.isEmpty else { return base }
+        var info = base
+        info["messageId"] = messageId
+        return info
+    }
+
+    private func presentGroupMessageBanner(groupHex: String, senderId: String, plaintext: String, messageId: String? = nil) {
         let bannersGlobalEnabled = (UserDefaults.standard.object(
             forKey: "qaudion.notifications.banners_enabled") as? Bool) ?? true
         guard bannersGlobalEnabled, activeGroupHex != groupHex else { return }
@@ -12916,10 +12928,7 @@ final class AppState: ObservableObject {
                 category: .messageDelivered,
                 title: title,
                 body: body,
-                userInfo: [
-                    "groupId":    groupHex,
-                    "peerUserId": senderId,
-                ],
+                userInfo: Self.messageBannerInfo(["groupId": groupHex, "peerUserId": senderId], messageId: messageId),
                 delay: 0.1)
         }
     }
@@ -13990,10 +13999,8 @@ final class AppState: ObservableObject {
                     category: .messageDelivered,
                     title: title,
                     body: bodyText,
-                    userInfo: [
-                        "conversationId": conv.id.uuidString,
-                        "peerUserId":     senderId,
-                    ],
+                    userInfo: Self.messageBannerInfo(
+                        ["conversationId": conv.id.uuidString, "peerUserId": senderId], messageId: clientMsgId),
                     delay: 0.1
                 )
             }
@@ -14652,7 +14659,7 @@ final class AppState: ObservableObject {
             return
         }
         logMeshRx(payload, kind: "msg", result: "stored")
-        notifyStoredMeshMessage(conversation: conv, senderId: senderId, text: plaintext)
+        notifyStoredMeshMessage(conversation: conv, senderId: senderId, text: plaintext, clientMsgId: envelope.clientMsgId)
         NotificationCenter.default.post(
             name: AppState.chatRefreshNotification, object: nil,
             userInfo: ["peerUserId": senderId, "conversationId": conv.id]
@@ -14671,7 +14678,7 @@ final class AppState: ObservableObject {
     /// phone that was woken in the background for a Bluetooth event would otherwise store the message silently.
     /// Whether to show it is `MeshMessageBanner.shouldNotify`; quiet hours are applied by `scheduleLocal`, and the
     /// notification delegate decides how a banner looks when the app is in the foreground.
-    private func notifyStoredMeshMessage(conversation conv: Conversation, senderId: String, text: String) {
+    private func notifyStoredMeshMessage(conversation conv: Conversation, senderId: String, text: String, clientMsgId: String? = nil) {
         // Same cue as the server-delivered path: a message into the open conversation taps softly (no banner then).
         if MeshMessageBanner.shouldTapInOpenChat(
             muted: conv.muted, activePeerUserId: activePeerUserId, senderUserId: senderId) {
@@ -14690,7 +14697,8 @@ final class AppState: ObservableObject {
         let shown: String = FileV2ChatBody.classify(text: text).displayText ?? MessageReplyCodec.shownText(ofBody: text)
         let bodyText: String = MeshMessageBanner.body(
             displayText: shown, hideContent: hideContent, previewAllowed: PrivacyGate.messagePreviewInNotifications)
-        let info: [AnyHashable: Any] = ["conversationId": conv.id.uuidString, "peerUserId": senderId]
+        let info: [AnyHashable: Any] = Self.messageBannerInfo(
+            ["conversationId": conv.id.uuidString, "peerUserId": senderId], messageId: clientMsgId)
         Task { @MainActor in
             await NotificationCenterService.shared.scheduleLocal(
                 category: .messageDelivered, title: title, body: bodyText, userInfo: info, delay: 0.1)
@@ -15056,6 +15064,7 @@ final class AppState: ObservableObject {
         switch env {
         case .delete:
             applied = store.applyDeleteByClientMsgId(target)
+            if applied { clearMessageBanners(messageIds: [target]) }
             // A live share started by this row ends with it, and no live-share card is left (WIRE_SPEC 14.7).
             if applied {
                 LocationShareCenter.shared.handleDeleteForEveryone(senderId: envelopeSenderId, target: target)
@@ -16198,8 +16207,8 @@ final class AppState: ObservableObject {
             let receiver = ChatFileAttachmentReceiver(appState: self)
             Task { [weak self] in
                 do {
-                    // ATT-1 (CRYPTO_PROTOCOL_AUDIT_2026-09-01.md backlog item
-                    // 1) — `senderId` here is the WS opaque_message frame's
+                    // ATT-1 —
+                    // `senderId` here is the WS opaque_message frame's
                     // SERVER-STAMPED sender (this function's own parameter,
                     // set by the transport, never by the envelope's own
                     // claimed `s` field), passed through so a present
@@ -19539,13 +19548,13 @@ final class AppState: ObservableObject {
             uuid: prepared.uuid, callerName: prepared.display, hasVideo: grpReportedVideo, endReason: nil)
     }
 
-    /// TRUST-6 opaque wake: no identity, no call_id in the push, so a GENERIC
+    /// Opaque wake: no identity, no call_id in the push, so a GENERIC
     /// placeholder keeps ringing until the real `call_incoming` arrives over the WS
     /// (`reconcileOpaqueCallWakeup`). Deliberately NOT stored in `activeCallKitId`.
     /// W-GHOSTCALL known limit (unreachable today, the server has no iOS
     /// `opaque_wakeup` sender): an Answer tapped on the placeholder before the real
     /// call arrives is refused (`answerguard refuse=1 why=3`); before the server
-    /// enables TRUST-6 on iOS these uuids need their own ledger and a deferred answer.
+    /// enables the opaque call wakeup on iOS these uuids need their own ledger and a deferred answer.
     ///
     /// BLOCK, to handle when opaque wakeups are enabled for iOS: this wake names nobody, so the report
     /// cannot be judged here. When the real `call_incoming` that follows is from a blocked caller it is dropped
@@ -19782,8 +19791,7 @@ final class AppState: ObservableObject {
             reasonString: "timeout", onlyWhileHolding: callId, missedAlreadyRecorded: missedRecorded)
     }
 
-    /// TRUST-6 (CRYPTO_PROTOCOL_AUDIT_2026-09-01.md, security audit backlog
-    /// item 9) — reconciles the generic placeholder CallKit call reported
+    /// Reconciles the generic placeholder CallKit call reported
     /// for an opaque call-wakeup push with the REAL incoming call once its
     /// details arrive over the authenticated WS (the existing
     /// `call_incoming` handler above, completely UNMODIFIED — see below for
@@ -19827,7 +19835,7 @@ final class AppState: ObservableObject {
     /// has taken over and reported the REAL call — end the placeholder
     /// immediately so the user is not looking at two overlapping CallKit
     /// entries. If the "couple seconds" bound elapses first, this does NOT
-    /// end the placeholder or drop the call: the TRUST-6 fix note is
+    /// end the placeholder or drop the call: the design note is
     /// explicit that ringing reliability must not regress, and unlike
     /// Android/Desktop (where a same-push plaintext fallback field can
     /// exist), iOS has no separate plaintext payload to fall back to WITHIN
@@ -20641,7 +20649,7 @@ final class AppState: ObservableObject {
                 let v2 = BCryptoContactsDiscoverV2Client(
                     baseUrl: discoverBaseUrl,
                     // W-AUXPIN (2026-09-02) — see the other discover-v2 call
-                    // site above for the full rationale (B11 / audit P1 item 6).
+                    // site above for the full rationale.
                     session: PinnedURLSession.auxiliary(for: serverUrl),
                     bearerTokenProvider: { [weak self] in self?.authService.loadToken() })
                 let pepper = try await v2.fetchPepper()
@@ -24288,7 +24296,7 @@ extension AppState {
         // calling both is safe, never double-enrolls or double-counts.
         callService.activateContactVoiceVerification(contactId: peerId)
         startVoiceKeyAnnounceLoop(peerId: peerId)
-        // MASVS-CRYPTO remediation (2026-08-20/21) — UNVERIFIED. Mirrors
+        // UNVERIFIED. Mirrors
         // Android's `CallController` calling `reKey.start()` at the same
         // "session established" convergence point. See `ReKeyScheduler`'s
         // kdoc for what this does and does not yet do on iOS.
@@ -24759,7 +24767,7 @@ extension AppState {
             activeOutgoingRecordId = nil
         }
         callService.endCall()
-        // MASVS-CRYPTO remediation (2026-08-20/21) — stop the re-key
+        // Stop the re-key
         // scheduler's background timer alongside the other call-scoped
         // controllers below. UNVERIFIED, see `ReKeyScheduler` kdoc.
         reKeyScheduler.stop()
@@ -24829,7 +24837,6 @@ extension AppState {
         ownerContinuityState = .inactive
         lastSentOwnerContinuityLevel = nil
         peerOwnerContinuityLevel = .unknown
-        speakerChangeVerdict = RemoteSpeakerChangeMonitor.Verdict(level: .unknown)
         // Unified call UI — stop the 1 Hz crypto-engine sampler and zero its
         // readout so the meter hides between calls and the next call starts
         // from 0 (mirrors the voiceAnalysis reset directly above).
@@ -31520,7 +31527,7 @@ extension AppState {
     ///     `sha256(pq_pub‖x25519_pub‖be64(createdAtMs))`) against the
     ///     bundle's pinned Ed25519 key — falls through to the bundle's
     ///     long-term keys on ANY failure (204/404/sig-mismatch), per
-    ///     ADR-014a §3.4.
+    ///     the pre-bootstrap design.
     ///  4. `KmsPreBootstrap.encode(...)`, signing with THIS device's
     ///     sovereign Ed25519 identity (`SovereignIdentityManager`,
     ///     `.signingPrivate`) — the SAME key published via
@@ -31722,7 +31729,7 @@ extension AppState {
     /// decodes it.
     private static let kmsPreBootstrapReplayCache = KmsPreBootstrapReplayCache()
 
-    /// ADR-014a §2.5 step "bundle self-sig" — TOFU-accept when `selfSig` is
+    /// Bundle self-signature step — TOFU-accept when `selfSig` is
     /// absent (pre-Day-4c-server compat path, mirrors Android's
     /// `KmsPreBootstrapSender.parseAndVerifyIdentityKey`). When present, a
     /// bundle with no X25519 leg is a contradiction (only a v2 publish
@@ -31755,7 +31762,7 @@ extension AppState {
         return verifier.isValidSignature(sig, for: preimage)
     }
 
-    /// ADR-014a §4.1 — verify a fetched one-time prekey's per-prekey sig
+    /// Verify a fetched one-time prekey's per-prekey sig
     /// (`Ed25519(peerEdPub, sha256(pq_pub‖x25519_pub‖be64(createdAtMs)))`)
     /// against the peer's PINNED bundle key. Falls through to `nil` (long-
     /// term keys) on 204/404/transport error/sig-mismatch, mirrors

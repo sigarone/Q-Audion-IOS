@@ -38,7 +38,7 @@ final class RestartIceDecisionsTests: XCTestCase {
         )
     }
 
-    // MARK: - Audit item 4 (2026-08-26) — live send-path timing vs. the
+    // MARK: - (2026-08-26) — live send-path timing vs. the
     // tested-but-unwired inline ladder.
 
     /// Pins the invariant `BCryptoCallingApiImpl.sendIceRestartOffer` relies

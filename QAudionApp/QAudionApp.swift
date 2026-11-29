@@ -99,7 +99,7 @@ struct QAudionApp: App {
     /// W-APPSTORAGEDEADLOCK (2026-08-16) — this used to be `@AppStorage`
     /// bound to a plain UserDefaults key, which was two bugs at once: (1)
     /// the REAL value is Keychain-backed (`PrivacyGate.screenshotProtection-
-    /// Enabled`, SECURITY M-28), so the plain-UserDefaults `@AppStorage`
+    /// Enabled`), so the plain-UserDefaults `@AppStorage`
     /// mirror never actually reflected the user's toggle; (2) @AppStorage
     /// installs SwiftUI's own UserDefaults-change-notification observer for
     /// the entire app lifetime (this is the App root, always live —
@@ -315,8 +315,8 @@ struct QAudionApp: App {
                     // it never touches AppLockGateView's own state below.
                     .environment(\.locale, Locale(identifier: currentLanguageCode))
                     .environmentObject(appState)
-                    // Entitlements Task 5 (whole-phase-review finding I4,
-                    // 2026-08-17) — `capabilityGate` is a plain `lazy var` on
+                    // Entitlements Task 5 —
+                    // `capabilityGate` is a plain `lazy var` on
                     // `AppState`, a SEPARATE `ObservableObject`. SwiftUI does
                     // NOT forward a nested ObservableObject's
                     // `objectWillChange` through its parent automatically, so
@@ -547,7 +547,7 @@ struct QAudionApp: App {
         case .active:
             NotifySoundDiagLog.report()
             // Active call bypasses the lock so in-call controls stay reachable.
-            // SECURITY M-25/L-7: pass the real callState so the bypass only
+            // Pass the real callState so the bypass only
             // applies to an answered/established call (.active/.encrypted),
             // NOT a mere .ringing (pre-answer) state — otherwise anyone
             // holding the device could dismiss the lock by triggering an
@@ -585,6 +585,8 @@ struct QAudionApp: App {
             appState.refreshShareRecentChats()
             // Back in front (with or without a chat already open): the generic message alerts are not needed.
             appState.clearGenericMessageAlerts(for: .sceneActive)
+            // The banners of the conversations that have nothing unread are not needed either.
+            appState.clearBannersOfReadConversations()
             // Pending phone-number transfers: read again on a return to the foreground (a locked
             // app reads after the unlock, see the `isLocked` observer).
             if !lockService.isLocked {

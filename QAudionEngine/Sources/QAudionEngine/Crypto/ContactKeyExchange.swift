@@ -175,7 +175,7 @@ public final class ContactKeyExchange: @unchecked Sendable {
         let pub = try Curve25519.KeyAgreement.PublicKey(rawRepresentation: peerPub)
         let shared = try priv.sharedSecretFromKeyAgreement(with: pub)
 
-        // SECURITY M-23: the HKDF salt is the STATIC label
+        // The HKDF salt is the STATIC label
         // "qaudion-pairwise-v1" (CryptoConstants.HKDF_SALT_PAIRWISE).
         // This is intentional and load-bearing: Android and Desktop
         // derive the pairwise PSK with the identical static salt, so the

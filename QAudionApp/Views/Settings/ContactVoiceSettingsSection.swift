@@ -3,9 +3,9 @@ import QAudionEngine
 
 /// Privacy settings: the switch "Recognise my contacts' voices" and the list of learned voices with "Delete all".
 ///
-/// The switch is there only while the check is available to the account (the entitlement, fail closed). The list with "Delete all"
-/// stays reachable whenever any learned voice exists, with or without the entitlement; nothing is deleted automatically when the
-/// entitlement is missing. With no entitlement and no learned voice nothing is drawn.
+/// The switch is there only while the check is available (fail closed). The list with "Delete all"
+/// stays reachable whenever any learned voice exists, available or not; nothing is deleted automatically when the check is not
+/// available. When it is not available and there is no learned voice nothing is drawn.
 struct ContactVoiceSettingsSection: View {
     @Environment(\.qaudionScheme) private var scheme
     @Environment(\.qaudionType) private var type
@@ -64,11 +64,6 @@ struct ContactVoiceSettingsSection: View {
                 if ui == .full {
                     SettingsToggleRow(
                         title: "settings.contact_voice.title", subtitle: "settings.contact_voice.subtitle", isOn: toggle)
-                } else {
-                    Text("settings.contact_voice.unavailable")
-                        .qaudionStyle(type.labelSmall)
-                        .foregroundStyle(scheme.onSurfaceVariant)
-                        .padding(.horizontal, 14)
                 }
                 voicesList
             }

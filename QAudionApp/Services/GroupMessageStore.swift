@@ -410,6 +410,8 @@ public final class GroupMessageStore: ObservableObject {
         unreadCountCache[groupHex] = 0
         persistReadMarkers()
         postDidChange(groupHex)
+        // The banners of this group's messages are not needed once it is read.
+        AppState.shared.clearMessageBanners(groupIds: [groupHex])
     }
 
     // MARK: - Ephemeral timers (W-XPTTL)
@@ -427,11 +429,14 @@ public final class GroupMessageStore: ObservableObject {
     /// dropped from `byGroup`, then best-effort removed from disk AFTER
     /// the in-memory removal + `persist()` — a missing file or filesystem
     /// error is logged and swallowed, never blocks the sweep.
-    public func deleteExpiredMessages() {
+    /// The ids of the messages that were removed.
+    @discardableResult
+    public func deleteExpiredMessages() -> Set<String> {
         let now = Date()
         var cachedPathsToRemove: [String] = []
         var fileV2DirectoriesToRemove: [URL] = []
         var changedGroupHexes: [String] = []
+        var removedIds: Set<String> = []
         // Snapshot the keys first — mutating `byGroup` while iterating
         // it directly is unnecessary risk to reason about; iterating a
         // separate `[String]` snapshot is unambiguous.
@@ -449,10 +454,11 @@ public final class GroupMessageStore: ObservableObject {
                 return exp > now
             }
             byGroup[groupHex] = remaining
+            removedIds.formUnion(expired.map { $0.id })
             unreadCountCache.removeValue(forKey: groupHex)
             changedGroupHexes.append(groupHex)
         }
-        guard !changedGroupHexes.isEmpty else { return }
+        guard !changedGroupHexes.isEmpty else { return [] }
         persist()
         // Rows are committed to UserDefaults — now best-effort reclaim the
         // cached blobs. Never propagate failures here: the row removal
@@ -476,6 +482,7 @@ public final class GroupMessageStore: ObservableObject {
         for groupHex in changedGroupHexes {
             postDidChange(groupHex)
         }
+        return removedIds
     }
 
     /// Drop this group's entire local history.

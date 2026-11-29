@@ -2,8 +2,8 @@ import XCTest
 import CryptoKit
 @testable import QAudionEngine
 
-/// Covers the pinned wipe-signing pubkey build asset (TRUST-2,
-/// `docs/security/CRYPTO_PROTOCOL_AUDIT_2026-09-01.md`) and the loader that
+/// Covers the pinned wipe-signing pubkey build asset
+/// and the loader that
 /// turns it into a `WipeCommandVerifier`. Mirrors
 /// `EntitlementPublicKeyTests` — see that file's kdoc for the ship-guard
 /// rationale (comparing decoded key BYTES, never PEM text, because of this
@@ -117,7 +117,7 @@ final class WipeSigningPublicKeyTests: XCTestCase {
         )
     }
 
-    // MARK: - The key here must differ from the entitlement key (TRUST-2:
+    // MARK: - The key here must differ from the entitlement key:
     // "do not reuse the OTA signing key — different purpose, different blast
     // radius if compromised")
 

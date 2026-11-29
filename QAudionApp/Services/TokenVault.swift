@@ -3,7 +3,7 @@ import Security
 import UIKit
 import QAudionEngine
 
-/// SECURITY C-5 + M-2 — single source of truth for auth-token storage.
+/// Single source of truth for auth-token storage.
 ///
 /// Tokens were previously kept in `UserDefaults`, which is a plaintext
 /// `.plist` inside the app container — readable by any process with file

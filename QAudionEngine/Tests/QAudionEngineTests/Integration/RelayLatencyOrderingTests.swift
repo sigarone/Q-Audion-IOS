@@ -1,7 +1,7 @@
 import XCTest
 @testable import QAudionEngine
 
-/// W-RELAYGEO (2026-08-26, best-practices audit item 5) — pins the pure
+/// W-RELAYGEO — pins the pure
 /// (no-networking) halves of relay latency ordering: `RelayOrdering.order`
 /// and `RelayLatencyProbe.parseHostPort`. The networked half
 /// (`StunClient.measureRttMs` / `RelayLatencyProbe.measureAll`) is not unit

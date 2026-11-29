@@ -1,7 +1,7 @@
 import Foundation
 import CryptoKit
 
-/// ADR-014a §2.1 — canonical preimage for the `self_sig_b64` field carried
+/// Canonical preimage for the `self_sig_b64` field carried
 /// in a v2 identity bundle (`GET /api/v1/users/{id}/identity-key`).
 ///
 /// Direct port of the Android implementation of this preimage (that

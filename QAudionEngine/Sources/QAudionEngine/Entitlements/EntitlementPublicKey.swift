@@ -18,20 +18,14 @@ import Foundation
 /// exactly as `CamPlusSpeakerEmbedder` and `DeepfakeClassifier` load their
 /// pinned ONNX models.
 ///
-/// ## ⚠️ The committed asset is a PLACEHOLDER
-/// `Resources/bcrypto_entitlement_pubkey.pem` currently holds a throwaway
-/// test keypair — byte-identical to the one Android committed, and the same
-/// key that signs `EgtVerifierTests`' KAT vectors. It is **not** the
-/// production `ent-v1` key, which the server has not issued yet. Swapping
-/// the asset's content is the only change needed when it does; nothing in
-/// this file or in `EgtVerifier` has to change, because the key format
-/// (SPKI PEM in, raw 32 bytes out) is fixed.
+/// ## The committed asset
+/// `Resources/bcrypto_entitlement_pubkey.pem` holds the production `ent-v1` public key, the one the server signs entitlement
+/// tokens with (checked against the production server). Earlier builds carried a throwaway test key, byte-identical to the one
+/// Android used and the one that signs the vectors of `EgtVerifierTests`; that key is kept below as `placeholderRawKeyBase64`
+/// only so that the ship-guard can refuse it. The key format (SPKI PEM in, raw 32 bytes out) is fixed, so a later rotation changes
+/// the asset and nothing in this file or in `EgtVerifier`.
 ///
-/// `EntitlementPublicKeyTests.testCommittedAssetIsNotStillThePlaceholderKey`
-/// is the ship-guard for that swap. It is deliberately skipped today (the
-/// real key does not exist), and re-arming it is a hard prerequisite of
-/// Task 3 (`CapabilityGate`), the first task that puts this key on a path
-/// real users depend on.
+/// `EntitlementPublicKeyTests.testCommittedAssetIsNotStillThePlaceholderKey` is that guard: it fails if the asset is the test key.
 public enum EntitlementPublicKey {
 
     /// Basename of the SPM `.copy()` resource declared in `Package.swift`.
@@ -40,7 +34,7 @@ public enum EntitlementPublicKey {
     static let assetName = "bcrypto_entitlement_pubkey"
     static let assetExtension = "pem"
 
-    /// The 32 raw bytes of the throwaway placeholder key, as base64. The
+    /// The 32 raw bytes of the throwaway test key, as base64. The
     /// ship-guard compares against THIS — the decoded key material — and
     /// not against the PEM file's text.
     ///

@@ -252,9 +252,6 @@ final class BackgroundCadenceTests: XCTestCase {
 
     private func makeVerifier(flag: AppBackgroundFlag, fake: FakeArm) -> ContactVoiceVerifier {
         ContactVoiceVerifier(
-            embedder: DeterministicTestEmbedder(),
-            store: VoiceprintStore(backing: InMemoryVoiceprintBacking()),
-            cohortNormalizer: nil,
             backgroundFlag: flag,
             foregroundIntervalSeconds: ContactVoiceVerifier.scoreIntervalSeconds,
             backgroundIntervalSeconds: ContactVoiceVerifier.backgroundScoreIntervalSeconds,

@@ -10,7 +10,7 @@
 # Files under data/files are owned by bcrypto with mode 0600, hence this runs as root through
 # root's authorized_keys (same pattern as qaudion-shipper-journal-ro.sh).
 #
-# Audit 2026-09-21 of the first draft (all fixed here):
+# Review of the first draft (all fixed here):
 #  - ios-cat opened the path twice (check, then read): a symlink / FIFO swapped in between
 #    (or a FIFO named like a uuid, which HANGS an open) could be followed. The read now goes
 #    through ONE python3 open with O_NOFOLLOW|O_NONBLOCK + fstat (regular file only, 1..256 KiB).

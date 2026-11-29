@@ -162,10 +162,10 @@ public final class VoiceprintStore {
 /// `MAGIC(4) | version(4) | dim(4) | little-endian Float32 vector`. No
 /// cross-platform wire format needed (templates are opaque, device-local,
 /// never parsed by anything other than this same store on this same device),
-/// but a header IS needed: 2026-08-01 CAM++ migration replaced the prior
-/// classical LFCC-mean embedding (128-dim) with a 512-dim CAM++ embedding,
+/// but a header IS needed: 2026-08-01 model migration replaced the prior
+/// classical LFCC-mean embedding (128-dim) with a 512-dim embedding,
 /// and a raw unversioned Float32 blob cannot tell those apart — silently
-/// feeding a stale 128-dim LFCC vector into CAM++ cosine-similarity code
+/// feeding a stale 128-dim LFCC vector into cosine-similarity code
 /// would produce a meaningless score instead of a clear "not enrolled". Same
 /// class of gap Android's `VoicePrintVault` v1->v2 migration closed. `decode`
 /// returns `nil` (not an empty array) for anything that doesn't match this
@@ -173,7 +173,7 @@ public final class VoiceprintStore {
 /// re-prompts enrollment rather than silently mis-scoring.
 enum VoiceprintCodec {
     private static let magic: UInt32 = 0x5150_4156 // "QAVP" packed big-endian-in-source, stored little-endian below
-    /// 2 == CAM++ 512-dim (2026-08-01); no version 1 header ever existed — pre-migration blobs are unversioned and
+    /// 2 == 512-dim embedding (2026-08-01); no version 1 header ever existed — pre-migration blobs are unversioned and
     /// rejected by decode().
     /// 3 == the embedding the model gives for a multiple of 200 fbank frames (2026-11-16, see
     /// `CamPlusSpeakerEmbedder.modelFrames(from:)`). Only this version decodes; any other reads as "no template"

@@ -2,7 +2,7 @@ import XCTest
 import CryptoKit
 @testable import QAudionEngine
 
-/// TRUST-1 residual. Covers `SigsumCrypto`'s namespace-separated signing
+/// Residual. Covers `SigsumCrypto`'s namespace-separated signing
 /// primitives (`AttachNamespace`, checkpoint/cosignature formatting,
 /// submit-token) and `SigsumHex`. The tree-head and cosignature tests use
 /// the SAME live `test.sigsum.org/barreleye` snapshot as

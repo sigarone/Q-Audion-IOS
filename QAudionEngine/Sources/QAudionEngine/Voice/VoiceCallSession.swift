@@ -218,7 +218,7 @@ final class VoiceCallSession: @unchecked Sendable {
     private(set) var rxTap: VoiceRxTap!
 
     private let process: VoiceProcess
-    private let rxQueue = VoiceRxQueue(capacity: 256)
+    let rxQueue = VoiceRxQueue(capacity: 256)
     private let clock: () -> Int64
     private let makeTicker: () -> VoiceTicker
     private let governor: BackgroundCpuGovernor
@@ -251,6 +251,8 @@ final class VoiceCallSession: @unchecked Sendable {
     private var lastHold = false
     private var lastTierInput: VoiceTierInput?
     private var engineRan = false
+    /// The measurement of this call's model costs (`VoicePerf.swift`); nil until the engine starts.
+    private var perf: VoicePerfProbe?
     private var releaseModels: (() -> Void)?
     /// The peer's announcements that arrived before the engine exists; replayed to it once it is built.
     private var pendingVcons: [(VoiceVcons, Int)] = []
@@ -346,7 +348,7 @@ final class VoiceCallSession: @unchecked Sendable {
     func peerVcons(_ v: VoiceVcons, wallS: Int) {
         let now = clock()
         queue.async { [self] in
-            // A withdrawal deletes the record of the contact whenever one exists, whatever the owner setting, the entitlement or the
+            // A withdrawal deletes the record of the contact whenever one exists, whatever the owner setting, the availability or the
             // state of the engine is, and the end of this call writes nothing back. It comes before every early return.
             if v.withdraw {
                 discardResult()
@@ -479,19 +481,25 @@ final class VoiceCallSession: @unchecked Sendable {
         engine?.feed(item)
     }
 
+    /// The check does not run for this call: the tap stops at once, so no buffer is copied and nothing wakes the queue.
+    private func giveUp() {
+        gaveUp = true
+        rxTap.stop()
+    }
+
     private func startEngine(_ now: Int64) {
         let startedGeneration = process.services.generation
         guard engine == nil, !gaveUp, !isEnded, VoiceFeature.isEnabled else { return }
-        // The owner setting (and the entitlement) is read once, here. Off: no model, no store, no key, nothing is created.
+        // The owner setting (and the availability) is read once, here. Off: no model, no store, no key, nothing is created.
         guard process.ownerOn else {
-            gaveUp = true
+            giveUp()
             offForCall = true
             // An account that has the check but chose it off sees "Off for this call"; an account without it sees no card at all.
             if process.checkAvailable { process.showDisplay(.off) }
             return
         }
         guard let ready = process.services.prepare() else {
-            gaveUp = true
+            giveUp()
             return
         }
         prepared = true
@@ -499,7 +507,7 @@ final class VoiceCallSession: @unchecked Sendable {
         let services = process.services
         // The account of this call, taken once: the write at the end of the call goes to this account's store or nowhere.
         guard let startedAccount = services.currentAccount() else {
-            gaveUp = true
+            giveUp()
             return
         }
         do {
@@ -510,7 +518,7 @@ final class VoiceCallSession: @unchecked Sendable {
             var tag = 0
             if deviceKnown { tag = try services.deviceTag(deviceId: binding.peerDeviceId ?? "", generation: startedGeneration) }
             guard let budget = services.budget else {
-                gaveUp = true
+                giveUp()
                 return
             }
             let contactId = binding.contactId
@@ -535,8 +543,18 @@ final class VoiceCallSession: @unchecked Sendable {
                 deviceKnown: deviceKnown)
             let listener = VoiceSessionEffectListener(
                 contactId: contactId, services: services, process: process, generation: startedGeneration)
+            // The two models are measured from outside the engine, while diagnostic lines are on: the `perf`
+            // line at the end of the call. Otherwise nothing is measured and reads no device value.
+            var vadModel: TimedVadModel = ready.vad
+            var embedModel: VoiceWindowEmbedder = ready.embedder ?? UnavailableEmbedder()
+            if process.diagLinesOn {
+                let probe = VoicePerfProbe()
+                perf = probe
+                vadModel = VoicePerfVad(ready.vad, probe: probe)
+                embedModel = VoicePerfEmbedder(embedModel, probe: probe)
+            }
             let built = try VoiceEngine(
-                config: cfg, call: info, vad: ready.vad, embedder: ready.embedder ?? UnavailableEmbedder(), budget: budget,
+                config: cfg, call: info, vad: vadModel, embedder: embedModel, budget: budget,
                 finalizer: finalizer, listener: listener)
             mediaStartNs = now
             engine = built
@@ -566,7 +584,7 @@ final class VoiceCallSession: @unchecked Sendable {
             ticker = t
             t.start(everyMs: 1000, queue: queue) { [weak self] in self?.pollTick() }
         } catch {
-            gaveUp = true
+            giveUp()
         }
     }
 
@@ -596,6 +614,7 @@ final class VoiceCallSession: @unchecked Sendable {
 
     private func pollTick() {
         guard engine != nil, !isEnded else { return }
+        perf?.tick()
         guard protectedData.isAvailable, governor.decide().run else {
             heldBackPolls += 1
             return
@@ -639,7 +658,11 @@ final class VoiceCallSession: @unchecked Sendable {
             e.feed(.callEnd(atNs: stamped(now), tNs: now))
             e.close()
             summary = e.summary
+            if let perf {
+                process.emitCallLine(perf.line(call: String(binding.callId.prefix(8)), qos: VoicePerfProbe.currentQosName()))
+            }
         }
+        perf = nil
         hold?.end()
         lock.lock()
         engineForCancel = nil
@@ -686,7 +709,7 @@ final class VoiceSessionEffectListener: VoiceEngineListener {
         self.generation = generation
     }
 
-    /// A per-call line of the log: the process writes it only for an account that has the diagnostic flag.
+    /// A per-call line of the log: the process writes it only while diagnostic lines are on.
     func onLine(_ tNs: Int64, _ line: String) {
         process?.emitCallLine(line)
     }

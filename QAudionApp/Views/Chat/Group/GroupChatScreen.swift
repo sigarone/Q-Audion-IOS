@@ -142,7 +142,7 @@ struct GroupChatScreen: View {
             // server id, once per chat-open (mirrors the 1:1
             // container.emitReadReceipts() call in ChatDetailScreen.onAppear).
             appState.emitGroupReadReceipts(groupId: groupId.uuidString.lowercased())
-            // SECURITY H-18: same secure-window lifecycle and same default-on
+            // Same secure-window lifecycle and same default-on
             // preference as ChatDetailScreen (1:1), so group chat content is
             // not screenshot-/recording-capturable by default either.
             if (UserDefaults.standard.object(forKey: "qaudion.chat.screenshot_lock_enabled") as? Bool) ?? true {

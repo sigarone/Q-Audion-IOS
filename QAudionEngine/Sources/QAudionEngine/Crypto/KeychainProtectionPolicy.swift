@@ -6,14 +6,14 @@ import Security
 import LocalAuthentication
 #endif
 
-/// IOS-SE (audit 2026-06-12) — single source of truth for whether the
+/// IOS-SE — single source of truth for whether the
 /// high-value Keychain items (SOVEREIGN PSKs = chat/call session keys) are
 /// gated behind device-owner authentication (Face ID / Touch ID, with
 /// passcode fallback), and the shared authenticated `LAContext` that gives
 /// an "authenticate once per app-unlock" UX instead of a prompt on every read.
 ///
 /// DESIGN — deliberately conservative so it cannot brick existing users:
-///   • **Default = device capability (2026-08-21, MASVS-AUTH A1b/I4).** When
+///   • **Default = device capability (2026-08-21, A1b/I4).** When
 ///     the user has never explicitly chosen, the default now resolves to
 ///     [isAuthenticationAvailable] instead of a hardcoded `false` — on by
 ///     default wherever the device can actually satisfy it (mirrors the
@@ -63,7 +63,7 @@ public final class KeychainProtectionPolicy: @unchecked Sendable {
 
     /// Whether biometric key protection is currently enabled (persisted).
     ///
-    /// MASVS-AUTH remediation (2026-08-21, A1b/I4) — `UserDefaults.bool`
+    /// `UserDefaults.bool`
     /// alone can't distinguish "never set" from "explicitly false" (both
     /// read as `false`), so the never-set case is checked explicitly and
     /// resolves to [isAuthenticationAvailable] as the computed default. An

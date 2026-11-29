@@ -184,7 +184,7 @@ public enum RatchetNative {
         selfIdentityPub: Data, peerIdentityPub: Data, transcriptHash: Data
     ) -> UInt {
         guard available, selfEpochId.count == 16, peerEpochId.count == 16 else { return 0 }
-        // FIX (2026-09-16, adversarial-review workflow caught this before commit): dual_root_0's
+        // FIX (2026-09-16, caught before commit): dual_root_0's
         // HKDF-Expand info includes its peer_id argument verbatim (qaudion-crypto-core/src/lib.rs).
         // `peerId` (the string) is ASYMMETRIC — device A calls this with peerId=B's id, device B
         // calls it with peerId=A's id — so passing it directly would make the two sides derive

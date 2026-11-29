@@ -136,6 +136,7 @@ final class ConversationListContainer: ObservableObject {
             onConversationDeleted(peerUserId)
         }
         store.deleteConversation(id: conversationId)
+        AppState.shared.clearMessageBanners(conversationIds: [conversationId.uuidString])
         loadFromStore()
         NotifyRubricaSync.shared.schedule()
     }
@@ -156,6 +157,7 @@ final class ConversationListContainer: ObservableObject {
         guard let conv = convs.first(where: { $0.id == conversationId }),
               conv.unreadCount > 0 else { return }
         store.markConversationRead(id: conversationId)
+        AppState.shared.clearMessageBanners(conversationIds: [conversationId.uuidString])
         loadFromStore()
     }
 

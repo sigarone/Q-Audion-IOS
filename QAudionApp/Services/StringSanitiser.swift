@@ -1,6 +1,6 @@
 import Foundation
 
-/// SECURITY H-16 / H-15 — central sanitiser for server- / peer-supplied
+/// Central sanitiser for server- / peer-supplied
 /// display strings rendered in trusted UI chrome (call screen, contact
 /// rows, fast-setup name field).
 ///
@@ -23,7 +23,7 @@ enum StringSanitiser {
 
     /// Filtered scalar ranges (inclusive) plus the standalone BOM.
     ///
-    /// SECURITY F-4: `trimmingCharacters(.whitespacesAndNewlines)` only
+    /// `trimmingCharacters(.whitespacesAndNewlines)` only
     /// strips *edge* whitespace — embedded C0 (U+0001–U+0008, U+000B,
     /// U+000C, U+000E–U+001F) and C1 (U+0080–U+009F) control characters
     /// passed straight through into CallKit display labels / contact

@@ -89,7 +89,7 @@ public enum MessageCryptoV2 {
     /// Open the AEAD with the supplied PSK. Returns nil on AEAD
     /// failure (caller's signal to try the next PSK candidate).
     ///
-    /// SECURITY M-22: callers iterate this over a list of candidate PSKs
+    /// Callers iterate this over a list of candidate PSKs
     /// ("PSK trial"). It MUST present a single, uniform failure path so a
     /// peer cannot use it as an oracle for which derivation/AEAD step
     /// failed (which would leak whether a given PSK is bound):

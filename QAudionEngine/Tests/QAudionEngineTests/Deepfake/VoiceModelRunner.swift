@@ -1,7 +1,7 @@
 import Foundation
 import OnnxRuntimeBindings
 
-/// Test-only runner for the two voice models (Silero VAD and CAM++): a plain ONNX Runtime CPU session with one
+/// Test-only runner for the two voice models (the speech detector model and the speaker model): a plain ONNX Runtime CPU session with one
 /// intra-op thread and no execution provider. It belongs to the test target only, so it has no simulator gate and
 /// nothing of it is compiled into the app.
 final class VoiceModelRunner {
@@ -35,7 +35,7 @@ final class VoiceModelRunner {
         return try ORTValue(tensorData: data, elementType: .float, shape: shape.map { NSNumber(value: $0) })
     }
 
-    /// A rank-0 int64 tensor (the sample-rate input of Silero).
+    /// A rank-0 int64 tensor (the sample-rate input of the speech detector model).
     static func int64Scalar(_ value: Int64) throws -> ORTValue {
         var copy = value
         let data = NSMutableData(bytes: &copy, length: MemoryLayout<Int64>.size)
@@ -59,7 +59,7 @@ final class VoiceModelRunner {
     }
 }
 
-/// Silero VAD at 16 kHz: every step takes a chunk of 512 samples, prefixed by the last 64 samples of the previous
+/// The speech detector model at 16 kHz: every step takes a chunk of 512 samples, prefixed by the last 64 samples of the previous
 /// chunk (zeros at the start), together with the recurrent state of shape [2, 1, 128].
 final class SileroStepper {
     static let chunkLength = 512
@@ -87,7 +87,7 @@ final class SileroStepper {
     }
 }
 
-/// CAM++ speaker model: input "x" of shape [1, frames, 80] (log-mel features), output "embedding".
+/// Speaker model: input "x" of shape [1, frames, 80] (log-mel features), output "embedding".
 final class CamPlusModel {
     private let runner: VoiceModelRunner
 

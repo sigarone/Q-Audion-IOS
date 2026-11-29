@@ -95,6 +95,7 @@ targets:
           - MissedCallsBadgeTests.swift
           - NoticeServiceTests.swift
           - RemoteMessageAlertPolicyTests.swift
+          - MessageBannerClearingTests.swift
           - PersistentCallRecordStoreTests.swift
           - PhonebookImportGateTests.swift
           - ProximityPairingTelemetryRedactionTests.swift

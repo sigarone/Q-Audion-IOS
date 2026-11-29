@@ -69,6 +69,9 @@ enum LocalCryptoWipe {
         // The voices learned of the contacts of the account that is leaving: every running or post-call engine is stopped first,
         // then the records, the meta file and the key are deleted under the lock of the store. A failure is reported.
         wipeContactVoice()
+        // The banners on the screen and the scheduled ones, the interactions donated to the system and the read-aloud cache of the
+        // Siri messaging of the account that is leaving.
+        NotificationWipe.wipeAll()
         // The call history of the account that is leaving: without this the next account on the
         // device saw the previous account's calls (the encrypted file and its copies, the Keychain
         // key and the legacy UserDefaults copy were all left alone).

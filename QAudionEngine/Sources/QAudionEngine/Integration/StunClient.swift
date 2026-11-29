@@ -83,7 +83,7 @@ public final class StunClient: @unchecked Sendable {
         return nil
     }
 
-    /// W-RELAYGEO (2026-08-26, best-practices audit item 5) — lightweight
+    /// W-RELAYGEO — lightweight
     /// round-trip-latency probe for relay-list ordering
     /// (`RelayLatencyProbe`). Sends the SAME STUN Binding Request this
     /// client already builds for public-IP discovery and times the

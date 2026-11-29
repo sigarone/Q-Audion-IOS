@@ -13,7 +13,7 @@ final class TrackBSyncService {
 
     private let baseURL: URL?
     private let token: String?
-    /// SECURITY C-6 — cert-pinned session for all Track-B sync calls.
+    /// Cert-pinned session for all Track-B sync calls.
     private let session: URLSession
 
     init(serverUrl: String, accessToken: String?) {
