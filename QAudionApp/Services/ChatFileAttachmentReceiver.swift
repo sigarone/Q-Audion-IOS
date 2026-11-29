@@ -104,7 +104,7 @@ final class ChatFileAttachmentReceiver {
 
     /// - Parameter transportSenderId: the WS `opaque_message` frame's
     ///   SERVER-STAMPED sender — NOT read from the envelope itself. ATT-1
-    ///   (CRYPTO_PROTOCOL_AUDIT_2026-09-01.md backlog item 1) binds this into
+    ///   binds this into
     ///   the envelope's signature canon (see `FileAttachmentAnnounceSig`), so
     ///   a signature can never be re-attributed to a different transport
     ///   frame than the one it was actually signed for.

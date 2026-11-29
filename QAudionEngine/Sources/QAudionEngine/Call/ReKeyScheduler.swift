@@ -1,6 +1,6 @@
 import Foundation
 
-/// MASVS-CRYPTO remediation (2026-08-20/21) — Swift port of Android's
+/// Swift port of Android's
 /// `feature/feature-call/domain/ReKeyScheduler.kt`.
 ///
 /// `AppState`'s `onReKeyTick` wiring drives a real mid-call PQC

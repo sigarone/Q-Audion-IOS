@@ -9,7 +9,7 @@ import Foundation
 ///      (canonical hostname). Extend via reviewed code change if the
 ///      backend hostname ever changes.
 ///
-/// SECURITY H-4 + L-1 — the former step 3 (DNS-resolved match via
+/// The former step 3 (DNS-resolved match via
 /// `getaddrinfo`) was REMOVED. Resolving an attacker-controlled
 /// `server` field turned the QR scanner into an SSRF + DNS-rebinding
 /// oracle (H-4), and the unbounded process-lifetime resolve cache was
@@ -109,7 +109,7 @@ public enum PinnedServerHost {
     ]
 
     /// True if `candidate` (the `server` field from a scanned QR payload)
-    /// is acceptable. SECURITY H-4 + L-1 — static, offline string match
+    /// is acceptable. Static, offline string match
     /// only; NO DNS resolution (the DNS step was an SSRF / DNS-rebinding
     /// vector and its cache leaked memory).
     public static func accepts(_ candidate: String) -> Bool {
@@ -134,7 +134,7 @@ public enum PinnedServerHost {
         return false
     }
 
-    /// SECURITY H-4 + L-1 — retained as an inert no-op so any external
+    /// Retained as an inert no-op so any external
     /// or test reference to this symbol still links. The DNS resolve
     /// cache it used to flush no longer exists.
     public static func clearResolveCache() {

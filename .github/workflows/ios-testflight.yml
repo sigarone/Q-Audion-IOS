@@ -1307,7 +1307,7 @@ jobs:
         run: sh scripts/ci/xcode-diagnostics-summary.sh "Release build (Xcode 27)" QAudionApp/build.log
 
       # ----------------------------------------------------------
-      # 7a-2) I5 (MASVS assessment) -- publish the real Package.resolved
+      # 7a-2) I5 -- publish the real Package.resolved
       #     produced by this build as an artifact. No Swift/Xcode toolchain
       #     exists on the dev machine that authors these workflow changes
       #     (Windows), so this macOS runner is the only place the actual

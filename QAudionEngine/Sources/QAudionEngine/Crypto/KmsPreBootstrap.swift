@@ -1,10 +1,9 @@
 import Foundation
 import CryptoKit
 
-/// KMS pre-bootstrap engine — gap A2 / ADR-014a.
+/// KMS pre-bootstrap engine.
 ///
-/// Implements the `qa_kms_prebootstrap:1` envelope defined in ADR-014a
-/// §2.3-§2.5 (see `qaudion-desktop/docs/adr/ADR-014a-kms-prebootstrap.md`).
+/// Implements the `qa_kms_prebootstrap:1` envelope.
 /// Wraps a single `sender_key_init`/`sender_key_rotate` payload inside a
 /// hybrid (ML-KEM-1024 + X25519, or PQ-only when the receiver is on a v1
 /// bundle) authenticated envelope, lets the receiver derive a fresh
@@ -34,7 +33,7 @@ import CryptoKit
 /// attacker who can force decap by spamming garbage envelopes.
 public enum KmsPreBootstrap {
 
-    // MARK: - ADR-014a §2.4 constants
+    // MARK: - Constants
 
     /// Domain tag for the HKDF salt AND the signature transcript (same 28
     /// ASCII bytes incl. trailing 0x00) — matches Android's `SALT_DOMAIN`
@@ -197,7 +196,7 @@ public enum KmsPreBootstrap {
     ///     `ikEdPriv` are read (matches Android's `encode`, which never
     ///     touches the sender's own PQ/X25519 halves — the sender always
     ///     generates a fresh ephemeral X25519 for forward secrecy on the
-    ///     X-leg per ADR-014a §2.3).
+    ///     X-leg).
     ///   - receiverBundle: fetched from the directory (`fetchUserIdentityBundleV2`).
     ///   - oneTimePrekey: public-half tuple from `/prekey/next`, or nil
     ///     to use the receiver's long-term keys.
@@ -535,7 +534,7 @@ public enum KmsPreBootstrap {
         return KmsPreBootstrapCbor.encodeMap(entries)
     }
 
-    /// Build the signature transcript exactly as ADR-014a §2.3 specifies:
+    /// Build the signature transcript exactly as the pre-bootstrap design specifies:
     /// `SIG_DOMAIN(28B) || ad_bytes || kem_ct || eph_x25519_pub ||
     ///  sha256(receiverIkPqPub) || sha256(receiverIkEdPub) ||
     ///  sha256(receiverIkX25519PubOrZeros) || be32(oneTimePrekeyId or 0) ||
@@ -652,8 +651,8 @@ public enum KmsPreBootstrap {
     }
 }
 
-/// Lightweight TTL+LRU replay cache for `(senderUuid, nonce)` keys, per
-/// ADR-014a §2.5 step 3 (1 hour default) — mirrors Android's
+/// Lightweight TTL+LRU replay cache for `(senderUuid, nonce)` keys
+/// (1 hour default) — mirrors Android's
 /// `com.bcrypto.qaudion.crypto.ReplayCache`. Thread-safe via an internal
 /// lock (Android's is single-threaded-by-contract, serialized by its
 /// caller's coroutine dispatcher; iOS callers are not guaranteed to be

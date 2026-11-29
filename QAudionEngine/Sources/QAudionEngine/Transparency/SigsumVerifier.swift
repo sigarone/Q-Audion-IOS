@@ -1,6 +1,6 @@
 import Foundation
 
-/// TRUST-1 residual — the complete Sigsum proof accept decision
+/// Residual — the complete Sigsum proof accept decision
 /// (`sigsum-proof.md` §"Verifying a proof", steps 1-6), for a Q-Audion
 /// Key-Transparency identity binding.
 ///
@@ -13,9 +13,7 @@ import Foundation
 /// being built in parallel (a different agent, same batch) and is not live
 /// either. Calling `SigsumVerifier.verify` today is a no-op with respect to
 /// this app's actual trust decisions — it exists so that follow-up wiring
-/// has a correct, tested primitive to call, per the TRUST-1 finding:
-/// "only key transparency ... removes the server from this decision for
-/// TOFU peers."
+/// has a correct, tested primitive to call.
 ///
 /// ## Why every step below is load-bearing
 ///

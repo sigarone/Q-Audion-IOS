@@ -380,13 +380,6 @@ final class VoiceGuardModelTests: XCTestCase {
 
     // MARK: - Voice check card: verdict
 
-    func testVerdictLevelFollowsTheSpeakerChangeVerdict() {
-        XCTAssertNil(VoiceGuard.level(of: .unknown))
-        XCTAssertEqual(VoiceGuard.level(of: .steady), .verified)
-        XCTAssertEqual(VoiceGuard.level(of: .suspect), .caution)
-        XCTAssertEqual(VoiceGuard.level(of: .changed), .highRisk)
-    }
-
     func testVerdictColourRoles() {
         XCTAssertEqual(VoiceGuard.tone(of: .verified), .success)
         XCTAssertEqual(VoiceGuard.tone(of: .caution), .warning)
@@ -404,45 +397,6 @@ final class VoiceGuardModelTests: XCTestCase {
         XCTAssertEqual(VoiceGuard.line(forLevel: VoiceGuardLevel.verified), .steady)
         XCTAssertEqual(VoiceGuard.line(forLevel: VoiceGuardLevel.caution), .suspect)
         XCTAssertEqual(VoiceGuard.line(forLevel: VoiceGuardLevel.highRisk), .changed)
-        XCTAssertEqual(VoiceGuard.line(forLevel: VoiceGuard.level(of: .unknown)), .waiting)
-        XCTAssertEqual(VoiceGuard.line(forLevel: VoiceGuard.level(of: .steady)), .steady)
-        XCTAssertEqual(VoiceGuard.shownLine(forChange: .unknown, displayed: true), .waiting)
-        XCTAssertEqual(VoiceGuard.shownLine(forChange: .steady, displayed: true), .steady)
-    }
-
-    // MARK: - Voice check card: display switch
-
-    /// With the switch off no verdict level maps to anything visible: no card, no line, no shield.
-    func testWithTheSwitchOffNoVerdictLevelMapsToAnythingVisible() {
-        XCTAssertFalse(VoiceGuard.showsCard(displayed: false))
-        let levels: [RemoteSpeakerChangeMonitor.Level] = [.unknown, .steady, .suspect, .changed]
-        for change in levels {
-            XCTAssertNil(VoiceGuard.shownLine(forChange: change, displayed: false), "\(change)")
-            XCTAssertNil(VoiceGuard.shieldLine(forChange: change, displayed: false), "\(change)")
-        }
-    }
-
-    /// With the switch on the mapping is the one the card and the shield always had.
-    func testWithTheSwitchOnEveryLevelReadsAsItAlwaysDid() {
-        XCTAssertTrue(VoiceGuard.showsCard(displayed: true))
-        let expected: [(RemoteSpeakerChangeMonitor.Level, VoiceGuardLine, VoiceGuardLine?)] = [
-            (.unknown, .waiting, nil),
-            (.steady, .steady, nil),
-            (.suspect, .suspect, .suspect),
-            (.changed, .changed, .changed),
-        ]
-        for (change, line, shield) in expected {
-            XCTAssertEqual(VoiceGuard.shownLine(forChange: change, displayed: true), line, "\(change)")
-            XCTAssertEqual(VoiceGuard.shieldLine(forChange: change, displayed: true), shield, "\(change)")
-        }
-    }
-
-    /// The build as shipped has the switch off.
-    func testTheShippedSwitchShowsNothing() {
-        XCTAssertFalse(RemoteSpeakerChangeMonitor.verdictShownToUser)
-        XCTAssertFalse(VoiceGuard.showsCard())
-        XCTAssertNil(VoiceGuard.shownLine(forChange: .changed))
-        XCTAssertNil(VoiceGuard.shieldLine(forChange: .changed))
     }
 
     // MARK: - Voice check card: one line per state
@@ -555,36 +509,6 @@ final class VoiceGuardModelTests: XCTestCase {
             throw XCTSkip("the app bundle has no \(language).lproj")
         }
         return bundle
-    }
-
-    /// The card line follows the local detector alone, whatever state it is in.
-    func testTheCardLineFollowsTheLocalDetector() {
-        func cardLine(_ monitor: RemoteSpeakerChangeMonitor) -> VoiceGuardLine {
-            let level = VoiceGuard.level(ofVerdict: monitor.verdict)
-            let line = VoiceGuard.line(for: VoiceGuard.content(hasHistory: false, level: level))
-            // The gate gives the same line with the switch on, and none with it off.
-            XCTAssertEqual(VoiceGuard.shownLine(forChange: monitor.verdict.level, displayed: true), line)
-            XCTAssertNil(VoiceGuard.shownLine(forChange: monitor.verdict.level, displayed: false))
-            return line
-        }
-
-        // No local verdict yet: still waiting, never "possible change".
-        let fresh = RemoteSpeakerChangeMonitor()
-        XCTAssertEqual(fresh.verdict, RemoteSpeakerChangeMonitor.Verdict(level: .unknown))
-        XCTAssertEqual(cardLine(fresh), .waiting)
-
-        // Steady locally: steady (green).
-        let steady = RemoteSpeakerChangeMonitor()
-        for _ in 0..<10 { steady.feed(0.8) }
-        XCTAssertEqual(cardLine(steady), .steady)
-        XCTAssertEqual(VoiceGuard.tone(ofLine: cardLine(steady)), .success)
-
-        // A real local suspect reads "possible change".
-        let suspect = RemoteSpeakerChangeMonitor()
-        for _ in 0..<10 { suspect.feed(0.8) }
-        suspect.feed(0.2)
-        XCTAssertEqual(cardLine(suspect), .suspect)
-        XCTAssertEqual(suspect.verdict, RemoteSpeakerChangeMonitor.Verdict(level: .suspect))
     }
 
     func testIconFollowsTheVerdict() {

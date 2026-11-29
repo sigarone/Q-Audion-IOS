@@ -121,7 +121,7 @@ public final class MessageRatchet {
     /// MSG-4 (2026-09-02 protocol audit, backlog item 5C) go-live gate for
     /// widening the v3.1 nonce derivation's chain-index input from its LOW
     /// BYTE (`chainIdx & 0xFF`) to the FULL 64-bit big-endian chain index —
-    /// see `deriveMsgKeyAndNonce`'s SECURITY L-16 comment for exactly what
+    /// see `deriveMsgKeyAndNonce`'s comment for exactly what
     /// this changes and why the low byte alone was never a nonce-reuse bug
     /// (CK_n's own per-message advance already prevents that; this is
     /// defence-in-depth, not a fix for exploitable reuse).
@@ -139,8 +139,7 @@ public final class MessageRatchet {
     /// than switching unilaterally (the L-16 comment already said so before
     /// this constant existed: "DO NOT change unilaterally"). Flip to `true`
     /// only as a coordinated, simultaneous release once Android/Desktop ship
-    /// the SAME widened construction — see the Android repo's
-    /// docs/security/CRYPTO_PROTOCOL_AUDIT_2026-09-01.md backlog item 5.
+    /// the SAME widened construction — see the Android implementation.
     public static let msgNonceWidenV32Enabled: Bool = false
 
     public static let keyLen = 32
@@ -498,10 +497,10 @@ public final class MessageRatchet {
         // Step the chain BEFORE persisting so we save CK_{n+1}.
         let ckNext = Self.hkdf(ikm: session.ckSend, salt: Self.emptySalt,
                                 info: Self.infoRatchetStep, length: Self.keyLen)
-        // SECURITY C-8: scrub the superseded CK_n before reassignment.
+        // Scrub the superseded CK_n before reassignment.
         Self.zeroizing(&session.ckSend, replaceWith: ckNext)
         session.nextSendIdx = chainIdx &+ 1
-        // SECURITY C-7: persist must durably flush BEFORE we hand the
+        // Persist must durably flush BEFORE we hand the
         // ciphertext to the caller. If it throws, the wire blob is never
         // returned — no transmit, no nonce-reuse window on crash.
         try persist(session)
@@ -580,7 +579,7 @@ public final class MessageRatchet {
                                     info: Self.infoRatchetStep, length: Self.keyLen)
                 j &+= 1
             }
-            // SECURITY C-8: scrub the superseded receive chain key.
+            // Scrub the superseded receive chain key.
             Self.zeroizing(&session.ckRecv, replaceWith: cursor)
             evictExpired(session: session, nowMs: now)
             evictLruOverflow(session: session)
@@ -599,7 +598,7 @@ public final class MessageRatchet {
         }
         let ckNext = Self.hkdf(ikm: session.ckRecv, salt: Self.emptySalt,
                                 info: Self.infoRatchetStep, length: Self.keyLen)
-        // SECURITY C-8: scrub the superseded receive chain key.
+        // Scrub the superseded receive chain key.
         Self.zeroizing(&session.ckRecv, replaceWith: ckNext)
         session.lastSeenRecvIdx = incoming
         try persist(session)
@@ -608,7 +607,7 @@ public final class MessageRatchet {
 
     /// Garbage-collect expired skipped-key entries.
     ///
-    /// SECURITY C-7: `throws` because it persists the pruned snapshot and
+    /// `throws` because it persists the pruned snapshot and
     /// a silent persistence failure must surface to the caller.
     public func gc(session: RatchetSession, nowMs: Int64? = nil) throws {
         let now = nowMs ?? Int64(Date().timeIntervalSince1970 * 1000)
@@ -622,7 +621,7 @@ public final class MessageRatchet {
 
     // MARK: - Internal helpers
 
-    // SECURITY C-7: persistence failure is fatal on the encrypt path —
+    // Persistence failure is fatal on the encrypt path —
     // the wire blob must NOT be returned/transmitted if CK_{n+1} did not
     // durably flush (nonce-reuse hazard, spec §6). Propagate the throw.
     private func persist(_ session: RatchetSession) throws {
@@ -633,7 +632,7 @@ public final class MessageRatchet {
         )
     }
 
-    // SECURITY C-8: ARC does not zero-fill released buffers. Before a
+    // ARC does not zero-fill released buffers. Before a
     // chain key (`ckSend`/`ckRecv`) is overwritten with `CK_{n+1}`, the
     // old `Data` is explicitly scrubbed with the hardened, optimiser-
     // proof `CryptoConstants.zeroize` (memset_s on Darwin — see H-11/L-10)
@@ -652,7 +651,7 @@ public final class MessageRatchet {
         return entry
     }
 
-    // SECURITY L-11: a skipped key is a live 32-byte AES-256-GCM message
+    // A skipped key is a live 32-byte AES-256-GCM message
     // key. On eviction (TTL expiry or LRU overflow) scrub the key/nonce
     // buffers with the hardened zeroize. The entry MUST already be
     // removed from `session.skippedKeys` before this runs: `Data` is
@@ -736,7 +735,7 @@ public final class MessageRatchet {
         ck: Data, chainIdx: UInt64, widenNonceV32: Bool = MessageRatchet.msgNonceWidenV32Enabled
     ) throws -> (key: Data, nonce: Data) {
         let msgKey = hkdf(ikm: ck, salt: emptySalt, info: infoMsgKey, length: keyLen)
-        // SECURITY L-16 / MSG-4 (2026-09-02 protocol audit, backlog item 5C):
+        // / MSG-4 (2026-09-02 protocol audit, backlog item 5C):
         // the nonce IKM historically folds in only the LOW BYTE of chain_idx
         // (`chainIdx & 0xFF`), not the full 64-bit index. This was NOT a
         // nonce-reuse bug at the protocol level: the nonce's primary entropy

@@ -1,9 +1,8 @@
 import Foundation
 
 /// Kaldi-compatible 80-dim log mel-filterbank ("fbank") feature extractor —
-/// the exact frontend the CAM++ speaker-embedding model
-/// (`campplus_sv_voxceleb_16k.onnx`) was trained and is served with in
-/// production (k2-fsa/sherpa-onnx).
+/// the exact frontend the speaker-embedding model
+/// was trained and is served with in production.
 ///
 /// This is a DIFFERENT feature type from this codebase's existing
 /// `LfccExtractor` (LFCC, Hamming window, linear-spaced filters, used by the
@@ -12,9 +11,8 @@ import Foundation
 ///
 /// 2026-08-01: ported line-for-line from the already-validated Android
 /// implementation (`qaudion-engine/.../deepfake/KaldiFbankExtractor.kt`,
-/// itself confirmed 2026-07-31 against the LIVE sherpa-onnx source —
-/// `sherpa-onnx/csrc/features.h`, `speaker-embedding-extractor-general-impl.h`
-/// — and cross-checked against the original 3D-Speaker training code). The
+/// itself confirmed 2026-07-31 against the reference implementation of the
+/// frontend and cross-checked against the model's training code). The
 /// FFT here is a manual Cooley-Tukey radix-2 implementation (NOT `vDSP`'s
 /// `vDSP_fft_zrip`, unlike `LfccExtractor`) deliberately — this Swift file
 /// cannot be compiled or run on the Windows machine that wrote it (no Xcode),
@@ -42,7 +40,7 @@ import Foundation
 ///    truncating/zero-padding framing `LfccExtractor` uses
 ///  - normalization: CMN only (per-mel-bin mean subtracted across every
 ///    frame passed into one `extract` call) — no variance normalization,
-///    matches sherpa-onnx's "global-mean" `feature_normalize_type`
+///    matches the reference "global-mean" `feature_normalize_type`
 public final class KaldiFbankExtractor {
     public static let sampleRate = 16_000
     public static let numMelBins = 80
@@ -84,7 +82,7 @@ public final class KaldiFbankExtractor {
     /// Extract log-mel fbank frames from a signal already at `sampleRate`.
     /// Returns `[numFrames][numMelBins]`, CMN-normalized across this WHOLE
     /// call — pass the entire buffer you want normalized together, matching
-    /// how sherpa-onnx normalizes over its whole buffered utterance (never
+    /// how the reference implementation normalizes over its whole buffered utterance (never
     /// call this per-tiny-chunk and expect consistent normalization across
     /// calls).
     public func extract(_ signal: [Float]) -> [[Float]] {

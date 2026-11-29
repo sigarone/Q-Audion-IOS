@@ -1,8 +1,7 @@
 import Foundation
 import CryptoKit
 
-/// ATT-1 (`docs/security/CRYPTO_PROTOCOL_AUDIT_2026-09-01.md`, backlog item 1,
-/// Android reference finding — this is the iOS port) — Ed25519 signature over
+/// ATT-1 (iOS port of the Android reference) — Ed25519 signature over
 /// the `qa_fa_announce:1` file-attachment / voice-note announce envelope.
 ///
 /// # Why this exists

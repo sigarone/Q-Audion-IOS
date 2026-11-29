@@ -1,7 +1,7 @@
 import XCTest
 @testable import QAudionEngine
 
-/// W-BWECOMPOSE (2026-08-27, best-practices audit item 1) — pins the
+/// W-BWECOMPOSE — pins the
 /// asymmetric-hysteresis GoogCC BWE ceiling composed into
 /// `applyComposedVideoSenderClamp` alongside route-tier/backpressure/VBWCAP:
 /// decrease immediately on a lower reading, require `recoverPolls`

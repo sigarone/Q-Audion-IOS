@@ -72,8 +72,12 @@ UPD = P + "upd call=5a000000 res=skip_tier"
 END = (P + "end call=5a000000 res=na shadow=na dur=312 vsp=140 acc=21 unc=3 blk=3 rsnr=1 rclip=0 rplc=2 rdt=40 rnb=0 rmix=1 rskip=0 "
        "rown=0 margin=1 sc=- cov=0 newdev=0 emb50=210 emb95=480 vad95=2 route=ear")
 
+PERF = (P + "perf call=5a000000 nw=40 emb50=210 emb95=480 embmax=910 vn=1500 vad50=900 vad95=1800 vadmax=4200 mem=310 "
+        "bat0=87 bat1=86 th0=0 th1=1 qos=util dev=iPhone12,1")
+
 OKAY = [
-    DAY, DSTR, START, TAP, STORE, CSTATE, STATE, LEARN, UPD, END,
+    DAY, DSTR, START, TAP, STORE, CSTATE, STATE, LEARN, UPD, END, PERF,
+    PERF.replace("bat0=87 bat1=86", "bat0=- bat1=-").replace("qos=util", "qos=bg").replace("dev=iPhone12,1", "dev=arm64"),
     # every value of every closed set, and the limits of every range
     DAY.replace("calls=12", "calls=9999").replace("mk=0", "mk=999").replace("enr=3", "enr=999"),
     DSTR.replace("st=3", "st=1"), DSTR.replace("st=3", "st=4"),
@@ -182,6 +186,9 @@ FORGED += [
     END.replace("margin=1", "margin=1 asnorm_score=0.71"), END.replace("margin=1", "margin=1 vpscore=0.82"),
     END.replace("margin=1", "margin=1 llr=-3"), END.replace("margin=1", "margin=1 cos=1e-3"),
     END.replace("margin=1", "margin=1 score=3"), END.replace("margin=1", "margin=1 similarity: .5"),
+    PERF.replace("th0=0", "th0=4"), PERF.replace("qos=util", "qos=alice"), PERF.replace("dev=iPhone12,1", "dev=Alice Phone"),
+    PERF.replace("bat0=87", "bat0=1000"), PERF.replace("call=5a000000", "call=alice-bo"), PERF + " name=alice",
+    PERF.replace("nw=40 emb50", "emb50"), PERF.replace("dev=iPhone12,1", "dev=" + "a" * 21),
     "QA-VOICE v=1 [OwnerCont] cos=0.83 v=0.42",
     P + "end call=5a000000 cos=0.83 v=0.42",
     P + "score call=5a000000 v=0.83",

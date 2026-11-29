@@ -122,7 +122,7 @@ final class VoiceStage11EngineTests: XCTestCase {
 
     func testTheFileIsTheBundlesAndTheStubVectorsAreAllThere() throws {
         let env = try environment()
-        XCTAssertEqual(env.s11["cases"].count, 64)
+        XCTAssertEqual(env.s11["cases"].count, 66)
         XCTAssertEqual(env.s11["vector_rows"].int * VoiceStateKat.dim, env.rows.count)
         XCTAssertEqual(env.s11["zeros_samples"].int, 800_000)
     }
@@ -130,7 +130,7 @@ final class VoiceStage11EngineTests: XCTestCase {
     func testEveryCallOfEveryCaseGivesTheStoredOutputs() throws {
         let env = try environment()
         let cases = env.s11["cases"].array
-        XCTAssertEqual(cases.count, 64)
+        XCTAssertEqual(cases.count, 66)
         var calls = 0
         var windows = 0
         for c in cases {
@@ -160,7 +160,7 @@ final class VoiceStage11EngineTests: XCTestCase {
                 windows += run.recorder.windows.count
             }
         }
-        XCTAssertGreaterThanOrEqual(calls, 64)
+        XCTAssertGreaterThanOrEqual(calls, 66)
         XCTAssertGreaterThan(windows, 300)
     }
 

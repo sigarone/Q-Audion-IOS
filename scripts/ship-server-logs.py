@@ -633,7 +633,7 @@ SERVER_DROP_SUBSTRINGS = [
     "transcript", "ssid", "device_name", "devicename",
 ]
 
-# W-KEYWORDS 2026-09-24 (red-team finding 3, ported from ship-ios-logs.py): the words
+# W-KEYWORDS 2026-09-24 (ported from ship-ios-logs.py): the words
 # derived key / raw key, and secret / slat / salt / *key(s) followed within a few non-word
 # characters by an opening bracket, drop the WHOLE line whatever the group holds.
 # "keys?" and not "\w*keys?": the pattern is only used with .search(), so a word
@@ -698,14 +698,14 @@ RE_MIXED_ALNUM_SECRET = re.compile(
 
 # ---------------------------------------------------------------------------
 # FREE-WORD PLAUSIBILITY (W-FREEWORD 2026-09-24; ported from ship-ios-logs.py,
-# red-team finding 1: the positive gate never asked whether a token reads like a
+# The positive gate never asked whether a token reads like a
 # word, so base26/base52 blocks of 3-11 letters between structural tokens shipped).
 #
 # The gate above only COUNTED "free" words; it never asked whether a token reads
 # like a word. Any alphabetic token of 3-11 letters was accepted as ordinary
 # text, so a secret written in base26 / base52 (letters only), cut into
 # 11-letter blocks and interleaved with structural tokens ("... <block> active
-# <block> ice=connected ...") shipped VERBATIM: the red-team round-tripped 32
+# <block> ice=connected ...") shipped VERBATIM: a probe round-tripped 32
 # synthetic bytes through the shipped body. Sibling holes in the same gate: a
 # 1-2 character token was "neutral" (unlimited), an UNPROTECTED key=value token
 # was structural whatever followed the '=' / ':' (`k=abcdefghi`, `abcdefghijk:`),

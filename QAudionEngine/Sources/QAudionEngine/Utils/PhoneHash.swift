@@ -73,7 +73,7 @@ public enum PhoneHash {
 
     /// SHA-256(E.164).hex_lowercase — the Bcrypto `phone_hash` on the wire.
     ///
-    /// SECURITY H-20 — KNOWN WEAKNESS (do NOT "fix" by changing this
+    /// KNOWN WEAKNESS (do NOT "fix" by changing this
     /// output): a bare unsalted SHA-256 over an E.164 number is
     /// trivially reversible by the server (or anyone with the digest)
     /// via brute force — the global phone-number keyspace is small
@@ -94,7 +94,7 @@ public enum PhoneHash {
         return sha256Hex(try normalizeE164(raw, defaultCountry: defaultCountry))
     }
 
-    /// SECURITY H-20 migration helper — PBKDF2-HMAC-SHA256 of the
+    /// Migration helper — PBKDF2-HMAC-SHA256 of the
     /// normalized E.164 with 100_000 iterations and a static app
     /// salt. Slow-by-design so an offline brute force of the phone
     /// keyspace is expensive. NOT used on the active login/discovery

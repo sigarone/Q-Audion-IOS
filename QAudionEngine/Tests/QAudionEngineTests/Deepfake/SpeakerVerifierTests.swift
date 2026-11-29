@@ -1,7 +1,7 @@
 import XCTest
 @testable import QAudionEngine
 
-/// Deterministic stand-in for the CAM++ ONNX embedder.
+/// Deterministic stand-in for the ONNX speaker embedder.
 ///
 /// The real one is compiled out on a simulator
 /// (`CamPlusSpeakerEmbedder.loadModel` is
@@ -199,27 +199,23 @@ final class SpeakerVerifierTests: XCTestCase {
         XCTAssertEqual(score, reference)
     }
 
-    // MARK: - Windows in audio time
-
-    /// The per-contact windows are lengths of audio, whatever the chunk size the RX path delivers: the verification
-    /// window is 2 s and the automatic enrolment 3 s of speech, with 20 ms frames and with 10 ms chunks alike.
-    func testContactWindowsAreMeasuredInAudioTimeWhateverTheChunkSize() {
-        for chunkMs in [10, 20] {
-            let chunk = TestAudioHelpers.makeSinePCM(frequency: 440, sampleCount: AudioConstants.sampleRate * chunkMs / 1000)
-
-            let ready = enrolledVerifier()
-            for _ in 0..<(2_000 / chunkMs - 1) { ready.feedVerificationFrame(chunk) }
-            XCTAssertNil(ready.computeVerificationScore(), "\(chunkMs) ms chunks: less than 2 s is not a window")
-            ready.feedVerificationFrame(chunk)
-            XCTAssertNotNil(ready.computeVerificationScore(), "\(chunkMs) ms chunks: 2 s is a window")
-
-            let learning = SpeakerVerifier(embedder: DeterministicTestEmbedder())
-            learning.startAutoEnrollment(contactId: "alice")
-            for _ in 0..<(3_000 / chunkMs - 1) { learning.feedVerificationFrame(chunk) }
-            XCTAssertEqual(learning.getState(), .autoEnrolling, "\(chunkMs) ms chunks: less than 3 s of speech")
-            learning.feedVerificationFrame(chunk)
-            XCTAssertEqual(learning.getState(), .ready, "\(chunkMs) ms chunks: 3 s of speech")
+    /// The remaining owner APIs: the embedding of a 16 kHz window, the cosine of an embedding and of a 16 kHz window against the
+    /// template, and the reset.
+    func testOwnerEmbeddingCosineAndResetStillWork() throws {
+        let verifier = enrolledVerifier()
+        let tone: [Float] = (0..<32_000).map { Float(0.5 * sin(2 * Double.pi * 440 * Double($0) / 16_000)) }
+        let embedding = try XCTUnwrap(verifier.embed(pcm16k: tone))
+        XCTAssertEqual(embedding.count, SpeakerVerifier.embeddingDimension)
+        let viaEmbedding = try XCTUnwrap(verifier.cosine(embedding: embedding))
+        let viaWindow = try XCTUnwrap(verifier.cosine(pcm16k: tone))
+        XCTAssertEqual(viaEmbedding, viaWindow, accuracy: 1e-5)
+        XCTAssertNil(verifier.embed(pcm16k: []))
+        verifier.reset()
+        if case .idle = verifier.getState() {} else {
+            XCTFail("Expected idle state after reset")
         }
+        XCTAssertNil(verifier.exportTemplate())
+        XCTAssertNil(verifier.cosine(embedding: embedding))
     }
 
     // MARK: - Helpers

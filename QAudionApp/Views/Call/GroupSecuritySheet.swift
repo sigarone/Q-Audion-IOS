@@ -3,7 +3,7 @@ import QAudionEngine
 
 /// Group-call counterpart of `InCallScreen`'s aggregating `securitySheet`
 /// (see that file's header comment for the full 1:1 pattern — SAS +
-/// handshake + cipher/key/epoch + transport + voice biometrics, all in
+/// handshake + cipher/key/epoch + transport + contact voice, all in
 /// one dismissible sheet reached from a small always-visible shield
 /// button). Presented from `GroupCallView.groupTrustBar`.
 ///

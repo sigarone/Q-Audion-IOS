@@ -110,7 +110,7 @@ public enum CallsGate {
     /// accepts video protected by sovereign-grade keys; the phone-derived
     /// phone-level video key does not meet that bar, so video is refused outright rather
     /// than downgraded to phone-level trust. Default OFF (phone-level
-    /// video allowed). Keychain-backed (SECURITY M-8) so it cannot be
+    /// video allowed). Keychain-backed so it cannot be
     /// silently downgraded via plist/backup. Mirrors Android
     /// `qaudion.calls.sovereign_only`.
     public static let keySovereignOnly = "qaudion.calls.sovereign_only"
@@ -146,7 +146,7 @@ public enum CallsGate {
         return fallback
     }
 
-    // MARK: - SECURITY M-8 Keychain-backed security flags
+    // MARK: - Keychain-backed security flags
 
     private static let keychainService = "com.qaudion.calls"
 
@@ -171,7 +171,7 @@ public enum CallsGate {
         UserDefaults.standard.removeObject(forKey: key)
     }
 
-    /// SECURITY F-2: atomic write. The old `SecItemDelete` then
+    /// Atomic write. The old `SecItemDelete` then
     /// `SecItemAdd` (status ignored) could lose the
     /// `AfterFirstUnlockThisDeviceOnly` accessibility class if the add
     /// silently failed (e.g. `errSecInteractionNotAllowed` while the
@@ -210,7 +210,7 @@ public enum CallsGate {
         logIfFailed("reset", account: account, status: addStatus)
     }
 
-    /// SECURITY F-2: surface a failed keychain write instead of
+    /// Surface a failed keychain write instead of
     /// swallowing it. Log string built into a single `let line: String`
     /// outside any closure (CLAUDE.md Swift-6 type-checker trap).
     private static func logIfFailed(_ op: String,

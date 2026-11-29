@@ -381,7 +381,7 @@ struct GroupCallView: View {
             .onDisappear { refreshChatUnreadCount() }
         }
         .onAppear {
-            // SECURITY H-18: the group call surface renders per-participant
+            // The group call surface renders per-participant
             // verification state + peer identity. Same secure-window
             // lifecycle as LiveInCallScreen / VideoCallView.
             ScreenshotLockService.lock(owner: "call_group")

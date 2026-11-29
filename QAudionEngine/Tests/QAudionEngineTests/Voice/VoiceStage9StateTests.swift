@@ -30,7 +30,7 @@ final class VoiceStage9StateTests: XCTestCase {
     func testEveryCaseGivesTheStoredRecordAndResultAfterEveryStep() throws {
         let (s9, rows, salt) = try stage()
         let cases = s9["cases"].array
-        XCTAssertEqual(cases.count, 88)
+        XCTAssertEqual(cases.count, 99)
         var steps = 0
         for c in cases {
             let name = c["name"].string

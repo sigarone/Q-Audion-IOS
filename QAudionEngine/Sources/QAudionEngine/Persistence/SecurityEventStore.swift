@@ -50,7 +50,7 @@ public final class SecurityEventStore {
     }
 
     public func logEvent(_ event: SecurityEvent) {
-        // SECURITY M-18 — never persist the full peer user id in the
+        // Never persist the full peer user id in the
         // local SQLite security log. Truncate to the first 8 chars
         // (the codebase-wide `prefix(8)` identifier convention) so a
         // device compromise can't recover the complete peer identity

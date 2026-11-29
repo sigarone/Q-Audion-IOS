@@ -78,7 +78,7 @@ public final class SessionManager: @unchecked Sendable {
         let frameKeyData = hkdfDerive(ikm: newChainKey, salt: nil, info: CryptoConstants.hkdfInfoChain).withUnsafeBytes { Data($0) }
         let nextChainData = hkdfDerive(ikm: newChainKey, salt: nil, info: CryptoConstants.hkdfInfoNextChain).withUnsafeBytes { Data($0) }
         currentSession = SessionState(sessionId: session.sessionId, rootKey: newRootKey, chainKey: nextChainData, frameCounter: session.frameCounter + 1)
-        // SECURITY C-8: ARC does not zero-fill released buffers. When a
+        // ARC does not zero-fill released buffers. When a
         // root ratchet stepped the keys, the prior root/chain keys are
         // now superseded — scrub their buffers via the hardened,
         // optimiser-proof CryptoConstants.zeroize (memset_s on Darwin).
@@ -108,7 +108,7 @@ public final class SessionManager: @unchecked Sendable {
 
     public func destroySession() { lock.lock(); currentSession = nil; lastRatchetTime = 0; lock.unlock() }
 
-    // SECURITY M-33: callers pass `salt: nil`, which becomes an empty
+    // Callers pass `salt: nil`, which becomes an empty
     // salt. This is INTENTIONAL and cross-platform load-bearing — the
     // Android session ratchet and the KAT cross-platform vectors
     // (QAudionEngineTests/CrossPlatform/CrossPlatformTestVectors) derive

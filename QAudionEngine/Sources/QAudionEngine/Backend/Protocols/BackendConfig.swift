@@ -6,7 +6,7 @@ public struct BackendConfig: Codable {
     public var refreshToken: String?
     public var userId: String?
     public var deviceId: String?
-    // SECURITY M-4: dead fields — not applied to URLSession. Do not wire
+    // Dead fields — not applied to URLSession. Do not wire
     // without host allowlist + cert-pin exclusion. Retained (not removed)
     // only because `BCryptoRestClientTests.testBackendConfig` asserts on
     // `config.proxyEnabled`; deleting the fields would break that test.

@@ -606,7 +606,7 @@ public final class BCryptoCallingApiImpl: CallingApi {
             "call_type": "audio",
         ]
         if !capabilities.isEmpty { data["capabilities"] = capabilities }
-        // Audit item 4 (2026-08-26) — these two waits used to be the bare
+        // (2026-08-26) — these two waits used to be the bare
         // literals `5` / `40`, untested and undocumented anywhere as the
         // live path's real timing. Now sourced from `RestartIceDecisions`,
         // the same pinned-and-unit-tested file every other restart-ice

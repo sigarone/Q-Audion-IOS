@@ -11,11 +11,14 @@ enum VoiceBundleError: Error, Equatable {
 /// SHA-256 of the bundle files the code trusts, as lowercase hex.
 struct VoiceBundlePins: Equatable {
     let constantsSha256: String
+    let cohortSha256: String
     let fbankTablesSha256: String
     let vadSha256: String
 
-    static let v0 = VoiceBundlePins(
-        constantsSha256: "bbb87655388d82f282722d99b1c26aa9b182cd094d8c8604fbf53a583a4f68e2",
+    /// Bundle v1. The same values are pinned in the Android app and, for `MANIFEST.sha256`, in `voice-bundle-lock.yml`.
+    static let v1 = VoiceBundlePins(
+        constantsSha256: "2c770415ca8980d4906a203396edd32e5fb6053d2ad9e3a1e489e5bc3b3c8ebb",
+        cohortSha256: "2f5264fe70cb6b5c257c5ae805bb790e9bd28346548b30cf95832aae4068751e",
         fbankTablesSha256: "5a0751f6fa9f9c6119f8aaa98bb1f108aa4e941febe1bd455c3763d33f948d21",
         vadSha256: "7ed98ddbad84ccac4cd0aeb3099049280713df825c610a8ed34543318f1b2c49"
     )
@@ -157,7 +160,7 @@ struct VoiceConstants: Decodable {
     }
 }
 
-/// The runtime voice bundle: constants, fbank tables and the Silero model file, each checked against its pinned SHA-256
+/// The runtime voice bundle: constants, fbank tables and the speech detector model file, each checked against its pinned SHA-256
 /// before it is used.
 struct VoiceBundle {
     static let constantsFile = "constants.json"
@@ -180,10 +183,15 @@ struct VoiceBundle {
 
     /// Loads and verifies the bundle files in `directory`. A file that is missing, or whose hash differs from its pin,
     /// stops the load.
-    static func load(directory: URL, pins: VoiceBundlePins = .v0) throws -> VoiceBundle {
+    static func load(directory: URL, pins: VoiceBundlePins = .v1) throws -> VoiceBundle {
         let constantsData = try read(directory, constantsFile)
         guard VoiceHash.sha256Hex(constantsData) == pins.constantsSha256 else {
             throw VoiceBundleError.hashMismatch(constantsFile)
+        }
+        let cohortFile = "cohort.bin"
+        let cohortData = try read(directory, cohortFile)
+        guard VoiceHash.sha256Hex(cohortData) == pins.cohortSha256 else {
+            throw VoiceBundleError.hashMismatch(cohortFile)
         }
         let tablesData = try read(directory, tablesFile)
         let tablesHash = VoiceHash.sha256Hex(tablesData)
@@ -237,7 +245,7 @@ struct VoiceBundle {
     }
 
     /// Loads the bundle that ships in this module's resources.
-    static func loadFromModule(pins: VoiceBundlePins = .v0) throws -> VoiceBundle {
+    static func loadFromModule(pins: VoiceBundlePins = .v1) throws -> VoiceBundle {
         guard let directory = moduleDirectory() else {
             throw VoiceBundleError.missingFile("voice")
         }

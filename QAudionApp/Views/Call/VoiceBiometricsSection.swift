@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The "voice biometrics" section of the call security sheet. Every raw
+/// The "contact voice" section of the call security sheet. Every raw
 /// measure of the voice (jitter and shimmer, pitch and speech rate, HNR) lives
 /// here, in one block that is collapsed until the user opens it and titled as
 /// not validated: these numbers have not been validated for phone-quality

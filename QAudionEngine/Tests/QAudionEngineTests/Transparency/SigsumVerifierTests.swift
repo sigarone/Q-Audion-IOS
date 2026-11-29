@@ -25,7 +25,7 @@ private func assertFailure<S, F: Error & Equatable>(_ result: Result<S, F>, _ ex
     XCTAssertEqual(actual, expected, file: file, line: line)
 }
 
-/// TRUST-1 residual. End-to-end tests for `SigsumVerifier.verify`'s full
+/// Residual. End-to-end tests for `SigsumVerifier.verify`'s full
 /// accept decision (`sigsum-proof.md` §"Verifying a proof", steps 1-6, all
 /// of them — see `SigsumVerifier`'s kdoc for why a partial pass is
 /// meaningless).
@@ -42,7 +42,7 @@ private func assertFailure<S, F: Error & Equatable>(_ result: Result<S, F>, _ ex
 /// cover the log-side primitives (leaf-hash chain, tree-head signature,
 /// cosignatures) against that real data; this file instead builds every
 /// layer itself with its own keys so the FULL orchestration — including
-/// the submitter-identity binding, which is the actual point of TRUST-1 —
+/// the submitter-identity binding, which is the actual point —
 /// is exercised end-to-end. This is the same "no cross-platform KAT yet,
 /// self-contained round-trip + negative tests" pattern
 /// `FileAttachmentAnnounceSigTests` already uses in this codebase for a

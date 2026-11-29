@@ -164,7 +164,7 @@ public final class VideoFrameFragmenter: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
 
-        // CX/perf micro (audit 2026-07-02): capture the clock ONCE for this
+        // CX/perf micro: capture the clock ONCE for this
         // locked scope and reuse it for both the new-frame `startTimeMs` and
         // the completion-path `nowMsForStats` below. Previously each read
         // called `Date().timeIntervalSince1970 * 1000` independently on the

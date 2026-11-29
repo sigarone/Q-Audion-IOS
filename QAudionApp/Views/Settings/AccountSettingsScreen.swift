@@ -274,7 +274,7 @@ final class AccountSettingsContainer: ObservableObject {
         return f
     }()
 
-    // MARK: - Audit P0 #2.12 — GDPR data export
+    // MARK: - data export
     /// Pulls /api/v1/account/export and presents a system Share sheet
     /// so the user can save the JSON envelope to Files or AirDrop it
     /// to a desktop. Best-effort; errors surface as errorMessage.
@@ -316,7 +316,7 @@ final class AccountSettingsContainer: ObservableObject {
         }
     }
 
-    // MARK: - Audit P0 #2.12 — GDPR right-to-be-forgotten
+    // MARK: - account deletion
     /// Fires DELETE /api/v1/account first; the local wipe follows only
     /// when the server confirmed the deletion (2xx) or reports the
     /// account already gone (404). Since 2026-09-12: the previous
@@ -360,8 +360,8 @@ final class AccountSettingsContainer: ObservableObject {
                 // "clears the keychain + tokens" locally; it is only the
                 // network call above. LocalCryptoWipe.wipeAll() is the
                 // actual local wipe — every crypto key + contact/
-                // conversation/threat-report store, matching a GDPR
-                // right-to-be-forgotten deletion, not just a session drop.
+                // conversation/threat-report store, matching an
+                // account deletion, not just a session drop.
                 LocalCryptoWipe.wipeAll()
                 // 2026-09-19 — the in-memory counterpart of the wipe (held service
                 // payloads, receive-side ledgers): none of it may reach a next login.
@@ -376,7 +376,7 @@ final class AccountSettingsContainer: ObservableObject {
                 // other two wipe call sites.
                 self.appState?.authService.clearToken()
                 SavedLoginStore.shared.deleteAll()
-                // Whole-phase-review finding I1 (2026-08-17) — GDPR account
+                // Account
                 // deletion clears the Keychain token but doesn't nil
                 // `currentUserId` (pre-existing, not changed here), so
                 // `capabilityGate`'s reactive discard never fires on its

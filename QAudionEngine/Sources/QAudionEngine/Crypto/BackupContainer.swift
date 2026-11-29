@@ -10,7 +10,7 @@ import CryptoKit
 /// Cipher: scrypt(password, salt, N=131072, r=8, p=1, dkLen=32) → AES-256-GCM
 /// AAD: container metadata (magic + version + salt + nonce) for tamper detection.
 ///
-/// SECURITY M-21 — v1's 16-byte salt is below the modern 32-byte
+/// V1's 16-byte salt is below the modern 32-byte
 /// recommendation for password-based KDFs. v2 raises it to 32 bytes.
 /// `open()` branches on the version byte and still accepts v1 (16B
 /// salt) so existing `.qabk` backups remain restorable; `seal()`
@@ -18,10 +18,10 @@ import CryptoKit
 public enum BackupContainer {
 
     public static let magic: Data = Data([0x51, 0x41, 0x55, 0x44])  // "QAUD"
-    /// SECURITY M-21 — version emitted by `seal()`. v1 retained for read.
+    /// Version emitted by `seal()`. v1 retained for read.
     public static let version: UInt8 = 2
     public static let versionV1: UInt8 = 1
-    /// SECURITY M-21 — v1 salt = 16B (read-only), v2 salt = 32B (written).
+    /// V1 salt = 16B (read-only), v2 salt = 32B (written).
     public static let saltLengthV1 = 16
     public static let saltLength = 32
     public static let nonceLength = 12
@@ -93,7 +93,7 @@ public enum BackupContainer {
 
     /// Decrypt container, verifying tag. Returns plaintext.
     ///
-    /// SECURITY M-21 — branches on the version byte so both v1
+    /// Branches on the version byte so both v1
     /// (16-byte salt) and v2 (32-byte salt) `.qabk` files open.
     public static func open(_ container: Data, password: String) throws -> Data {
         // Need at least magic + version byte to read the version.
@@ -103,7 +103,7 @@ public enum BackupContainer {
         var idx = magic.count
         let containerVersion = container[idx]; idx += 1
 
-        // SECURITY M-21 — salt length is version-dependent.
+        // Salt length is version-dependent.
         let effectiveSaltLength: Int
         switch containerVersion {
         case BackupContainer.versionV1: effectiveSaltLength = saltLengthV1

@@ -152,10 +152,13 @@ final class NotificationCenterService: NSObject, UNUserNotificationCenterDelegat
             intentIdentifiers: [],
             options: []
         )
+        // While previews are hidden (the system setting, or the app's own) the lock screen says the same words as the generic
+        // banner, whatever the body of the request is.
         let messageCategory = UNNotificationCategory(
             identifier: Category.messageDelivered.rawValue,
             actions: [viewAction],
             intentIdentifiers: [],
+            hiddenPreviewsBodyPlaceholder: String(localized: "Nuovo messaggio"),
             options: []
         )
         let missedCallCategory = UNNotificationCategory(
@@ -261,8 +264,12 @@ final class NotificationCenterService: NSObject, UNUserNotificationCenterDelegat
         content.threadIdentifier = category.rawValue
 
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(0.1, delay), repeats: false)
+        // A banner of a message is named after it, so that a delete or an expiry that comes before the banner is delivered can
+        // remove the request that is still scheduled.
+        let identifier = (userInfo["messageId"] as? String).flatMap { RemoteMessageAlertPolicy.requestIdentifier(messageId: $0) }
+            ?? UUID().uuidString
         let request = UNNotificationRequest(
-            identifier: UUID().uuidString,
+            identifier: identifier,
             content: content,
             trigger: trigger
         )
@@ -380,6 +387,20 @@ final class NotificationCenterService: NSObject, UNUserNotificationCenterDelegat
     /// other categories are left alone.
     func clearRemoteMessageAlerts(for trigger: RemoteMessageAlertPolicy.Trigger) async {
         await RemoteMessageAlertCleaner(center: center).clear(for: trigger)
+    }
+
+    /// Removes the delivered local banners of these conversations (opened, read or deleted); the pushed alerts are left to
+    /// `clearRemoteMessageAlerts`.
+    func clearMessageBanners(
+        conversationIds: Set<String> = [], peerUserIds: Set<String> = [], groupIds: Set<String> = [], messageIds: Set<String> = []
+    ) async {
+        await RemoteMessageAlertCleaner(center: center).clearBanners(
+            conversationIds: conversationIds, peerUserIds: peerUserIds, groupIds: groupIds, messageIds: messageIds)
+    }
+
+    /// Removes the delivered local banners of the conversations that have nothing unread.
+    func clearBannersOfReadConversations(hasNothingUnread: @MainActor @escaping (RemoteMessageAlertPolicy.Delivered) -> Bool) async {
+        await RemoteMessageAlertCleaner(center: center).clearBannersOfReadConversations(hasNothingUnread: hasNothingUnread)
     }
 
     func clearAllDelivered() {

@@ -179,7 +179,7 @@ final class ChatFileAttachmentSender {
             RTLog.warn("voicenote", "file-attachment issue-token failed: \(error)")
         }
 
-        // 6b. ATT-1 (CRYPTO_PROTOCOL_AUDIT_2026-09-01.md backlog item 1) —
+        // 6b. ATT-1 —
         //     co-sign the envelope with this device's long-term Ed25519
         //     identity key, over the canon defined by
         //     `FileAttachmentAnnounceSig`. `transportSenderId` is signed as

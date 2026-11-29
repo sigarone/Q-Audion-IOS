@@ -77,7 +77,7 @@ public final class ThreatReportLogStore {
         self.defaults = defaults
     }
 
-    /// SECURITY M-19 — on-disk row. Identical to `Entry` EXCEPT
+    /// On-disk row. Identical to `Entry` EXCEPT
     /// `detailsCiphertext` holds the base64 AES-256-GCM sealed box of
     /// the user-typed report text instead of plaintext. The public
     /// `Entry` API is unchanged; encryption/decryption happens at the
@@ -139,7 +139,7 @@ public final class ThreatReportLogStore {
         defaults.removeObject(forKey: key)
     }
 
-    // MARK: - SECURITY M-19 — encrypted persistence
+    // MARK: - encrypted persistence
 
     /// Re-encode the full list with `details` encrypted, then write.
     private func persist(_ entries: [Entry]) {

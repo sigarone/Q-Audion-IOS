@@ -58,6 +58,18 @@ final class OwnerVoiceWipeWiringTests: XCTestCase {
         XCTAssertTrue(owner.contains("return left.isEmpty"))
     }
 
+    /// The voices learned of the contacts go with the account: every record, `meta.bin` and the key (`VoiceCallWiring.wipeAll`), and a
+    /// failure is reported like any other step.
+    func testTheWipeRemovesTheLearnedContactVoices() throws {
+        let wipe = try code("QAudionApp/Services/LocalCryptoWipe.swift")
+        let all = try slice(wipe, from: "static func wipeAll() {", to: "static func wipeOwnerVoice(")
+        XCTAssertTrue(all.contains("wipeContactVoice()"), "wipeAll() must remove the learned contact voices")
+        let contact = try slice(wipe, from: "static func wipeContactVoice() -> Bool {", to: "static func clearLiveLogQueue(")
+        XCTAssertTrue(contact.contains("VoiceCallWiring.wipeAll()"))
+        XCTAssertTrue(contact.contains("return clean"))
+        XCTAssertFalse(contact.contains("try?"), "a failure is never swallowed")
+    }
+
     func testEveryWayAnAccountEndsRunsTheWipe() throws {
         let app = try code("QAudionApp/AppState.swift")
         let logout = try slice(app, from: "func logout() {", to: "func endLiveCallsForSessionEnd() {")

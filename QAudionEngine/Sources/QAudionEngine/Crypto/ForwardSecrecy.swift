@@ -30,7 +30,7 @@ public final class ForwardSecrecy: @unchecked Sendable {
     private var remotePublicKey: Curve25519.KeyAgreement.PublicKey?
     private var chainSecret: SecureBytes?
     private var pendingErasure: [(SecureBytes, Date)] = []
-    /// SECURITY H-12: the epoch for which a DH has already been completed.
+    /// The epoch for which a DH has already been completed.
     /// Guards against a replayed OLD-epoch `receiveRemotePublic` (or a
     /// duplicate same-epoch one) overwriting a fresher `chainSecret`.
     private var dhCompletedEpoch: UInt64?
@@ -55,7 +55,7 @@ public final class ForwardSecrecy: @unchecked Sendable {
 
     /// Feed the remote peer's ephemeral public key to complete the DH.
     ///
-    /// SECURITY H-12: only complete a DH for a NEW epoch (or the current
+    /// Only complete a DH for a NEW epoch (or the current
     /// epoch if its DH has not run yet). A `>=` check allowed a replayed
     /// stale-epoch public key to re-run the DH and overwrite a fresher
     /// `chainSecret`, undoing post-compromise recovery. We now require
@@ -126,7 +126,7 @@ public final class ForwardSecrecy: @unchecked Sendable {
     public func forceRotation() {
         lock.lock()
         rotateEphemeralKey()
-        // SECURITY M-16: post-compromise erasure must be immediate. Run
+        // Post-compromise erasure must be immediate. Run
         // the erasure sweep under the lock so superseded chain secrets
         // are scrubbed now, not lazily on the next `deriveFrameKey`.
         scheduleErasure()
@@ -143,7 +143,7 @@ public final class ForwardSecrecy: @unchecked Sendable {
         localPrivateKey = Curve25519.KeyAgreement.PrivateKey()
         frameInEpoch = 0
         currentEpoch += 1
-        // SECURITY H-12: the epoch advanced — its DH has not run yet.
+        // The epoch advanced — its DH has not run yet.
         dhCompletedEpoch = nil
         let pub = EphemeralPublic(epoch: currentEpoch,
                                   publicKey: Data(localPrivateKey.publicKey.rawRepresentation))
@@ -152,7 +152,7 @@ public final class ForwardSecrecy: @unchecked Sendable {
         DispatchQueue.global(qos: .utility).async { callback?(pub) }
 
         // Immediately attempt a DH if we already have the remote key.
-        // SECURITY H-12: failure keeps the previous good chainSecret;
+        // Failure keeps the previous good chainSecret;
         // it is logged, never silently dropped.
         do {
             try performDH()
@@ -162,7 +162,7 @@ public final class ForwardSecrecy: @unchecked Sendable {
                    log: Self.log, type: .error)
         }
 
-        // SECURITY M-16: erase superseded chain secrets immediately on
+        // Erase superseded chain secrets immediately on
         // every rotation (called under the existing lock).
         scheduleErasure()
     }
@@ -170,7 +170,7 @@ public final class ForwardSecrecy: @unchecked Sendable {
     private func performDH() throws {
         guard let remote = remotePublicKey else { return }
         let shared = try localPrivateKey.sharedSecretFromKeyAgreement(with: remote)
-        // SECURITY H-19: ideally the raw X25519 secret would never leave
+        // Ideally the raw X25519 secret would never leave
         // corecrypto (use `shared.hkdfDerivedSymmetricKey`). Here, though,
         // `chainSecret` is fed as the HKDF *salt* in `deriveFrameKey`, and
         // the equivalent Android `ForwardSecrecy` mixes the raw DH bytes

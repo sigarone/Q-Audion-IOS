@@ -34,16 +34,11 @@ final class BackgroundCpuGovernorWiringTests: XCTestCase {
 
     private func makeTier2(governor: BackgroundCpuGovernor) throws -> ContactVoiceVerifier {
         let noTimer: BackgroundAwareTimer.Arm = { _, _, _, _ in {} }
-        let embedder = DeterministicTestEmbedder()
-        let tone: [Float] = (0..<16_000).map { Float(0.5 * sin(2 * Double.pi * 440 * Double($0) / 16_000)) }
-        let store = VoiceprintStore(backing: InMemoryVoiceprintBacking())
-        let template = try embedder.embed(pcm16kMono: tone)
-        store.save(contactId: "alice", template: template)
         let verifier = ContactVoiceVerifier(
-            embedder: embedder, store: store, cohortNormalizer: nil, backgroundFlag: flag,
+            backgroundFlag: flag,
             foregroundIntervalSeconds: 3, backgroundIntervalSeconds: 10, armTimer: noTimer, governor: governor)
         verifier.setActiveContact("alice")
-        for _ in 0..<(SpeakerVerifier.verificationWindowSamples / AudioConstants.samplesPerFrame + 10) {
+        for _ in 0..<(2 * SpeakerVerifier.nativeSampleRate / AudioConstants.samplesPerFrame + 10) {
             verifier.feedContinuous(TestAudioHelpers.makeSinePCM(frequency: 440, sampleCount: AudioConstants.samplesPerFrame))
         }
         return verifier
@@ -69,7 +64,6 @@ final class BackgroundCpuGovernorWiringTests: XCTestCase {
         // One tick in the foreground: the governor is out of the picture and the tick runs.
         runTick(verifier, delivered: delivered)
         XCTAssertEqual(delivered.value, 1)
-        let verdictBefore = verifier.speakerChangeVerdict
         XCTAssertEqual(governor.totals, BackgroundCpuGovernor.Totals(), "the foreground must not be counted")
 
         holdBack(governor)
@@ -81,7 +75,6 @@ final class BackgroundCpuGovernorWiringTests: XCTestCase {
         XCTAssertEqual(governor.totals.skipped, skippedBefore + 3, "the governor was asked and held every tick back")
         XCTAssertEqual(delivered.value, 1, "no score for a held tick")
         XCTAssertEqual(breakdowns.value, 1)
-        XCTAssertEqual(verifier.speakerChangeVerdict, verdictBefore)
     }
 
     func testTheFloorLetsATier2TickThroughAfterThirtySeconds() throws {

@@ -121,7 +121,7 @@ struct PrivacySettingsScreen: View {
     // MARK: - W441 device security — bound through PrivacyGate directly
     //
     // 2026-08-06 fix: these three used to be @AppStorage, writing plain
-    // UserDefaults keys. PrivacyGate's readers (SECURITY M-28) are
+    // UserDefaults keys. PrivacyGate's readers are
     // Keychain-first with a ONE-TIME UserDefaults→Keychain migration that
     // DELETES the UserDefaults key once it runs — and AppLockService calls
     // those readers on nearly every foreground event, so the migration
@@ -151,7 +151,7 @@ struct PrivacySettingsScreen: View {
         )
     }
 
-    // MARK: - C7 operational-diagnostics consent (audit 2026-08-19)
+    // MARK: - C7 operational-diagnostics consent
     //
     // Parity with Android `operationalDiagnosticsEnabled` / Desktop
     // `SealedTelemetryService.enabled`: opt-in, default OFF. Setter has
@@ -186,7 +186,7 @@ struct PrivacySettingsScreen: View {
         )
     }
 
-    // MARK: - MASVS-PRIVACY remediation (2026-08-20) — LiveLogStreamer consent
+    // MARK: - LiveLogStreamer consent
     //
     // DISTINCT from `operationalDiagnosticsEnabled` above: that one gates the
     // encrypted call-pipeline metrics stream (X25519+AES-GCM). This one gates
@@ -194,8 +194,8 @@ struct PrivacySettingsScreen: View {
     // continuous stream, not a single encrypted event) shipped every ~3s
     // while the app runs. Before this fix `LiveLogStreamer.setEnabled` had
     // zero reachable UI call sites anywhere in the app and the flag defaulted
-    // on for TestFlight — see `docs/security/MASVS_ASSESSMENT_2026-08-20.md`
-    // §1.1. Uses the same real-`@State`-backing pattern as
+    // on for TestFlight.
+    // Uses the same real-`@State`-backing pattern as
     // `operationalDiagnosticsEnabled` (W-DIAGTOGGLE-DEAD, 2026-08-20) so the
     // switch actually re-renders on tap.
     @State private var liveLogStreamerToggleState: Bool = LiveLogStreamer.isEnabled
@@ -263,7 +263,7 @@ struct PrivacySettingsScreen: View {
         ("30 minuti", 1_800_000)
     ]
 
-    // MARK: - IOS-SE biometric key protection (audit 2026-06-12)
+    // MARK: - IOS-SE biometric key protection
     // Opt-in, default OFF. Enabling re-protects the SOVEREIGN PSK vault items
     // with a `.userPresence` access control (biometry/passcode, survives
     // re-enrollment). Migration is non-destructive — see SovereignKeyVault.
@@ -387,7 +387,7 @@ struct PrivacySettingsScreen: View {
                             subtitle: "Invia metriche della pipeline di chiamata (audio, rete, self-test) cifrate con X25519+AES-GCM, decifrabili solo lato server. ID sessione temporaneo, non raccoglie messaggi né contatti. Se un altro partecipante segnala un problema su una chiamata con te, possono essere inviati cifrati anche i log di quella chiamata. Disattivato di default.",
                             isOn: operationalDiagnosticsEnabled
                         )
-                        // MASVS-PRIVACY remediation (2026-08-20) — real
+                        // Real
                         // toggle for LiveLogStreamer, previously unreachable
                         // from any UI and on by default for TestFlight.
                         SettingsToggleRow(

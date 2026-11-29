@@ -124,7 +124,7 @@ final class CapabilityGateTests: XCTestCase {
         XCTAssertFalse(gate.has(.files))
     }
 
-    // MARK: - discard() — whole-phase-review finding I1 (2026-08-17)
+    // MARK: - discard()
 
     func testDiscardClearsInMemoryClaimsAndKeychainWithoutAnyUserIdChange() throws {
         // The 4 session-ending sites that call this (hard credential

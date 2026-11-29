@@ -26,7 +26,7 @@ private func assertFailure<S, F: Error & Equatable>(_ result: Result<S, F>, _ ex
     XCTAssertEqual(actual, expected, file: file, line: line)
 }
 
-/// TRUST-1 residual. This is the file that actually proves the fix over
+/// Residual. This is the file that actually proves the fix over
 /// Android's `SigsumProof.kt` scaffolding — see `SigsumMerkle`'s kdoc for
 /// the two bugs (missing RFC 6962 leaf prefix / missing path-length check)
 /// this corrects.

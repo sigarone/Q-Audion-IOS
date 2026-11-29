@@ -19,7 +19,7 @@ public struct PqcKeyExchange {
 
     /// Generate ML-KEM-1024 keypair using liboqs.
     ///
-    /// SECURITY C-9: the previous implementation returned cryptographically
+    /// The previous implementation returned cryptographically
     /// RANDOM bytes when `OQS_KEM_new`/`OQS_KEM_keypair` failed. That made
     /// a private key with NO valid public counterpart — every subsequent
     /// encapsulation against it would silently produce a shared secret the
@@ -147,7 +147,7 @@ public struct PqcKeyExchange {
             throw PqcKeyExchangeError.decapsulationFailed
         }
 
-        // SECURITY L-14: no private-key copy is made here — `privateKey`
+        // No private-key copy is made here — `privateKey`
         // is read in place via `withUnsafeBytes` and never duplicated, so
         // there is nothing local to zeroize. Lifetime/scrubbing of the
         // caller's `privateKey` buffer is the caller's responsibility.
@@ -170,7 +170,7 @@ public struct PqcKeyExchange {
     /// Bouncy Castle). iOS liboqs uses raw format natively; this handles
     /// keys received from Android.
     ///
-    /// SECURITY H-10: the previous `count > rawSize → suffix(rawSize)`
+    /// The previous `count > rawSize → suffix(rawSize)`
     /// branch accepted ANY oversized attacker-supplied blob and silently
     /// truncated it to 1568 bytes — a malformed/padded key would still be
     /// fed into encapsulation. Validation is now strict:
@@ -210,10 +210,10 @@ public enum PqcKeyExchangeError: Error {
     case kemUnavailable
     case encapsulationFailed
     case decapsulationFailed
-    /// SECURITY C-9: `OQS_KEM_keypair` returned non-success. No random
+    /// `OQS_KEM_keypair` returned non-success. No random
     /// fallback — the caller must fail closed.
     case keypairGenerationFailed
-    /// SECURITY H-10: a remote public key was neither exactly 1568 bytes
+    /// A remote public key was neither exactly 1568 bytes
     /// (raw ML-KEM-1024) nor a well-formed 1590-byte BouncyCastle SPKI.
     case invalidPublicKey
     /// The public key passed to `encapsulate` does not have the ML-KEM-1024 public key length.

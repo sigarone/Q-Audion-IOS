@@ -61,7 +61,7 @@ public final class RatchetSession {
 /// A single message-key cached because the corresponding `chain_idx`
 /// arrived later than expected (skip-ahead) or out of order.
 ///
-/// SECURITY L-11: `key` is a live 32-byte AES-256-GCM message key held
+/// `key` is a live 32-byte AES-256-GCM message key held
 /// in plain `Data`. At-rest exposure is covered by the Keychain-backed
 /// vault (`KeychainRatchetVault`, `WhenUnlockedThisDeviceOnly`), so the
 /// snapshot itself is encrypted on disk. In-memory hygiene is handled

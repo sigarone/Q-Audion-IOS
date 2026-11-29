@@ -42,13 +42,18 @@ final class EphemeralMessageJanitor {
     }
 
     private func sweep() {
-        store.deleteExpiredMessages()
+        let expired = store.deleteExpiredMessages()
         // W-XPTTL: GroupMessageStore is @MainActor-isolated; hop via Task
         // rather than requiring this whole class (and its Timer-driven
         // nonisolated `sweep()`) to become MainActor-isolated just for
         // this one call.
         Task { @MainActor in
-            GroupMessageStore.shared.deleteExpiredMessages()
+            let groupIds = GroupMessageStore.shared.deleteExpiredMessages()
+            // The banner of a message that is gone is not kept on the screen, and the others of its conversation stay.
+            let gone = expired.clientMsgIds.union(groupIds)
+            if !gone.isEmpty { AppState.shared.clearMessageBanners(messageIds: gone) }
+            // A banner delivered just after its chat was opened or read does not wait for the next foreground.
+            AppState.shared.clearBannersOfReadConversations()
             // The kept files of held messages that expired or were deleted go too.
             BluetoothHeldFiles.sweepOrphans()
         }
