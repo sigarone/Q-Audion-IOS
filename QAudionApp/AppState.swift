@@ -5421,6 +5421,11 @@ final class AppState: ObservableObject {
             Task { @MainActor [weak self] in
                 self?.retryMeshIdentityIfNeeded()
             }
+            // Reports kept on disk for the server (an earlier launch, or a session that ran out of attempts) are
+            // tried again, with their back-off.
+            Task { @MainActor in
+                BugReporter.shared.resumePendingUploads()
+            }
             // The notification closure is `@Sendable` per the iOS 18+
             // signature; mutating main-actor-isolated state must hop
             // back through `Task { @MainActor in ... }`. The outer closure

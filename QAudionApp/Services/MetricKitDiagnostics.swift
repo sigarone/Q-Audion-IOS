@@ -213,6 +213,18 @@ extension MetricKitDiagnostics {
             let line: String = detail
             print(line)
         }
+        // The Objective-C exception that ended the process (its name and class only), and the memory region the faulting
+        // address belongs to.
+        if #available(iOS 17.0, *), let reason = c.exceptionReason,
+           let reasonLine = MetricKitCrashStackFormatter.reasonLine(
+               exceptionName: reason.exceptionName, className: reason.className) {
+            let line: String = reasonLine
+            print(line)
+        }
+        if let vmLine = MetricKitCrashStackFormatter.vmRegionLine(c.virtualMemoryRegionInfo) {
+            let line: String = vmLine
+            print(line)
+        }
         // Prefer the crash-attributed thread; fall back to the first stack.
         let chosen = stacks.first(where: { ($0["threadAttributed"] as? Bool) == true }) ?? stacks.first
         guard let stack = chosen,

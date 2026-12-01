@@ -26,6 +26,11 @@ final class VoiceBundleTests: XCTestCase {
         XCTAssertEqual(bundle.constants.fbank.embedSamples, 64_240)
         XCTAssertEqual(bundle.constants.fbank.embedFrames, 400)
         XCTAssertEqual(bundle.constants.gates.stats.overdueMs, 5500)
+        XCTAssertEqual(bundle.constants.window.maxSpanMs, 20_000)
+        XCTAssertEqual(bundle.constants.window.verifyMaxSpanMs, 45_000)
+        XCTAssertEqual(bundle.constants.gates.tx.silenceDbfs, -80.0)
+        XCTAssertEqual(bundle.constants.gates.tx.floorCapDbfs, -55.0)
+        XCTAssertEqual(bundle.state.constantsVersion, 2)
         XCTAssertTrue(FileManager.default.fileExists(atPath: bundle.vadModelURL.path))
     }
 
@@ -55,7 +60,7 @@ final class VoiceBundleTests: XCTestCase {
         let manifestData = try Data(contentsOf: runtime.appendingPathComponent("MANIFEST.sha256"))
         XCTAssertEqual(
             VoiceHash.sha256Hex(manifestData),
-            "d93870420ecac0fd1cf2fc6ac20bc25aa59cb036f424c47f5ea58187cca620bc")
+            "5dc16f45c8812dcc84acbd27e1e406e2404a34804f5cc3d63c27bcc211df0457")
         let text = String(decoding: manifestData, as: UTF8.self)
         var checked = 0
         var skipped = 0
@@ -79,7 +84,7 @@ final class VoiceBundleTests: XCTestCase {
             XCTAssertEqual(VoiceHash.sha256Hex(data), parts[0], path)
             checked += 1
         }
-        XCTAssertEqual(checked, 179)
+        XCTAssertEqual(checked, 186)
         XCTAssertEqual(skipped, 24)
         // No reading text of the vectors and no report in the shipped folders, whatever the manifest lists.
         for directory in [runtime, kat] {

@@ -226,7 +226,7 @@ def parse_crash(text):
     # 0x8BADF00D watchdog stack (the one that actually explains "app freezes /
     # won't ring") would be silently masked by the strict frames.
     for raw in text.splitlines():
-        if "[MetricKit]" in raw and "QAudionApp + " in raw:
+        if ("[MetricKit]" in raw or "[Crash] fr " in raw) and "QAudionApp + " in raw:
             m = _BARE_OFFSET_RE.search(raw)
             if m:
                 frames.append({
