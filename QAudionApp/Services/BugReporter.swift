@@ -117,19 +117,37 @@ public final class BugReporter: ObservableObject {
     /// the app's state was at trigger time, not the call (and state) the user is in by then.
     /// The token and the server URL are different: they are read again on every attempt, so a
     /// retry never uses a token that was refreshed or revoked in the meantime.
+    ///
+    /// Each entry is also kept on disk (`BugReportDiskQueue`) from the moment it is queued until the server takes it or it is given
+    /// up, so a report survives the app being killed. `attempts` counts the attempts of this run, `totalAttempts` all of them;
+    /// `notBefore` is set only on an entry read back from disk (the back-off since its last attempt).
     struct QueuedReport {
-        let id = UUID()
+        var id = UUID()
         let report: PendingReport
         let note: String
         let callId: String
         let diagSnapshot: String
+        /// The account signed in when the report was queued ("" when none). Read once, here, like the call id.
+        var account: String = ""
         var attempts: Int = 0
+        var totalAttempts: Int = 0
+        var queuedAt: Date = Date()
+        var notBefore: Date?
     }
     private var queuedReports: [QueuedReport] = []
+    /// The signed-in account now ("" when none). A test replaces it.
+    var accountProvider: () -> String = { TokenVault.loadUserId() ?? "" }
+    /// The queue on disk; nil for the reporter of a unit test that does not ask for one.
+    private var store: BugReportDiskQueue?
     /// The uploader's "do not send before" window (the server's `Retry-After`, else a
     /// schedule), shared by every report.
     private var uploadPause = UploadPause()
     private var isDrainingUploads: Bool = false
+    /// The wake-up that starts a drain when the earliest back-off of an entry read back from disk has passed. The drain itself
+    /// never waits for a back-off (a report sent meanwhile must go out at once); a drain that starts cancels this.
+    private var wakeTask: Task<Void, Never>?
+    /// Counts the times the account queue was wiped: a read of the disk that began before a wipe is never adopted.
+    private var wipeGeneration: Int = 0
     static let maxQueuedReports: Int = 3
     /// Attempts per report before it is given up (explicitly logged): with the pause schedule
     /// (30 s doubling to 300 s, or the server's own hint) that is well over ten minutes.
@@ -140,11 +158,18 @@ public final class BugReporter: ObservableObject {
     private let monitoredTags: Set<String> = ["call", "crypto", "audio", "network", "security"]
     private var autoCooldownUntil: Date = .distantPast
 
-    private init() {}
+    private init() {
+        store = BugReportDiskQueue(directory: BugReportDiskQueue.defaultDirectory())
+    }
 
     /// A reporter of its own for unit tests, so they never touch `shared`. Production code
     /// uses `shared` only.
     init(forTesting: Void) {}
+
+    /// Same, with a queue on disk in `queueDirectory`.
+    init(forTesting: Void, queueDirectory: URL) {
+        store = BugReportDiskQueue(directory: queueDirectory)
+    }
 
     /// Test seam: stands in for `attemptUpload` (no network). nil in production.
     var attemptOverride: (@MainActor (QueuedReport) async -> UploadAttemptOutcome)?
@@ -162,6 +187,8 @@ public final class BugReporter: ObservableObject {
         self.getActiveCallId = getActiveCallId
         self.getDiagSnapshot = getDiagSnapshot
         ReportNetworkProbe.shared.start()
+        // Reports that an earlier run left on disk are tried again now that a token and a server URL can be read.
+        resumePendingUploads()
     }
 
     /// Group calls carry a longer log window (see `AppState.bugReportLogWindowMinutes`).
@@ -439,31 +466,51 @@ public final class BugReporter: ObservableObject {
     /// that is not the report's fault (429/503/5xx/auth/network) keeps it for another try.
     func uploadReport(report: PendingReport, note: String) async {
         if queuedReports.count >= Self.maxQueuedReports {
-            queuedReports.removeFirst()
-            RTLog.warn("bugreport", "upload queue full: oldest report dropped cap="
-                       + String(Self.maxQueuedReports))
+            let oldest = queuedReports.removeFirst()
+            store?.remove(id: oldest.id.uuidString)
+            RTLog.warn("bugreport", "report dropped why=overflow trig=" + Self.triggerToken(oldest.report.trigger))
         }
         // The call the report is about and the app's state are read ONCE, here, at trigger/send
         // time (see `QueuedReport`); every retry sends exactly these.
-        queuedReports.append(QueuedReport(
+        let entry = QueuedReport(
             report: report,
             note: note,
             callId: getActiveCallId?() ?? "",
-            diagSnapshot: Self.addingReportBlock(to: getDiagSnapshot?() ?? "", report: report)
-        ))
-        // One drain loop at a time; a report queued while it runs is picked up by it.
+            diagSnapshot: Self.addingReportBlock(to: getDiagSnapshot?() ?? "", report: report),
+            account: accountProvider()
+        )
+        queuedReports.append(entry)
+        await persist(entry)
+        await drainQueue()
+    }
+
+    /// The queue is drained one report at a time; a report queued while it runs is picked up by it. Returns when the
+    /// queue is empty, when only entries that wait for their back-off are left (a wake-up starts the drain again), or when the
+    /// task is cancelled.
+    func drainQueue() async {
+        // One drain loop at a time.
         guard !isDrainingUploads else { return }
         isDrainingUploads = true
+        // A drain that runs now supersedes a pending wake-up (one is scheduled again when this drain ends with entries waiting).
+        wakeTask?.cancel()
+        wakeTask = nil
         defer { isDrainingUploads = false }
 
-        while let next = queuedReports.first {
+        while !queuedReports.isEmpty {
             if Task.isCancelled { return }
+            // An entry read back from disk waits for its back-off; the others are not held by it. The drain never sleeps for a
+            // back-off: it ends and a wake-up starts it again, so a report queued meanwhile is sent at once.
+            let nowDate = Date()
+            guard let next = queuedReports.first(where: { ($0.notBefore ?? Date.distantPast) <= nowDate }) else {
+                scheduleWakeUp(for: queuedReports.compactMap { $0.notBefore }.min(), now: nowDate)
+                return
+            }
             // The diagnostics opt-in is re-read on EVERY pass, not only when the report was
             // triggered: a kept report is retried minutes later, and an automatic one the user
             // has since opted out of must not leave the phone.
             if Self.isConsentWithdrawn(for: next.report, diagnosticsEnabled: TelemetryService.isEnabled) {
                 removeQueuedReport(matching: next)
-                RTLog.info("bugreport", "queued auto report dropped: diagnostics opt-in OFF")
+                RTLog.info("bugreport", "report dropped why=consent trig=" + Self.triggerToken(next.report.trigger))
                 continue
             }
             let now = ProcessInfo.processInfo.systemUptime
@@ -488,6 +535,7 @@ public final class BugReporter: ObservableObject {
                 removeQueuedReport(matching: next)
             case .retry(let status, let retryAfter):
                 let attempts = next.attempts + 1
+                let total = next.totalAttempts + 1
                 let delay = uploadPause.recordFailure(status: status,
                                                       retryAfterHeader: retryAfter,
                                                       now: ProcessInfo.processInfo.systemUptime,
@@ -499,20 +547,179 @@ public final class BugReporter: ObservableObject {
                 RTLog.warn("bugreport", "upload paused status=" + statusText + " retry_after=" + hintText
                            + " pause=" + String(Int(delay.rounded())) + " queued=" + String(queuedReports.count)
                            + " attempt=" + String(attempts))
-                if attempts >= Self.maxUploadAttempts {
-                    removeQueuedReport(matching: next)
-                    RTLog.warn("bugreport", "report given up after " + String(attempts) + " attempts")
-                } else if let index = queuedReports.firstIndex(where: { $0.id == next.id }) {
+                if let index = queuedReports.firstIndex(where: { $0.id == next.id }) {
                     queuedReports[index].attempts = attempts
+                    queuedReports[index].totalAttempts = total
+                }
+                store?.saveAttempt(id: next.id.uuidString,
+                                   state: BugReportDiskQueue.AttemptState(total: total, lastAt: Date().timeIntervalSince1970))
+                if attempts >= Self.maxUploadAttempts {
+                    // This run is out of attempts. On disk the report stays for the next launch or the next return to the
+                    // foreground (with its back-off) until it is too old or has failed too often; without a queue on
+                    // disk it ends here.
+                    if store != nil && total < BugReportDiskQueue.maxTotalAttempts {
+                        removeQueuedReport(matching: next, keepOnDisk: true)
+                        RTLog.warn("bugreport", "report kept why=session total=" + String(total))
+                    } else {
+                        removeQueuedReport(matching: next)
+                        RTLog.warn("bugreport", "report given up after " + String(attempts) + " attempts")
+                        RTLog.warn("bugreport", "report dropped why=attempts trig=" + Self.triggerToken(next.report.trigger))
+                    }
                 }
             }
         }
     }
 
-    private func removeQueuedReport(matching entry: QueuedReport) {
+    // MARK: - Queue on disk
+
+    /// The trigger as one of the three words the log grammar knows.
+    static func triggerToken(_ trigger: String) -> String {
+        return (trigger == "auto" || trigger == "abuse") ? trigger : "manual"
+    }
+
+    /// Writes one queued report to disk (off the main actor, at utility priority); says what happened in the log.
+    private func persist(_ entry: QueuedReport) async {
+        guard let store = store else { return }
+        let item = BugReportDiskQueue.Item(
+            id: entry.id.uuidString, trigger: entry.report.trigger, account: entry.account, capturedAt: entry.report.capturedAt,
+            queuedAt: entry.queuedAt, source: entry.report.source, sendDelayMs: entry.report.sendDelayMs,
+            logWindowMinutes: entry.report.logWindowMinutes, screenshotCount: entry.report.screenshotCount,
+            attachLogs: entry.report.attachLogs, extraFields: entry.report.extraFields, note: entry.note,
+            callId: entry.callId, diagSnapshot: entry.diagSnapshot, screenshot: entry.report.screenshot,
+            logs: entry.report.logEntries)
+        let outcome = await Task.detached(priority: .utility) { store.save(item) }.value
+        // The queue was wiped while the file was being written: the file goes too.
+        if !queuedReports.contains(where: { $0.id == entry.id }) {
+            store.remove(id: entry.id.uuidString)
+            return
+        }
+        switch outcome {
+        case .saved(let count, let kb):
+            RTLog.info("bugreport", "queue saved n=" + String(min(count, 99)) + " kb=" + String(min(kb, 999_999)))
+        case .failed:
+            RTLog.warn("bugreport", "queue disk fail=write")
+        }
+    }
+
+    /// Starts a drain once `date` has passed (never sooner than half a second from now). Replaces a wake-up that is pending.
+    private func scheduleWakeUp(for date: Date?, now: Date) {
+        wakeTask?.cancel()
+        wakeTask = nil
+        guard let date = date else { return }
+        let wait = max(date.timeIntervalSince(now), 0.5)
+        wakeTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+            guard !Task.isCancelled, let self = self else { return }
+            self.wakeTask = nil
+            await self.drainQueue()
+        }
+    }
+
+    /// Reads the reports on disk that are not in memory and queues them (each with the back-off since its last attempt), then
+    /// drains. Called when the reporter is configured (launch) and when the app returns to the foreground. Nothing is read
+    /// from the main actor: the files are decoded off it. What was read is adopted only if no wipe happened meanwhile, the
+    /// task was not cancelled and no later call took over; a report that was sent or deleted while the files were read is
+    /// not taken back.
+    func resumePendingUploads() {
+        guard let store = store else {
+            if !queuedReports.isEmpty { Task { @MainActor [weak self] in await self?.drainQueue() } }
+            return
+        }
+        let diagnosticsEnabled = TelemetryService.isEnabled
+        let generation = wipeGeneration
+        let runId = UUID()
+        latestResumeId = runId
+        resumeTasks[runId] = Task { @MainActor [weak self] in
+            let result = await Task.detached(priority: .utility) {
+                store.loadAll(now: Date(), diagnosticsEnabled: diagnosticsEnabled)
+            }.value
+            guard let self = self else { return }
+            defer { self.resumeTasks[runId] = nil }
+            if let hook = self.afterLoadForTesting { await hook() }
+            guard !Task.isCancelled, self.wipeGeneration == generation, self.latestResumeId == runId else { return }
+            self.adopt(result)
+            if !self.queuedReports.isEmpty { await self.drainQueue() }
+        }
+    }
+
+    /// The tasks started by `resumePendingUploads` (a later call does not replace an earlier one that is draining);
+    /// `cancelPendingWork` cancels all of them, so no drain outlives a unit test or a wipe.
+    private var resumeTasks: [UUID: Task<Void, Never>] = [:]
+    /// The newest call of `resumePendingUploads`: an older one that is still reading the disk gives way to it.
+    private var latestResumeId: UUID?
+    /// Test seam: runs after the files were read and before the result is checked. nil in production.
+    var afterLoadForTesting: (@MainActor () async -> Void)?
+
+    /// Test seam: returns when the tasks of `resumePendingUploads` have ended.
+    func waitForResumeForTesting() async {
+        for task in Array(resumeTasks.values) { await task.value }
+    }
+
+    /// The account left (logout, remote wipe, account deletion): nothing that was queued is kept, in memory or on disk.
+    func wipeAccountQueue() {
+        wipeGeneration += 1
+        cancelPendingWork()
+        queuedReports.removeAll()
+        store?.removeEverything()
+    }
+
+    func cancelPendingWork() {
+        for task in resumeTasks.values { task.cancel() }
+        resumeTasks.removeAll()
+        latestResumeId = nil
+        wakeTask?.cancel()
+        wakeTask = nil
+    }
+
+    /// Queues what was read from disk (never one that is in memory already, never one whose file is gone since it was read,
+    /// never more than `maxQueuedReports`).
+    private func adopt(_ result: BugReportDiskQueue.LoadResult) {
+        for d in result.dropped {
+            RTLog.warn("bugreport", "report dropped why=" + d.why + " trig=" + Self.triggerToken(d.trigger))
+        }
+        if result.locked > 0 {
+            RTLog.info("bugreport", "queue read deferred why=locked n=" + String(min(result.locked, 99)))
+        }
+        var added = 0
+        for item in result.loaded {
+            guard queuedReports.count < Self.maxQueuedReports else { break }
+            guard let id = UUID(uuidString: item.stored.id), !queuedReports.contains(where: { $0.id == id }) else { continue }
+            // Sent, dropped or wiped while the files were being read: the file is gone, so the stale copy is not used.
+            guard store?.hasReport(id: item.stored.id) == true else { continue }
+            var report = PendingReport(
+                screenshot: item.stored.screenshot.flatMap { UIImage(data: $0) },
+                logEntries: BugReportDiskQueue.logEntries(of: item.stored),
+                trigger: item.stored.trigger,
+                capturedAt: Date(timeIntervalSince1970: item.stored.capturedAt))
+            report.extraFields = item.stored.extraFields
+            report.source = item.stored.source
+            report.sendDelayMs = item.stored.sendDelayMs
+            report.logWindowMinutes = item.stored.logWindowMinutes
+            report.screenshotCount = item.stored.screenshotCount
+            report.attachLogs = item.stored.attachLogs
+            var entry = QueuedReport(
+                id: id, report: report, note: item.stored.note, callId: item.stored.callId,
+                diagSnapshot: item.stored.diagSnapshot, account: item.stored.account)
+            entry.totalAttempts = item.state.total
+            entry.queuedAt = Date(timeIntervalSince1970: item.stored.queuedAt)
+            if item.state.total > 0 {
+                let last = Date(timeIntervalSince1970: item.state.lastAt)
+                entry.notBefore = last.addingTimeInterval(BugReportDiskQueue.backoffSeconds(totalAttempts: item.state.total))
+            }
+            queuedReports.append(entry)
+            added += 1
+        }
+        if added > 0 || !result.dropped.isEmpty {
+            RTLog.info("bugreport", "queue restored n=" + String(min(added, 99)) + " dropped=" + String(min(result.dropped.count, 99)))
+        }
+    }
+
+    /// Takes the entry out of the queue and, unless `keepOnDisk`, out of the queue on disk too.
+    private func removeQueuedReport(matching entry: QueuedReport, keepOnDisk: Bool = false) {
         if let index = queuedReports.firstIndex(where: { $0.id == entry.id }) {
             queuedReports.remove(at: index)
         }
+        if !keepOnDisk { store?.remove(id: entry.id.uuidString) }
     }
 
     /// An automatic report is diagnostic egress the user never asked for: it is allowed only
@@ -529,6 +736,12 @@ public final class BugReporter: ObservableObject {
     /// stay: the user asked for those.
     func dropQueuedAutoReports() {
         let before = queuedReports.count
+        if let store = store {
+            // The ones in memory are known: their files go at once (a cheap delete). Any other automatic report on disk is found
+            // by reading the files, which decodes up to 24 MB, so that runs off the main actor.
+            for entry in queuedReports where entry.report.trigger == "auto" { store.remove(id: entry.id.uuidString) }
+            Task.detached(priority: .utility) { store.removeAll(trigger: "auto") }
+        }
         queuedReports.removeAll { $0.report.trigger == "auto" }
         let dropped = before - queuedReports.count
         if dropped > 0 {
@@ -542,18 +755,38 @@ public final class BugReporter: ObservableObject {
         return queuedReports.map { ($0.report.trigger, $0.callId, $0.diagSnapshot, $0.attempts) }
     }
 
+    /// The attempt could not start for a reason that may pass: the report stays queued. Log: the reason and the attempt number.
+    private func held(_ why: String, queued: QueuedReport) -> UploadAttemptOutcome {
+        RTLog.warn("bugreport", "report held why=" + why + " attempt=" + String(min(queued.totalAttempts + 1, 999)))
+        return .retry(status: nil, retryAfter: nil)
+    }
+
+    /// The report ends here. Log: the reason and the trigger.
+    private func dropped(_ why: String, queued: QueuedReport) -> UploadAttemptOutcome {
+        RTLog.warn("bugreport", "report dropped why=" + why + " trig=" + Self.triggerToken(queued.report.trigger))
+        return .abandon
+    }
+
     /// One attempt: pubkey, assemble, POST. Never throws; says what to do with the report.
     /// The call id and the diagnostic snapshot come from the queue entry (fixed when it was
     /// queued), never from the live providers; the token and the server URL are read now.
-    private func attemptUpload(queued: QueuedReport) async -> UploadAttemptOutcome {
+    func attemptUpload(queued: QueuedReport) async -> UploadAttemptOutcome {
+        // A report is only sent for the account that was signed in when it was queued, never with another account's token; one
+        // queued while nobody was signed in is not sent at all.
+        let current = accountProvider()
+        if queued.account.isEmpty || queued.account != current {
+            return dropped("account", queued: queued)
+        }
         let report = queued.report
         let note = queued.note
+        // A missing token or server URL is not the report's fault and usually passes (the app is still starting, the keychain
+        // is locked, the user is signed out for a moment): the report is held for a later attempt, with the reason in the log.
         guard let getServerUrl = getServerUrl,
-              let getToken = getToken else { return .abandon }
+              let getToken = getToken else { return held("no_config", queued: queued) }
         let serverUrl = getServerUrl()
-        guard !serverUrl.isEmpty else { return .abandon }
-        guard let token = getToken() else { return .abandon }
-        guard !token.isEmpty else { return .abandon }
+        guard !serverUrl.isEmpty else { return held("no_url", queued: queued) }
+        guard let token = getToken() else { return held("no_token", queued: queued) }
+        guard !token.isEmpty else { return held("no_token", queued: queued) }
 
         let adminPubKey: String
         switch await fetchAdminPubKey(serverUrl: serverUrl, token: token) {
@@ -565,7 +798,7 @@ public final class BugReporter: ObservableObject {
         case .failed:
             // Admin pubkey unavailable — abort rather than send plaintext.
             RTLog.warn("bugreport", "admin pubkey unavailable — report aborted (no plaintext fallback)")
-            return .abandon
+            return dropped("key", queued: queued)
         }
 
         let appVersion = resolveAppVersion()
@@ -589,7 +822,7 @@ public final class BugReporter: ObservableObject {
         }
 
         let endpoint = serverUrl + "/api/v1/report"
-        guard let url = URL(string: endpoint) else { return .abandon }
+        guard let url = URL(string: endpoint) else { return dropped("bad_url", queued: queued) }
 
         // W-REPORTFREEZE (2026-10-03): everything heavy -- the log text and its redaction, the
         // diagnostic summary, the PNG encode, the three encryptions, the multipart body -- runs
@@ -614,13 +847,13 @@ public final class BugReporter: ObservableObject {
         let assembledReport = await Task.detached(priority: .utility) {
             BugReportAssembler.assemble(input)
         }.value
-        guard let assembled = assembledReport else { return .abandon }
+        guard let assembled = assembledReport else { return dropped("assemble", queued: queued) }
 
         // The pubkey fetch and the assembly above can take a while: read the opt-in once more,
         // right before the bytes leave the phone.
         if Self.isConsentWithdrawn(for: report, diagnosticsEnabled: TelemetryService.isEnabled) {
             RTLog.info("bugreport", "auto report not sent: diagnostics opt-in OFF")
-            return .abandon
+            return dropped("consent", queued: queued)
         }
 
         var request = URLRequest(url: url)
@@ -652,7 +885,7 @@ public final class BugReporter: ObservableObject {
             case .reject:
                 // The server will never take this report (malformed / too large): final.
                 RTLog.warn("bugreport", "report rejected by the server, not retried")
-                return .abandon
+                return dropped("rejected", queued: queued)
             case .keep:
                 return .retry(status: http?.statusCode,
                               retryAfter: http?.value(forHTTPHeaderField: "Retry-After"))

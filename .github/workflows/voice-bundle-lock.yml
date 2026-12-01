@@ -32,4 +32,4 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - name: Verify the bundle against the canonical manifest
-        run: bash scripts/verify-voice-bundle.sh d93870420ecac0fd1cf2fc6ac20bc25aa59cb036f424c47f5ea58187cca620bc
+        run: bash scripts/verify-voice-bundle.sh 5dc16f45c8812dcc84acbd27e1e406e2404a34804f5cc3d63c27bcc211df0457

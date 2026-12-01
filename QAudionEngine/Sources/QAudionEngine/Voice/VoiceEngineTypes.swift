@@ -196,6 +196,26 @@ enum WindowFate: String {
     case embeddedPostCall = "embedded_post_call"
     case droppedPostCall = "dropped_post_call"
     case droppedCancelled = "dropped_cancelled"
+    /// A window of the strict stream that shares the embedding of the scored window cut with it, and what became of that embedding.
+    case twin
+    case twinPending = "twin_pending"
+    case twinNotNeeded = "twin_not_needed"
+    case twinDroppedPending = "twin_dropped_pending"
+    case twinDroppedBlocked = "twin_dropped_blocked"
+    case twinDroppedPath = "twin_dropped_path"
+    case twinDroppedInactive = "twin_dropped_inactive"
+    case twinEmbedFailed = "twin_embed_failed"
+    case twinEmbedded = "twin_embedded"
+    case twinPostPlanned = "twin_post_planned"
+    case twinEmbeddedPostCall = "twin_embedded_post_call"
+    case twinDroppedPostCall = "twin_dropped_post_call"
+    case twinDroppedCancelled = "twin_dropped_cancelled"
+
+    /// The fate of a twin whose shared embedding has `shared` as its fate.
+    static func twin(of shared: WindowFate?) -> WindowFate {
+        guard let shared = shared, let fate = WindowFate(rawValue: "twin_" + shared.rawValue) else { return .twin }
+        return fate
+    }
 }
 
 /// One window cut, with what the engine adds: filled in as its fate is decided.
@@ -224,6 +244,10 @@ final class VoiceWindowRecord {
     let certain: Bool
     let tCutNs: Int64
     let routeClass: Int
+    /// "s" strict, "v" verify.
+    let stream: String
+    /// True when the stream was the scored one at the instant of the cut (a second media start can change which stream is scored).
+    var onScoredStream = true
 
     var fate: WindowFate?
     var embedStartNs: Int64?
@@ -263,6 +287,7 @@ final class VoiceWindowRecord {
         certain = w.certain
         self.tCutNs = tCutNs
         self.routeClass = routeClass
+        stream = w.stream
     }
 }
 

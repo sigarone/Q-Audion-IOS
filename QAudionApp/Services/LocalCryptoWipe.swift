@@ -94,6 +94,8 @@ enum LocalCryptoWipe {
         // The log shipper's queue on disk belongs to the account that is leaving (logout, account switch, account
         // deletion and remote wipe all come through here).
         clearLiveLogQueue()
+        // The bug reports waiting for the server belong to the account that is leaving: the files and the queue in memory.
+        clearBugReportQueue()
         // The decrypted attachment copies on disk (caches and temporary files) of the account that is leaving.
         AttachmentCacheCleaner.clearAllCaches()
         print("[LocalCryptoWipe] wipeAll completed")
@@ -121,6 +123,20 @@ enum LocalCryptoWipe {
             RTLog.warn("call", "contact voice wipe failed")
         }
         return clean
+    }
+
+    /// Deletes the bug reports kept on disk and empties the reporter's queue in memory, so a report of the account that leaves is
+    /// never sent under the next one. The files are removed here, on any thread; the queue in memory (main actor) at once on the
+    /// main thread, else handed to it.
+    static func clearBugReportQueue() {
+        BugReportDiskQueue(directory: BugReportDiskQueue.defaultDirectory()).removeEverything()
+        if Thread.isMainThread {
+            MainActor.assumeIsolated { BugReporter.shared.wipeAccountQueue() }
+        } else {
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { BugReporter.shared.wipeAccountQueue() }
+            }
+        }
     }
 
     /// Deletes the saved log queue so lines of the account that leaves cannot be uploaded under the next one.

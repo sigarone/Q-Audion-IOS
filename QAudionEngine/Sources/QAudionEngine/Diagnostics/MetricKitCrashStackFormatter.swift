@@ -1,26 +1,34 @@
 import Foundation
 
 /// Formats the thread list of an `MXCrashDiagnostic.callStackTree` (already decoded from its JSON) into short
-/// log lines, so a crash can be triaged even when the thread MetricKit attributed is not the one that crashed.
+/// log lines, so a crash can be triaged even when the thread MetricKit attributed is not the one that crashed (it is
+/// often an idle run loop).
+///
+/// Every thread is listed, with its innermost frames; the output is bounded by a line budget, not by a number of
+/// threads. A thread that MetricKit reports with no frames at all is flagged (`empty=1`), because that is the signature of
+/// a stack that could not be walked, not of an idle thread.
 ///
 /// Every line is plain ASCII and built to survive the on-device log redactor (`LogRedactor.redact` and
-/// `redactStructured`): no run of 24 or more characters from `[A-Za-z0-9+/=_-]` (the binary UUID is written with
+/// `redactStructured`): no run of 20 or more characters from `[A-Za-z0-9+/=_-]` (the binary UUID is written with
 /// dots between its groups, 8.4.4.4.12, never as one dashed run), no comma-separated number lists, one number per
-/// token, binary names cut to 18 characters. To read a `uuid=` value back, replace the dots with dashes.
+/// token, binary names cut to 18 characters. To read a `uuid=` value back, replace the dots with dashes. The shapes are
+/// also a closed grammar of the log shipper (`scripts/ship-ios-logs.py`, `_RE_CRASH_FULL`): a change here needs the same
+/// change there.
 ///
 /// Frame numbering: `f0` is the innermost frame (where the thread was when it crashed or was sampled), `f1` its
 /// caller, and so on. MetricKit lists a stack outermost first; this walks the chain to its leaf and prints the last
 /// `maxFramesPerThread` frames in reverse.
 public enum MetricKitCrashStackFormatter {
 
-    public static let maxThreads = 6
-    public static let maxFramesPerThread = 12
+    public static let maxFramesPerThread = 4
+    /// Upper bound of the lines of one crash (header, binaries and thread lines together).
+    public static let maxLines = 320
     public static let maxBinaryNameLength = 18
     public static let prefix = "[MetricKit] "
 
     public static func lines(from root: [String: Any],
-                             maxThreads: Int = MetricKitCrashStackFormatter.maxThreads,
-                             maxFrames: Int = MetricKitCrashStackFormatter.maxFramesPerThread) -> [String] {
+                             maxFrames: Int = MetricKitCrashStackFormatter.maxFramesPerThread,
+                             maxLines: Int = MetricKitCrashStackFormatter.maxLines) -> [String] {
         guard let stacks = root["callStacks"] as? [[String: Any]], !stacks.isEmpty else { return [] }
         var attributed: [Int] = []
         for (i, s) in stacks.enumerated() where (s["threadAttributed"] as? Bool) == true {
@@ -29,19 +37,38 @@ public enum MetricKitCrashStackFormatter {
         let chosen: Int = attributed.first ?? 0
         let pick: String = attributed.isEmpty ? "first" : "attributed"
 
-        // The chosen thread first, then the rest by index, capped.
+        // The chosen thread first, then the rest by index.
         var order: [Int] = [chosen]
         for i in stacks.indices where i != chosen { order.append(i) }
-        let shown: [Int] = Array(order.prefix(max(maxThreads, 1)))
 
-        var perThread: [ThreadFrames] = []
-        for i in shown {
+        // Threads are taken in that order while the line budget lasts (the header takes one line). The chosen thread is
+        // always taken.
+        var shown: [ThreadFrames] = []
+        var binaries: [String] = []
+        var seen = Set<String>()
+        var used = 1
+        for i in order {
             let roots = (stacks[i]["callStackRootFrames"] as? [[String: Any]]) ?? []
             let chain = flatten(roots)
             let top: [[String: Any]] = Array(chain.suffix(max(maxFrames, 0)).reversed())
             let isAttributed = (stacks[i]["threadAttributed"] as? Bool) == true
             let frames: [Frame] = top.map { frame(from: $0) }
-            perThread.append(ThreadFrames(index: i, attributed: isAttributed, total: chain.count, frames: frames))
+            var fresh: [String] = []
+            var freshKeys = Set<String>()
+            for f in frames {
+                let key = f.name + "|" + f.uuid
+                if seen.contains(key) || freshKeys.contains(key) { continue }
+                freshKeys.insert(key)
+                fresh.append(key)
+            }
+            let cost = 1 + frames.count + fresh.count
+            if !shown.isEmpty && used + cost > maxLines { continue }
+            used += cost
+            for key in fresh {
+                seen.insert(key)
+                binaries.append(key)
+            }
+            shown.append(ThreadFrames(index: i, attributed: isAttributed, total: chain.count, frames: frames))
         }
 
         var out: [String] = []
@@ -55,24 +82,20 @@ public enum MetricKitCrashStackFormatter {
         out.append(head)
 
         // One line per binary (name + UUID), in order of first use.
-        var seen = Set<String>()
-        for t in perThread {
-            for f in t.frames {
-                let key = f.name + "|" + f.uuid
-                if seen.contains(key) { continue }
-                seen.insert(key)
-                var line: String = prefix
-                line += "bin " + f.name + " uuid=" + f.uuid
-                out.append(line)
-            }
+        for key in binaries {
+            let parts = key.components(separatedBy: "|")
+            var line: String = prefix
+            line += "bin " + (parts.first ?? "?") + " uuid=" + (parts.count > 1 ? parts[1] : "?")
+            out.append(line)
         }
 
-        for t in perThread {
+        for t in shown {
             var line: String = prefix
             line += "thread " + String(t.index)
             line += " attr=" + (t.attributed ? "1" : "0")
             line += " frames=" + String(t.total)
             line += " shown=" + String(t.frames.count)
+            if t.total == 0 { line += " empty=1" }
             out.append(line)
             for (j, f) in t.frames.enumerated() {
                 var fl: String = prefix
@@ -82,6 +105,57 @@ public enum MetricKitCrashStackFormatter {
             }
         }
         return out
+    }
+
+    /// `[MetricKit] crash reason exc <name> cls <class>` from the Objective-C exception that ended the process, nil when
+    /// neither is known. The composed message is not written: it can hold text of the user's content.
+    public static func reasonLine(exceptionName: String?, className: String?) -> String? {
+        // "NSInvalidArgumentException" is 26 characters: without the common suffix it fits the cut.
+        let name = exceptionName.map { raw -> String in
+            cleanToken(raw.hasSuffix("Exception") && raw.count > 9 ? String(raw.dropLast(9)) : raw)
+        }
+        let cls = className.map { cleanToken($0) }
+        if name == nil && cls == nil { return nil }
+        var line: String = prefix
+        line += "crash reason exc " + (name ?? "?") + " cls " + (cls ?? "?")
+        return line
+    }
+
+    /// `[MetricKit] crash vm kind=<region> prot=<cur>/<max>` from `virtualMemoryRegionInfo` (the report of the memory
+    /// region the faulting address belongs to), nil when there is none. Addresses and sizes are not written.
+    public static func vmRegionLine(_ info: String?) -> String? {
+        guard let info, !info.isEmpty else { return nil }
+        var kind = "?"
+        if info.contains("is not in any region") {
+            kind = "unmapped"
+        }
+        var prot = "-"
+        // The line of the region the address falls in starts with the marker `--->`: region type, range, size, rights.
+        for rawLine in info.components(separatedBy: "\n") {
+            let tokens = rawLine.split(separator: " ", omittingEmptySubsequences: true).map { String($0) }
+            guard let marker = tokens.firstIndex(of: "--->") else { continue }
+            if kind == "?", marker + 1 < tokens.count { kind = cleanToken(tokens[marker + 1]) }
+            for t in tokens[(marker + 1)...] where isProtection(t) {
+                prot = t
+                break
+            }
+            break
+        }
+        var line: String = prefix
+        line += "crash vm kind=" + kind + " prot=" + prot
+        return line
+    }
+
+    /// `rwx/rwx` with `-` for a missing right.
+    static func isProtection(_ t: String) -> Bool {
+        let u = Array(t.unicodeScalars)
+        guard u.count == 7, u[3] == "/" else { return false }
+        let rights: [(Int, Character)] = [(0, "r"), (1, "w"), (2, "x"), (4, "r"), (5, "w"), (6, "x")]
+        for (i, c) in rights {
+            let ch = Character(u[i])
+            if ch != c && ch != "-" { return false }
+        }
+        return true
     }
 
     struct Frame: Equatable {
@@ -123,6 +197,11 @@ public enum MetricKitCrashStackFormatter {
         for suffix in [".dylib", ".framework"] where s.hasSuffix(suffix) {
             s = String(s.dropLast(suffix.count))
         }
+        return cleanToken(s)
+    }
+
+    /// Letters, digits, `_` and `-` only (anything else becomes `_`), cut to `maxBinaryNameLength`; `?` when nothing is left.
+    static func cleanToken(_ s: String) -> String {
         var out = ""
         for ch in s.unicodeScalars {
             let v = ch.value

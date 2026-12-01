@@ -27,6 +27,8 @@ final class VoiceEngine {
     private static let rankRx = 0
     private static let rankMute = 1
     private static let rankDelivery = 2
+    /// The embedder serial of a strict-stream window that is embedded on its own: this plus its own serial.
+    private static let strictEkey = 100_000
     private static let routeNames = [0: "unk", 1: "ear", 2: "spk", 3: "bt", 4: "wired", 5: "car"]
 
     private enum EpochKind {
@@ -55,6 +57,8 @@ final class VoiceEngine {
         let rf: Int
         let ep: Int
         let tCutNs: Int64
+        /// The windows of the strict stream (a verifying call) that share this window's embedding.
+        var twins: [PendingWindow] = []
 
         init(window: VoiceWindowResult, rec: VoiceWindowRecord, rf: Int, ep: Int, tCutNs: Int64) {
             self.window = window
@@ -65,6 +69,7 @@ final class VoiceEngine {
         }
 
         var n: Int { window.n }
+        var ekey: Int { window.ekey }
         var disjoint: Bool { window.disjoint }
     }
 
@@ -90,6 +95,8 @@ final class VoiceEngine {
 
     private struct DoneWindow {
         let n: Int
+        /// "s" strict, "v" verify.
+        let stream: String
         let emb: [Float]
         let ranges: [[Int]]
         let nb: Bool
@@ -204,6 +211,13 @@ final class VoiceEngine {
 
     // windows, the budget, the pending list
     private var pending: [PendingWindow] = []
+    /// The stream that is scored (the evidence machine and the call-local check read it): the verify stream in a verifying call,
+    /// the strict one otherwise.
+    private(set) var scoredStream = "s"
+    /// The scored window cut at the chunk being pushed (the twin candidate of the strict window cut with it).
+    private var lastScoredCut: PendingWindow?
+    /// (scored window, strict window) pairs that share one embedding.
+    private var twinPairs: [(scored: PendingWindow, strict: PendingWindow)] = []
     private var inflight: [Inflight] = []
     private var doneWindows: [DoneWindow] = []
     private var startedLog: [Int64] = []
@@ -413,13 +427,19 @@ final class VoiceEngine {
         }
         updateAnnounced()
         // the front-end and the stats stream
-        let frontEnd = VoiceFrontEnd(constants: config.constants, tables: config.tables, vad: costVad, externalStats: true)
+        // A verifying call has a second accumulator with the verify age rule (the strict one when the constants name none, so
+        // the two streams are twins); a call-local call has the strict stream alone.
+        scoredStream = mode == .verify ? "v" : "s"
+        let frontEnd = VoiceFrontEnd(
+            constants: config.constants, tables: config.tables, vad: costVad, externalStats: true,
+            verifyMaxSpanMs: mode == .verify
+                ? (config.constants.window.verifyMaxSpanMs ?? config.constants.window.maxSpanMs) : nil)
         frontEnd.onChunkCreated = { [unowned self] idx, _, epoch in self.chunkCreated(idx, epoch) }
         frontEnd.onLabel = { [unowned self] _, t1Ns, label in self.labelFinal(t1Ns, label) }
         frontEnd.onChunk = { [unowned self] record in
             if record.label == 1 && record.excluded { self.exclSpeech += 1 }
         }
-        frontEnd.onWindow = { [unowned self] window in self.windowCut(window, self.curNow) }
+        frontEnd.onWindow = { [unowned self] window, twin in self.windowCut(window, self.curNow, twin: twin) }
         frontEnd.statsStream.setMediaStart(tMedia)
         fe = frontEnd
         costVad.reset()
@@ -441,6 +461,8 @@ final class VoiceEngine {
         tickK = 1
         // windows, the budget, the pending list
         pending = []
+        lastScoredCut = nil
+        twinPairs = []
         inflight = []
         doneWindows = []
         startedLog = []
@@ -807,21 +829,33 @@ final class VoiceEngine {
     /// model failed, the path left SRTP or the front-end is inactive.
     private func needed(_ w: VoiceWindowResult) -> Bool {
         if offEngine || blockedCall || !modelOk || pathEverDc || inactiveReason != nil { return false }
-        if w.disjoint && w.score { return true }
-        return mode == .callLocal && w.enroll
+        if w.stream == scoredStream {
+            if w.disjoint && w.score { return true }
+            return mode == .callLocal && w.enroll
+        }
+        // The strict stream of a verifying call: only what the template update and a slot entry read.
+        return w.disjoint && w.enroll
     }
 
-    private func windowCut(_ w: VoiceWindowResult, _ now: Int64) {
+    /// `twin`: the window of the scored stream cut at the same chunk as this one (a window of the strict stream of a verifying
+    /// call). When both cover the same chunks and both are needed, one embedding serves both.
+    private func windowCut(_ cut: VoiceWindowResult, _ now: Int64, twin: VoiceWindowResult?) {
+        var w = cut
+        w.ekey = w.stream == scoredStream ? w.n : Self.strictEkey + w.n
         let first = w.first
         let routeClass = first < tagRt.count ? tagRt[first] : peerRoute
         let record = VoiceWindowRecord(window: w, tCutNs: now, routeClass: routeClass)
+        record.onScoredStream = w.stream == scoredStream
         let pw = PendingWindow(
             window: w, rec: record, rf: first < tagRf.count ? tagRf[first] : rf,
             ep: first < tagEpoch.count ? tagEpoch[first] : fe.currentEpoch, tCutNs: now)
         listener?.onWindow(record)
-        // the first failed ENROLLMENT gate of the window (the counters of the end line)
+        if w.stream == scoredStream { lastScoredCut = pw }
+        // the first failed ENROLLMENT gate of the window (the counters of the end line; the scored stream's windows)
         let en = config.constants.gates.enroll
-        if w.meanP < en.meanPMin {
+        if w.stream != scoredStream {
+            // not counted
+        } else if w.meanP < en.meanPMin {
             rej[0] += 1
         } else if w.snrDb < en.snrDbMin {
             rej[1] += 1
@@ -834,6 +868,14 @@ final class VoiceEngine {
         }
         if !needed(w) {
             record.fate = .notNeeded
+            return
+        }
+        if let t = twin, t.ranges == w.ranges, needed(t), let shared = lastScoredCut, shared.n == t.n,
+           shared.window.stream == scoredStream {
+            record.fate = .twin
+            shared.twins.append(pw)
+            twinPairs.append((scored: shared, strict: pw))
+            wipeSamples(pw) // the embedding of the scored window serves it: its audio is not needed
             return
         }
         pending.append(pw)
@@ -889,7 +931,7 @@ final class VoiceEngine {
         w.rec.fate = .embedded
         w.rec.embedStartNs = t
         w.rec.embedDoneNs = done
-        inflight.append(Inflight(done: done, seq: w.n, w: w, raw: raw))
+        inflight.append(Inflight(done: done, seq: w.ekey, w: w, raw: raw))
         return true
     }
 
@@ -936,11 +978,16 @@ final class VoiceEngine {
             }
         }
         doneWindows.append(DoneWindow(
-            n: w.n, emb: e, ranges: w.window.ranges, nb: w.window.narrowband, enroll: w.window.enroll,
+            n: w.n, stream: w.window.stream, emb: e, ranges: w.window.ranges, nb: w.window.narrowband, enroll: w.window.enroll,
             disjoint: w.window.disjoint, lCons: lCons))
+        for tw in w.twins {
+            doneWindows.append(DoneWindow(
+                n: tw.n, stream: tw.window.stream, emb: e, ranges: tw.window.ranges, nb: tw.window.narrowband,
+                enroll: tw.window.enroll, disjoint: tw.window.disjoint, lCons: nil))
+        }
         out.embedMs = (c.done - (out.embedStartNs ?? c.done)) / Self.ms
         // the evidence, in the order of the chunk epochs
-        if w.window.disjoint && w.window.score { evidence(w, e, norm, t, out) }
+        if w.window.stream == scoredStream && w.window.disjoint && w.window.score { evidence(w, e, norm, t, out) }
     }
 
     private func evidence(_ w: PendingWindow, _ e: [Float], _ norm: Double, _ t: Int64, _ out: VoiceWindowRecord) {
@@ -1122,7 +1169,7 @@ final class VoiceEngine {
                 deadlineHit = true
                 break
             }
-            plan.append(Inflight(done: cur + e.costNs, seq: w.n, w: w, raw: raw, start: cur, cost: e.costNs))
+            plan.append(Inflight(done: cur + e.costNs, seq: w.ekey, w: w, raw: raw, start: cur, cost: e.costNs))
             cur += e.costNs
         }
         post = PostPlan(plan: plan, deadline: deadline, deadlineHit: deadlineHit, cancelledEarly: early)
@@ -1168,7 +1215,8 @@ final class VoiceEngine {
         flushed = true
         let cid = callTag()
         let recIn = rec
-        let windows = doneWindows.sorted { $0.n < $1.n }
+        for pair in twinPairs { pair.strict.rec.fate = WindowFate.twin(of: pair.scored.rec.fate) }
+        let windows = doneWindows.enumerated().sorted { ($0.element.n, $0.offset) < ($1.element.n, $1.offset) }.map { $0.element }
         var recOut = recIn
         var info: CallResult?
         var beforeRec = recIn
@@ -1182,6 +1230,10 @@ final class VoiceEngine {
                 info = fin.end.result
             } catch {
                 failed = true
+                // The learning of this call was not written. A call that a wipe, a deletion or another account made stale is
+                // not a failure of the store.
+                let res = error is VoiceStaleCall ? "stale" : "fail"
+                line(t, "QA-VOICE v=1 ev=store call=\(cid) op=write res=\(res) why=-")
             }
         }
         rec = recOut
@@ -1198,7 +1250,8 @@ final class VoiceEngine {
         let ev = machine.evidence
         let learnBlocked = ev.everDiffersCandidate || ev.everWeakBlock
         let usable = modelOk && inactiveReason == nil
-        let enr = windows.filter { $0.enroll }
+        // The strict stream: enrollment, the template update and the slot entries never read the verify stream.
+        let enr = windows.filter { $0.enroll && $0.stream != "v" }
         func stateWindow(_ d: DoneWindow, _ lC: Double?) -> StateWindow {
             StateWindow(emb: d.emb, chunks: d.ranges.map { $0[0]..<$0[1] }, lC: lC, nb: d.nb)
         }
@@ -1321,13 +1374,15 @@ final class VoiceEngine {
             newDevice: newdev == 1)
         let skipped = min(skipsBlocks + skipsOverflow, 9999)
         let routeName = Self.routeNames[peerRoute] ?? "unk"
+        let tx = fe.statsStream.txEndStats
         line(
             t,
             "QA-VOICE v=1 ev=end call=\(cid) res=\(res) shadow=\(shadow) dur=\(min(dur, 99_999)) vsp=\(min(speechS, 99_999)) acc=\(min(nScored, 9999)) "
                 + "unc=\(min(nUnc, 9999)) blk=\(min(lastRecord.b, 999)) rsnr=\(rej[1]) rclip=\(rej[2]) rplc=\(rej[3]) rdt=\(min(rdt, 9999)) rnb=\(rej[4]) rmix=\(rej[0]) "
                 + "rskip=\(skipped) rown=\(rown) margin=\(margin) sc=- cov=\(covered) newdev=\(newdev) "
                 + "emb50=\(min(Self.percentile(emb, 0.5), 9999)) emb95=\(min(Self.percentile(emb, 0.95), 9999)) "
-                + "vad95=\(min(Self.percentile(vadUs, 0.95), 999)) route=\(routeName)")
+                + "vad95=\(min(Self.percentile(vadUs, 0.95), 999)) route=\(routeName) "
+                + "txa=\(tx.active) txz=\(tx.zero) txm=\(tx.median) txf=\(tx.floor)")
     }
 
     // MARK: codes

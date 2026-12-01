@@ -156,33 +156,28 @@ enum CrashReporter {
         guard let data = FileManager.default.contents(atPath: path), !data.isEmpty else { return }
         let text = String(decoding: data, as: UTF8.self)
         guard let report = RawCrashReport.parse(text) else {
-            print("[CrashReporter] ==== CRASH RECORD FROM PREVIOUS LAUNCH (unparsed) ====")
-            for line in text.split(separator: "\n", omittingEmptySubsequences: false).prefix(80) {
-                let out: String = "[CrashReporter] " + String(line)
-                print(out)
-            }
-            print("[CrashReporter] ==== END CRASH REPORT ====")
+            // Free text of a record that does not parse cannot be written safely: only its size.
+            let unparsed: String = RawCrashReport.logPrefix + "unparsed bytes=" + String(data.count)
+            print(unparsed)
             try? FileManager.default.removeItem(atPath: path)
             return
         }
         // The call context survives in UserDefaults until `QAudionApp.init()` clears it, which is after this call.
         // The in-memory breadcrumb ring does not survive a crash: the signal handler cannot read it safely.
-        let legacy = report.legacyReportText(context: CrashBreadcrumbs.lastCallContext(), breadcrumbs: [])
+        let callContext = CrashBreadcrumbs.lastCallContext()
+        let legacy = report.legacyReportText(context: callContext, breadcrumbs: [])
         let overrides = TelemetryOverrides(
             appVer: report.appVersion,
             crashTsMs: report.timestampSec * 1000,
             thread: report.mainThread ? "main" : "background")
         pendingCrashTelemetryAttrs = buildTelemetryAttrs(fromReportText: legacy, overrides: overrides)
-        print("[CrashReporter] ==== CRASH REPORT FROM PREVIOUS LAUNCH ====")
-        for line in report.summaryLines() {
-            let out: String = "[CrashReporter] " + line
+        // The log lines of a signal crash use the prefix `[Crash] `, no hexadecimal address and one line per frame as
+        // `<image> + <offset>` (`RawCrashReport.logLines`): the prefix `[CrashReporter]` and a 16-digit address are both
+        // masked by the log redactors. The legacy text above only feeds the `app.crash` telemetry.
+        for line in report.logLines(context: callContext) {
+            let out: String = line
             print(out)
         }
-        for line in legacy.split(separator: "\n", omittingEmptySubsequences: false) {
-            let out: String = "[CrashReporter] " + String(line)
-            print(out)
-        }
-        print("[CrashReporter] ==== END CRASH REPORT ====")
         UserDefaults.standard.set(UserDefaults.standard.integer(forKey: "qaudion.crash_count") + 1,
                                   forKey: "qaudion.crash_count")
         try? FileManager.default.removeItem(atPath: path)
@@ -328,12 +323,20 @@ fileprivate enum CrashRawCapture {
         var inHandler: Bool
         var buffer: UnsafeMutablePointer<UInt8>
         var preambleLength: Int
+        /// Size of `buffer`: the fixed first lines plus `tailCapacity`.
+        var capacity: Int
         var frames: UnsafeMutablePointer<UnsafeMutableRawPointer?>
         var crashInfoCount: Int
         var crashInfoSections: UnsafeMutablePointer<UnsafeRawPointer?>
+        /// Room for the name of the faulting thread (`pthread_getname_np`).
+        var nameBuffer: UnsafeMutablePointer<CChar>
     }
 
-    static let bufferCapacity = 4096
+    /// Room after the fixed first lines for what the handler appends (signal, time, thread, up to 64 frames, and the
+    /// Swift runtime message as a second write).
+    static let tailCapacity = 4096
+    static let nameBufferSize = 64
+    static let maxThreadNameBytes = 19
     static let maxFrames = 64
     static let maxCrashInfoSections = 16
     static let maxFatalBytes = 400
@@ -370,15 +373,21 @@ fileprivate enum CrashRawCapture {
         if fd < 0 { return }
 
         let image = mainImage()
+        // The table of the other loaded images (name, build id, header address, size of the code segment), taken once
+        // here: the handler turns no address into a name, the next launch does, from this table.
         let preamble = RawCrashReport.preamble(
             appVersion: appVersion, imageName: image.name, imageUUID: image.uuid,
-            loadAddress: image.load, textSize: image.textSize)
+            loadAddress: image.load, textSize: image.textSize, images: otherImages(limit: RawCrashReport.maxImages))
         let preambleBytes = Array(preamble.utf8)
 
-        let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: bufferCapacity)
-        buffer.initialize(repeating: 0, count: bufferCapacity)
-        let preambleLength = min(preambleBytes.count, bufferCapacity / 2)
+        let capacity = preambleBytes.count + tailCapacity
+        let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: capacity)
+        buffer.initialize(repeating: 0, count: capacity)
+        let preambleLength = preambleBytes.count
         for i in 0..<preambleLength { buffer[i] = preambleBytes[i] }
+
+        let nameBuffer = UnsafeMutablePointer<CChar>.allocate(capacity: nameBufferSize)
+        nameBuffer.initialize(repeating: 0, count: nameBufferSize)
 
         let frames = UnsafeMutablePointer<UnsafeMutableRawPointer?>.allocate(capacity: maxFrames)
         frames.initialize(repeating: nil, count: maxFrames)
@@ -390,7 +399,8 @@ fileprivate enum CrashRawCapture {
 
         let st = UnsafeMutablePointer<State>.allocate(capacity: 1)
         st.initialize(to: State(fd: fd, inHandler: false, buffer: buffer, preambleLength: preambleLength,
-                                frames: frames, crashInfoCount: sectionCount, crashInfoSections: sections))
+                                capacity: capacity, frames: frames, crashInfoCount: sectionCount,
+                                crashInfoSections: sections, nameBuffer: nameBuffer))
         state = st
     }
 
@@ -405,7 +415,17 @@ fileprivate enum CrashRawCapture {
     static func mainImage() -> MainImage {
         var info = MainImage(name: "QAudionApp", uuid: "", load: 0, textSize: 0)
         if let exe = Bundle.main.executableURL?.lastPathComponent, !exe.isEmpty { info.name = exe }
-        guard _dyld_image_count() > 0, let hdr = _dyld_get_image_header(0) else { return info }
+        guard _dyld_image_count() > 0, let described = describeImage(0) else { return info }
+        info.load = described.load
+        info.textSize = described.textSize
+        info.uuid = described.uuid
+        return info
+    }
+
+    /// Header address, `__TEXT` size and `LC_UUID` of the loaded image at `index`.
+    static func describeImage(_ index: UInt32) -> MainImage? {
+        guard let hdr = _dyld_get_image_header(index) else { return nil }
+        var info = MainImage(name: "", uuid: "", load: 0, textSize: 0)
         let mh = UnsafeRawPointer(hdr).assumingMemoryBound(to: mach_header_64.self)
         info.load = UInt64(UInt(bitPattern: hdr))
         var size: UInt = 0
@@ -424,6 +444,23 @@ fileprivate enum CrashRawCapture {
             remaining -= 1
         }
         return info
+    }
+
+    /// Every loaded image but the main one, in load order, up to `limit`. Images loaded later are not in the table.
+    static func otherImages(limit: Int) -> [RawCrashReport.Image] {
+        var out: [RawCrashReport.Image] = []
+        let count = _dyld_image_count()
+        var i: UInt32 = 1
+        while i < count && out.count < limit {
+            defer { i += 1 }
+            guard var described = describeImage(i), described.textSize > 0 else { continue }
+            if let cName = _dyld_get_image_name(i) {
+                described.name = (String(cString: cName) as NSString).lastPathComponent
+            }
+            out.append(RawCrashReport.Image(name: described.name, uuid: described.uuid,
+                                            load: described.load, size: described.textSize))
+        }
+        return out
     }
 
     /// `__DATA,__crash_info` of every loaded image that has one (`crashreporter_annotations_t`: version, then the
@@ -459,7 +496,7 @@ fileprivate enum CrashRawCapture {
         if CrashReporter.exceptionInFlight { return }
         let fd = st.pointee.fd
         let buf = st.pointee.buffer
-        let cap = bufferCapacity
+        let cap = st.pointee.capacity
         var pos = st.pointee.preambleLength
 
         put("sig=", buf, &pos, cap)
@@ -468,6 +505,28 @@ fileprivate enum CrashRawCapture {
         putDecimal(UInt64(truncatingIfNeeded: Int64(time(nil))), buf, &pos, cap)
         put("\nmain=", buf, &pos, cap)
         if pthread_main_np() != 0 { put("1", buf, &pos, cap) } else { put("0", buf, &pos, cap) }
+        // The thread that faulted: its system id and its name (a plain copy out of the thread's own record; no lock is
+        // taken for the calling thread).
+        var threadId: UInt64 = 0
+        _ = pthread_threadid_np(nil, &threadId)
+        put("\ntid=", buf, &pos, cap)
+        putDecimal(threadId, buf, &pos, cap)
+        put("\ntname=", buf, &pos, cap)
+        let nameBuf = st.pointee.nameBuffer
+        nameBuf[0] = 0
+        if pthread_getname_np(pthread_self(), nameBuf, nameBufferSize) != 0 { nameBuf[0] = 0 }
+        var nameBytes = 0
+        while nameBytes < nameBufferSize - 1 && nameBytes < maxThreadNameBytes && pos < cap {
+            let c = UInt8(bitPattern: nameBuf[nameBytes])
+            if c == 0 { break }
+            let plain = (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95 || c == 45 || c == 46
+            buf[pos] = plain ? c : 95
+            pos += 1
+            nameBytes += 1
+        }
+        if nameBytes == 0 {
+            if pthread_main_np() != 0 { put("main", buf, &pos, cap) } else { put("-", buf, &pos, cap) }
+        }
         let frames = st.pointee.frames
         var n = Int(backtrace(frames, Int32(maxFrames)))
         if n < 0 { n = 0 }
@@ -486,7 +545,8 @@ fileprivate enum CrashRawCapture {
 
         // The Swift runtime message is a separate write: reading those pointers is the one step that can fault.
         pos = 0
-        put("fatal=", buf, &pos, cap)
+        let fatalCap = min(cap, tailCapacity)
+        put("fatal=", buf, &pos, fatalCap)
         let headerLength = pos
         var section = 0
         while section < st.pointee.crashInfoCount {
@@ -499,9 +559,9 @@ fileprivate enum CrashRawCapture {
                     let ptrVal = words[idx]
                     if ptrVal == 0 { continue }
                     guard let text = UnsafePointer<UInt8>(bitPattern: UInt(ptrVal)) else { continue }
-                    if pos > headerLength { put(" | ", buf, &pos, cap) }
+                    if pos > headerLength { put(" | ", buf, &pos, fatalCap) }
                     var k = 0
-                    while k < maxFatalBytes && pos < cap - 2 {
+                    while k < maxFatalBytes && pos < fatalCap - 2 {
                         let c = text[k]
                         if c == 0 { break }
                         buf[pos] = (c >= 32 && c < 127) ? c : 63
@@ -513,7 +573,7 @@ fileprivate enum CrashRawCapture {
             section += 1
         }
         if pos > headerLength {
-            put("\n", buf, &pos, cap)
+            put("\n", buf, &pos, fatalCap)
             writeAll(fd, buf, pos)
         }
     }

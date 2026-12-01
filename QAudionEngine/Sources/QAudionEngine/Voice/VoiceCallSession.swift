@@ -256,6 +256,11 @@ final class VoiceCallSession: @unchecked Sendable {
     private var releaseModels: (() -> Void)?
     /// The peer's announcements that arrived before the engine exists; replayed to it once it is built.
     private var pendingVcons: [(VoiceVcons, Int)] = []
+    /// What the tier moments that arrived before the engine exists came to: the one with the lowest tier (the first of them on a
+    /// tie) and the latest one. The engine keeps the lowest tier of every moment, so these two are replayed to it, in this order,
+    /// once it is built; no moment is lost however many arrive.
+    private var pendingMinTier: VoiceTierInput?
+    private var pendingLastTier: VoiceTierInput?
     /// The owner setting was off at the start of the call: nothing is processed, nothing is read or written.
     private var offForCall = false
 
@@ -338,10 +343,48 @@ final class VoiceCallSession: @unchecked Sendable {
     func reportTier(_ input: VoiceTierInput) {
         let now = clock()
         queue.async { [self] in
-            guard engine != nil, input != lastTierInput else { return }
+            // Diagnostic line (written only while diagnostic lines are on): the inputs of this moment and the tier they give.
+            process.emitCallLine(Self.tierLine(call: String(binding.callId.prefix(8)), input: input))
+            guard engine != nil else {
+                // The engine is built at media start; a moment that comes first is kept for it (the engine keeps the lowest tier of
+                // every moment, so none may be lost).
+                if !offForCall, !gaveUp, !isEnded {
+                    if let low = pendingMinTier {
+                        if VoiceTier.tier(input) < VoiceTier.tier(low) { pendingMinTier = input }
+                    } else {
+                        pendingMinTier = input
+                    }
+                    pendingLastTier = input
+                }
+                return
+            }
+            guard input != lastTierInput else { return }
             lastTierInput = input
             feed(.tier(atNs: stamped(now), input: input))
         }
+    }
+
+    /// `QA-VOICE v=1 ev=tierin ...`: words and numbers only, the first eight characters of the call id and nothing else.
+    static func tierLine(call: String, input i: VoiceTierInput) -> String {
+        let age: String
+        if i.keyAgeS < 0 {
+            age = "unk"
+        } else if i.keyAgeS < VoiceTier.minKeyAgeSeconds {
+            age = "young"
+        } else {
+            age = "ok"
+        }
+        var s = "QA-VOICE v=1 ev=tierin call=" + call
+        s += " t=" + String(VoiceTier.tier(i))
+        s += " pin=" + i.pinState.rawValue
+        s += " age=" + age
+        s += " leg=" + (i.viaLegacyRow ? "1" : "0")
+        s += " oob=" + (i.oobVerified ? "1" : "0")
+        s += " anom=" + (i.pinAnomaly ? "1" : "0")
+        s += " kc=" + (i.kcmacOk ? "1" : "0")
+        s += " held=" + (i.heldUnresolved ? "1" : "0")
+        s += " auth=" + i.authWord.rawValue.lowercased()
+        return s
     }
 
     /// The peer's announcement, opened and decoded. A withdrawal deletes the contact's record at once, also before the engine exists.
@@ -484,6 +527,8 @@ final class VoiceCallSession: @unchecked Sendable {
     /// The check does not run for this call: the tap stops at once, so no buffer is copied and nothing wakes the queue.
     private func giveUp() {
         gaveUp = true
+        pendingMinTier = nil
+        pendingLastTier = nil
         rxTap.stop()
     }
 
@@ -577,6 +622,15 @@ final class VoiceCallSession: @unchecked Sendable {
                 built.feed(.hold(atNs: stamped(now), held: true))
             }
             if cancel { built.requestPostCancel() }
+            var earlyTiers: [VoiceTierInput] = []
+            if let low = pendingMinTier { earlyTiers.append(low) }
+            if let last = pendingLastTier, last != pendingMinTier { earlyTiers.append(last) }
+            pendingMinTier = nil
+            pendingLastTier = nil
+            for input in earlyTiers where input != lastTierInput {
+                lastTierInput = input
+                built.feed(.tier(atNs: stamped(now), input: input))
+            }
             let early = pendingVcons
             pendingVcons = []
             for (v, wallS) in early { built.feed(.vcons(atNs: stamped(now), vcons: v, wallS: wallS)) }

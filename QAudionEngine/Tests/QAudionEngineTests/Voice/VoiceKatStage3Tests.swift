@@ -80,7 +80,7 @@ final class VoiceKatStage3Tests: XCTestCase {
         var intervals: [VoiceStatsInterval] = []
         let engine = VoiceFrontEnd(bundle: bundle, vad: StoredProbabilityVad(storedP))
         engine.onChunk = { records.append($0) }
-        engine.onWindow = { windows.append($0) }
+        engine.onWindow = { window, _ in windows.append(window) }
         engine.statsStream.intervalListener = { intervals.append($0) }
 
         // The whole call as one timeline by tap-clock time: at the same time RX blocks, then mute changes, then deliveries.
@@ -251,7 +251,7 @@ final class VoiceKatStage3Tests: XCTestCase {
         let chunkNs = doc["chunk_ns"].int64
         let holdNs = doc["reorder_hold_ns"].int64
         XCTAssertEqual(holdNs, 100_000_000)
-        XCTAssertEqual(doc["cases"].count, 76)
+        XCTAssertEqual(doc["cases"].count, 84)
         var lateCases = 0
 
         for testCase in doc["cases"].array {
@@ -331,7 +331,7 @@ final class VoiceKatStage3Tests: XCTestCase {
                 XCTAssertEqual(all[i].releaseNs, wantRelease[i], "case \(name): release_ns of chunk \(i)")
             }
         }
-        XCTAssertEqual(lateCases, 21, "the late cases of the vector")
+        XCTAssertEqual(lateCases, 23, "the late cases of the vector")
     }
 
     // MARK: window vector
@@ -346,7 +346,7 @@ final class VoiceKatStage3Tests: XCTestCase {
         for key in ["wb", "nb"] {
             sources[key] = try VoiceKat.floats(doc["sources"][key].string)
         }
-        XCTAssertEqual(doc["cases"].count, 7)
+        XCTAssertEqual(doc["cases"].count, 8)
 
         for testCase in doc["cases"].array {
             let name = testCase["name"].string
@@ -367,7 +367,7 @@ final class VoiceKatStage3Tests: XCTestCase {
             let track = VoiceStatsTrack(intervals: given, gates: constants.gates)
             let events = testCase["events"].array.map { $0["at_chunk"].int }.sorted()
 
-            let assembler = VoiceWindowAssembler(constants: constants, fbank: fbank)
+            let assembler = VoiceWindowAssembler(constants: constants, fbank: fbank, maxSpanMs: testCase["max_span_ms"].int)
             var windows: [VoiceWindowResult] = []
             var index = 0
             var epoch = 0

@@ -8,6 +8,7 @@
       "description": "One window per accumulator epoch (the epochs alternate hold, resume and route events, so the first window after each of them is observable). Each epoch is 60 non-speech chunks (label 0, p 0.02, the noise pool) and 128 speech chunks, and sets one thing apart from an all-pass window so that exactly one clause of the quality gates decides a flag; the names say which. The window flags are the stored expected output.",
       "n_chunks": 4710,
       "t0_ns": 3000000000000000,
+      "max_span_ms": 20000,
       "runs": [
         {"n": 60, "t0_ns": 3000000000000000, "label": 0, "p": 0.02, "P": 1e-06, "P_mul": 1.0, "clip": 0, "nin": 768, "excl": 0, "tx_unknown": 0, "conc_unknown": 0, "overdue": 0, "src": null, "src_chunk": 0},
         {"n": 128, "t0_ns": 3000001920000000, "label": 1, "p": 0.97, "P": 0.001001, "P_mul": 1.0, "clip": 0, "nin": 768, "excl": 0, "tx_unknown": 0, "conc_unknown": 0, "overdue": 0, "src": "wb", "src_chunk": 62},
@@ -797,6 +798,7 @@
       "description": "15 pool chunks (label 0, p 0.02, powers 1e-6 x (1 + i)): fewer than 16, so N stays at its initial 1e-9 and the window SNR is 10 log10((S - 1e-9) / 1e-9) = 60 (just below the clip).",
       "n_chunks": 143,
       "t0_ns": 3000000000000000,
+      "max_span_ms": 20000,
       "runs": [
         {"n": 1, "t0_ns": 3000000000000000, "label": 0, "p": 0.02, "P": 1e-06, "P_mul": 1.0, "clip": 0, "nin": 768, "excl": 0, "tx_unknown": 0, "conc_unknown": 0, "overdue": 0, "src": null, "src_chunk": 0},
         {"n": 1, "t0_ns": 3000000032000000, "label": 0, "p": 0.02, "P": 2e-06, "P_mul": 1.0, "clip": 0, "nin": 768, "excl": 0, "tx_unknown": 0, "conc_unknown": 0, "overdue": 0, "src": null, "src_chunk": 0},
@@ -855,6 +857,7 @@
       "description": "16 pool chunks with powers 1e-6 x (1 + i), i = 0..15: N is element floor(0.2 x 15) = 3 of the sorted powers, 4e-6.",
       "n_chunks": 144,
       "t0_ns": 3000000000000000,
+      "max_span_ms": 20000,
       "runs": [
         {"n": 1, "t0_ns": 3000000000000000, "label": 0, "p": 0.02, "P": 1e-06, "P_mul": 1.0, "clip": 0, "nin": 768, "excl": 0, "tx_unknown": 0, "conc_unknown": 0, "overdue": 0, "src": null, "src_chunk": 0},
         {"n": 1, "t0_ns": 3000000032000000, "label": 0, "p": 0.02, "P": 2e-06, "P_mul": 1.0, "clip": 0, "nin": 768, "excl": 0, "tx_unknown": 0, "conc_unknown": 0, "overdue": 0, "src": null, "src_chunk": 0},
@@ -914,6 +917,7 @@
       "description": "4 lead chunks with label 0, p = 0.14 (below the 0.15 limit: in the pool) and power 1e-9, and 16 with p 0.02 and power 2e-6: the pool has 20 chunks, N is element floor(0.2 x 19) = 3 of the sorted powers, 1e-9.",
       "n_chunks": 148,
       "t0_ns": 3000000000000000,
+      "max_span_ms": 20000,
       "runs": [
         {"n": 4, "t0_ns": 3000000000000000, "label": 0, "p": 0.14, "P": 1e-09, "P_mul": 1.0, "clip": 0, "nin": 768, "excl": 0, "tx_unknown": 0, "conc_unknown": 0, "overdue": 0, "src": null, "src_chunk": 0},
         {"n": 16, "t0_ns": 3000000128000000, "label": 0, "p": 0.02, "P": 2e-06, "P_mul": 1.0, "clip": 0, "nin": 768, "excl": 0, "tx_unknown": 0, "conc_unknown": 0, "overdue": 0, "src": null, "src_chunk": 0},
@@ -959,6 +963,7 @@
       "description": "8 lead chunks with label 0, p = 0.16 (above the 0.15 limit: not in the pool) and power 1e-9, and 16 with p 0.02 and power 2e-6: the pool has 16 chunks and N = 2e-6; with the p = 0.16 chunks in it N would be 1e-9.",
       "n_chunks": 152,
       "t0_ns": 3000000000000000,
+      "max_span_ms": 20000,
       "runs": [
         {"n": 8, "t0_ns": 3000000000000000, "label": 0, "p": 0.16, "P": 1e-09, "P_mul": 1.0, "clip": 0, "nin": 768, "excl": 0, "tx_unknown": 0, "conc_unknown": 0, "overdue": 0, "src": null, "src_chunk": 0},
         {"n": 16, "t0_ns": 3000000256000000, "label": 0, "p": 0.02, "P": 2e-06, "P_mul": 1.0, "clip": 0, "nin": 768, "excl": 0, "tx_unknown": 0, "conc_unknown": 0, "overdue": 0, "src": null, "src_chunk": 0},
@@ -1004,6 +1009,7 @@
       "description": "200 lead chunks whose power grows by 3 % per chunk, then the 128 window chunks: the window ends at chunk 327, so the pool is chunks 16 to 327 (the last 312), the lead chunks 16 to 199; N is element floor(0.2 x 183) = 36 of their sorted powers. Chunk 15 (one too many) or chunk 16 missing (one too few) changes N by 3 %.",
       "n_chunks": 328,
       "t0_ns": 3000000000000000,
+      "max_span_ms": 20000,
       "runs": [
         {"n": 200, "t0_ns": 3000000000000000, "label": 0, "p": 0.02, "P": 1e-09, "P_mul": 1.03, "clip": 0, "nin": 768, "excl": 0, "tx_unknown": 0, "conc_unknown": 0, "overdue": 0, "src": null, "src_chunk": 0},
         {"n": 128, "t0_ns": 3000006400000000, "label": 1, "p": 0.95, "P": 0.001, "P_mul": 1.0, "clip": 0, "nin": 768, "excl": 0, "tx_unknown": 0, "conc_unknown": 0, "overdue": 0, "src": "wb", "src_chunk": 62}
@@ -1048,6 +1054,7 @@
       "description": "The stale rule: before an accepted chunk is appended, if the oldest chunk not yet fully used by a cut window (accepted[hop x windows cut]) has a start time MORE than 20 s before the new chunk's, the accumulator is reset. Epoch 1: the second accepted chunk starts exactly 20 s after the first (not stale), the third 32 ms later (stale): the window starts at the third chunk. Epoch 2: the second accepted chunk starts 20 s and 1 ns after the first (stale): the window starts at the second chunk. Epoch 3: after window 0 is cut, the oldest pending chunk is accepted[64]; a chunk arrives 19.5 s after it (and 21.5 s after accepted[0]), so it is not stale, and every later chunk is 32 ms further away: the 17th chunk after the gap is the first more than 20 s after accepted[64], the accumulator is reset there and the next window starts at that chunk (a port that tests accepted[0] instead resets at the first chunk).",
       "n_chunks": 612,
       "t0_ns": 3000000000000000,
+      "max_span_ms": 20000,
       "runs": [
         {"n": 24, "t0_ns": 3000000000000000, "label": 0, "p": 0.02, "P": 1e-06, "P_mul": 1.0, "clip": 0, "nin": 768, "excl": 0, "tx_unknown": 0, "conc_unknown": 0, "overdue": 0, "src": null, "src_chunk": 0},
         {"n": 1, "t0_ns": 3000000768000000, "label": 1, "p": 0.97, "P": 0.001, "P_mul": 1.0, "clip": 0, "nin": 768, "excl": 0, "tx_unknown": 0, "conc_unknown": 0, "overdue": 0, "src": "wb", "src_chunk": 62},
@@ -1058,6 +1065,138 @@
         {"n": 24, "t0_ns": 3000053856000001, "label": 0, "p": 0.02, "P": 1e-06, "P_mul": 1.0, "clip": 0, "nin": 768, "excl": 0, "tx_unknown": 0, "conc_unknown": 0, "overdue": 0, "src": null, "src_chunk": 0},
         {"n": 128, "t0_ns": 3000054624000001, "label": 1, "p": 0.97, "P": 0.001, "P_mul": 1.0, "clip": 0, "nin": 768, "excl": 0, "tx_unknown": 0, "conc_unknown": 0, "overdue": 0, "src": "wb", "src_chunk": 62},
         {"n": 150, "t0_ns": 3000076172000001, "label": 1, "p": 0.97, "P": 0.001, "P_mul": 1.0, "clip": 0, "nin": 768, "excl": 0, "tx_unknown": 0, "conc_unknown": 0, "overdue": 0, "src": "wb", "src_chunk": 62}
+      ],
+      "events": [
+        {"kind": "route", "at_chunk": 0},
+        {"kind": "hold", "at_chunk": 155},
+        {"kind": "resume", "at_chunk": 310}
+      ],
+      "intervals": [],
+      "expected": {
+        "windows": [
+          {
+            "n": 0,
+            "epoch": 1,
+            "w": 0,
+            "disjoint": true,
+            "ranges": [
+              [26, 154]
+            ],
+            "first": 26,
+            "last": 153,
+            "mean_p": 0.97,
+            "noise_P": 1e-06,
+            "speech_P": 0.001,
+            "snr_db": 29.995654882259824,
+            "clip_frac": 0.0,
+            "plc": 0.0,
+            "plc_events": 0,
+            "stretch_events": 0,
+            "conc_unknown": false,
+            "tx_unknown": false,
+            "bw": 0.20273385166121255,
+            "nb": false,
+            "enroll": true,
+            "score": true,
+            "certain": true
+          },
+          {
+            "n": 1,
+            "epoch": 3,
+            "w": 0,
+            "disjoint": true,
+            "ranges": [
+              [180, 308]
+            ],
+            "first": 180,
+            "last": 307,
+            "mean_p": 0.97,
+            "noise_P": 1e-06,
+            "speech_P": 0.001,
+            "snr_db": 29.995654882259824,
+            "clip_frac": 0.0,
+            "plc": 0.0,
+            "plc_events": 0,
+            "stretch_events": 0,
+            "conc_unknown": false,
+            "tx_unknown": false,
+            "bw": 0.20940745920768417,
+            "nb": false,
+            "enroll": true,
+            "score": true,
+            "certain": true
+          },
+          {
+            "n": 2,
+            "epoch": 4,
+            "w": 0,
+            "disjoint": true,
+            "ranges": [
+              [334, 462]
+            ],
+            "first": 334,
+            "last": 461,
+            "mean_p": 0.97,
+            "noise_P": 1e-06,
+            "speech_P": 0.001,
+            "snr_db": 29.995654882259824,
+            "clip_frac": 0.0,
+            "plc": 0.0,
+            "plc_events": 0,
+            "stretch_events": 0,
+            "conc_unknown": false,
+            "tx_unknown": false,
+            "bw": 0.22346289837744562,
+            "nb": false,
+            "enroll": true,
+            "score": true,
+            "certain": true
+          },
+          {
+            "n": 3,
+            "epoch": 5,
+            "w": 0,
+            "disjoint": true,
+            "ranges": [
+              [478, 606]
+            ],
+            "first": 478,
+            "last": 605,
+            "mean_p": 0.97,
+            "noise_P": 1e-06,
+            "speech_P": 0.001,
+            "snr_db": 29.995654882259824,
+            "clip_frac": 0.0,
+            "plc": 0.0,
+            "plc_events": 0,
+            "stretch_events": 0,
+            "conc_unknown": false,
+            "tx_unknown": false,
+            "bw": 0.2612331673579058,
+            "nb": false,
+            "enroll": true,
+            "score": true,
+            "certain": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "stale_rule_verify",
+      "description": "The stale rule of the VERIFY stream (the accumulator of window.verify_max_span_ms, bundle v1.1: the same rule with 45 s): before an accepted chunk is appended, if the oldest chunk not yet fully used by a cut window (accepted[hop x windows cut]) has a start time MORE than 45 s before the new chunk's, the accumulator is reset. Epoch 1: the second accepted chunk starts exactly 45 s after the first (not stale), the third 32 ms later (stale): the window starts at the third chunk. Epoch 2: the second accepted chunk starts 45 s and 1 ns after the first (stale): the window starts at the second chunk. Epoch 3: after window 0 is cut, the oldest pending chunk is accepted[64]; a chunk arrives 44.5 s after it (and 46.5 s after accepted[0]), so it is not stale, and every later chunk is 32 ms further away: the 17th chunk after the gap is the first more than 45 s after accepted[64], the accumulator is reset there and the next window starts at that chunk (a port that tests accepted[0] instead resets at the first chunk).",
+      "n_chunks": 612,
+      "t0_ns": 3000000000000000,
+      "max_span_ms": 45000,
+      "runs": [
+        {"n": 24, "t0_ns": 3000000000000000, "label": 0, "p": 0.02, "P": 1e-06, "P_mul": 1.0, "clip": 0, "nin": 768, "excl": 0, "tx_unknown": 0, "conc_unknown": 0, "overdue": 0, "src": null, "src_chunk": 0},
+        {"n": 1, "t0_ns": 3000000768000000, "label": 1, "p": 0.97, "P": 0.001, "P_mul": 1.0, "clip": 0, "nin": 768, "excl": 0, "tx_unknown": 0, "conc_unknown": 0, "overdue": 0, "src": "wb", "src_chunk": 62},
+        {"n": 130, "t0_ns": 3000045768000000, "label": 1, "p": 0.97, "P": 0.001, "P_mul": 1.0, "clip": 0, "nin": 768, "excl": 0, "tx_unknown": 0, "conc_unknown": 0, "overdue": 0, "src": "wb", "src_chunk": 63},
+        {"n": 24, "t0_ns": 3000051928000000, "label": 0, "p": 0.02, "P": 1e-06, "P_mul": 1.0, "clip": 0, "nin": 768, "excl": 0, "tx_unknown": 0, "conc_unknown": 0, "overdue": 0, "src": null, "src_chunk": 0},
+        {"n": 1, "t0_ns": 3000052696000000, "label": 1, "p": 0.97, "P": 0.001, "P_mul": 1.0, "clip": 0, "nin": 768, "excl": 0, "tx_unknown": 0, "conc_unknown": 0, "overdue": 0, "src": "wb", "src_chunk": 62},
+        {"n": 130, "t0_ns": 3000097696000001, "label": 1, "p": 0.97, "P": 0.001, "P_mul": 1.0, "clip": 0, "nin": 768, "excl": 0, "tx_unknown": 0, "conc_unknown": 0, "overdue": 0, "src": "wb", "src_chunk": 63},
+        {"n": 24, "t0_ns": 3000103856000001, "label": 0, "p": 0.02, "P": 1e-06, "P_mul": 1.0, "clip": 0, "nin": 768, "excl": 0, "tx_unknown": 0, "conc_unknown": 0, "overdue": 0, "src": null, "src_chunk": 0},
+        {"n": 128, "t0_ns": 3000104624000001, "label": 1, "p": 0.97, "P": 0.001, "P_mul": 1.0, "clip": 0, "nin": 768, "excl": 0, "tx_unknown": 0, "conc_unknown": 0, "overdue": 0, "src": "wb", "src_chunk": 62},
+        {"n": 150, "t0_ns": 3000151172000001, "label": 1, "p": 0.97, "P": 0.001, "P_mul": 1.0, "clip": 0, "nin": 768, "excl": 0, "tx_unknown": 0, "conc_unknown": 0, "overdue": 0, "src": "wb", "src_chunk": 62}
       ],
       "events": [
         {"kind": "route", "at_chunk": 0},
