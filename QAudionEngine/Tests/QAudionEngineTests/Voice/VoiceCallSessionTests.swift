@@ -41,6 +41,8 @@ final class VoiceCallSessionTests: XCTestCase {
         var wipeFails = false
         var staleUpdates = 0
         var staleReads = 0
+        /// When set, the write of the end of a call fails with it (a store that cannot be written).
+        var updateError: Error?
         /// The signed-in account as the fake store sees it; nil: nobody is signed in.
         var account: String? = "acct-1"
         var threadsWereBackground = true
@@ -113,6 +115,7 @@ final class VoiceCallSessionTests: XCTestCase {
                 staleUpdates += 1
                 throw VoiceStaleCall()
             }
+            if let updateError { throw updateError }
             _ = try body(record)
             updates.append(contactId)
         }
@@ -979,7 +982,7 @@ final class VoiceCallSessionTests: XCTestCase {
         XCTAssertEqual(session.withEngine { $0?.tier }, 0, "sticky: it never goes back up in the same call")
     }
 
-    func testATierMomentBeforeTheEngineExistsIsNotAnInputOfTheCall() throws {
+    func testATierMomentBeforeTheEngineExistsDoesNotBuildIt() throws {
         VoiceFeature.setProvider { true }
         let fake = try services()
         let process = processWithMemoryCounters(fake)
@@ -987,6 +990,163 @@ final class VoiceCallSessionTests: XCTestCase {
         session.reportTier(tierInput())
         session.queue.sync {}
         XCTAssertNil(session.withEngine { $0 })
+    }
+
+    func testTierMomentsThatComeBeforeTheEngineAreReplayedToItInOrderAndTheLowestSticks() throws {
+        VoiceFeature.setProvider { true }
+        let fake = try services()
+        let process = processWithMemoryCounters(fake)
+        let (session, _) = makeSession(fake, process)
+        // The host reports the protection of the call before the media start builds the engine.
+        session.reportTier(tierInput(keyAgeS: 3_600))
+        session.reportTier(tierInput(keyAgeS: 3_600)) // the same input again is not kept twice
+        session.reportTier(tierInput())
+        session.queue.sync {}
+        XCTAssertNil(session.withEngine { $0 })
+        session.mediaStart()
+        session.queue.sync {}
+        XCTAssertEqual(session.withEngine { $0?.tier }, 0, "the young key of the first moment was not lost")
+    }
+
+    func testAnEarlyTierMomentThatIsTierOneGivesTierOneOnceTheEngineStarts() throws {
+        VoiceFeature.setProvider { true }
+        let fake = try services()
+        let process = processWithMemoryCounters(fake)
+        let (session, _) = makeSession(fake, process)
+        session.reportTier(tierInput())
+        session.mediaStart()
+        session.queue.sync {}
+        XCTAssertEqual(session.withEngine { $0?.tier }, 1)
+    }
+
+    func testTierMomentsOfACheckThatGaveUpAreNotKept() throws {
+        VoiceFeature.setProvider { true }
+        let fake = try services()
+        fake.account = nil // nobody is signed in: the check gives up at the media start
+        let process = processWithMemoryCounters(fake)
+        let (session, _) = makeSession(fake, process)
+        session.reportTier(tierInput())
+        session.mediaStart()
+        session.queue.sync {}
+        XCTAssertNil(session.withEngine { $0 })
+        session.reportTier(tierInput(keyAgeS: 3_600))
+        session.queue.sync {}
+        XCTAssertNil(session.withEngine { $0 })
+    }
+
+    func testManyEarlyTierMomentsKeepTheLowestTierOfThemAll() throws {
+        VoiceFeature.setProvider { true }
+        let fake = try services()
+        let process = processWithMemoryCounters(fake)
+        let (session, _) = makeSession(fake, process)
+        // Far more moments than any buffer would hold, and the one with the young key comes late among them.
+        for i in 0..<100 { session.reportTier(tierInput(keyAgeS: 90_000 + i)) }
+        session.reportTier(tierInput(keyAgeS: 3_600))
+        for i in 0..<100 { session.reportTier(tierInput(keyAgeS: 91_000 + i)) }
+        session.mediaStart()
+        session.queue.sync {}
+        XCTAssertEqual(session.withEngine { $0?.tier }, 0, "the lowest tier of every moment, however many came first")
+    }
+
+    func testManyEarlyTierMomentsOfTierOneGiveTierOne() throws {
+        VoiceFeature.setProvider { true }
+        let fake = try services()
+        let process = processWithMemoryCounters(fake)
+        let (session, _) = makeSession(fake, process)
+        for i in 0..<100 { session.reportTier(tierInput(keyAgeS: 90_000 + i)) }
+        session.mediaStart()
+        session.queue.sync {}
+        XCTAssertEqual(session.withEngine { $0?.tier }, 1)
+    }
+
+    // MARK: the inputs of each tier moment (diagnostic line)
+
+    func testTheTierLineNamesEveryInputWithWordsAndNumbersOnly() {
+        var input = tierInput(keyAgeS: 3_600)
+        XCTAssertEqual(VoiceCallSession.tierLine(call: "3113ad26", input: input),
+                       "QA-VOICE v=1 ev=tierin call=3113ad26 t=0 pin=pinned age=young leg=0 oob=0 anom=0 kc=1 held=0 auth=h")
+        input = tierInput(keyAgeS: -1, device: false)
+        XCTAssertEqual(VoiceCallSession.tierLine(call: "3113ad26", input: input),
+                       "QA-VOICE v=1 ev=tierin call=3113ad26 t=0 pin=pinned age=unk leg=1 oob=0 anom=0 kc=1 held=0 auth=h")
+        XCTAssertTrue(VoiceCallSession.tierLine(call: "3113ad26", input: tierInput()).contains(" t=1 pin=pinned age=ok "))
+        input = VoiceTierInput(pinState: .identityChanged, keyAgeS: 90_000, viaLegacyRow: false, oobVerified: true,
+                               pinAnomaly: true, kcmacOk: false, heldUnresolved: true, authWord: .noWord)
+        XCTAssertEqual(VoiceCallSession.tierLine(call: "3113ad26", input: input),
+                       "QA-VOICE v=1 ev=tierin call=3113ad26 t=0 pin=identity_changed age=ok leg=0 oob=1 anom=1 kc=0 held=1 auth=none")
+        input.authWord = .c
+        XCTAssertTrue(VoiceCallSession.tierLine(call: "3113ad26", input: input).hasSuffix(" auth=c"))
+    }
+
+    func testEveryTierMomentWritesItsLineWhileDiagnosticLinesAreOnAndNoneWhenOff() throws {
+        VoiceFeature.setProvider { true }
+        let fake = try services()
+        let process = processWithMemoryCounters(fake)
+        var lines: [String] = []
+        var diag = true
+        process.setLogging(sink: { lines.append($0) }, diagLinesEnabled: { diag })
+        let session = try XCTUnwrap(process.beginCall(binding()))
+        session.reportTier(tierInput(keyAgeS: 3_600)) // before the engine
+        session.mediaStart()
+        session.queue.sync {}
+        session.reportTier(tierInput(keyAgeS: -1, device: false)) // after the engine
+        session.reportTier(tierInput(keyAgeS: -1, device: false)) // the same input again still has its line
+        session.queue.sync {}
+        let tierLines = lines.filter { $0.contains("ev=tierin") }
+        XCTAssertEqual(tierLines.count, 3)
+        XCTAssertEqual(tierLines.first,
+                       "QA-VOICE v=1 ev=tierin call=11111111 t=0 pin=pinned age=young leg=0 oob=0 anom=0 kc=1 held=0 auth=h")
+        XCTAssertTrue(tierLines[1].contains("age=unk leg=1"))
+        diag = false
+        session.reportTier(tierInput())
+        session.queue.sync {}
+        XCTAssertEqual(lines.filter { $0.contains("ev=tierin") }.count, 3, "no flag: no line")
+    }
+
+    // MARK: the store of the end of a call
+
+    func testAWriteThatFailsAtTheEndOfACallWritesAStoreFailLine() throws {
+        VoiceFeature.setProvider { true }
+        let fake = try services()
+        fake.updateError = VoiceStoreError(.io, "disk")
+        let process = processWithMemoryCounters(fake)
+        var lines: [String] = []
+        process.setLogging(sink: { lines.append($0) }, diagLinesEnabled: { true })
+        let session = try XCTUnwrap(process.beginCall(binding()))
+        session.mediaStart()
+        session.queue.sync {}
+        session.callEnded()
+        session.queue.sync {}
+        XCTAssertTrue(lines.contains("QA-VOICE v=1 ev=store call=11111111 op=write res=fail why=-"), lines.joined(separator: "\n"))
+    }
+
+    func testAWriteRefusedBecauseTheCallIsStaleIsNotAFailure() throws {
+        VoiceFeature.setProvider { true }
+        let fake = try services()
+        let process = processWithMemoryCounters(fake)
+        var lines: [String] = []
+        process.setLogging(sink: { lines.append($0) }, diagLinesEnabled: { true })
+        let session = try XCTUnwrap(process.beginCall(binding()))
+        session.mediaStart()
+        session.queue.sync {}
+        fake.account = "acct-2"
+        session.callEnded()
+        session.queue.sync {}
+        XCTAssertTrue(lines.contains("QA-VOICE v=1 ev=store call=11111111 op=write res=stale why=-"))
+        XCTAssertFalse(lines.contains { $0.contains("res=fail") })
+    }
+
+    func testAWriteThatWorksWritesNoStoreLine() throws {
+        VoiceFeature.setProvider { true }
+        let fake = try services()
+        let process = processWithMemoryCounters(fake)
+        var lines: [String] = []
+        process.setLogging(sink: { lines.append($0) }, diagLinesEnabled: { true })
+        let session = try XCTUnwrap(process.beginCall(binding()))
+        session.mediaStart()
+        session.queue.sync {}
+        session.callEnded()
+        session.queue.sync {}
+        XCTAssertFalse(lines.contains { $0.contains("ev=store") && $0.contains("op=write") })
     }
 
     func testTheEngineOfEachCallGetsTheDeviceOfThatCallAndANextCallWithoutOneGetsNone() throws {

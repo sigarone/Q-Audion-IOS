@@ -29,7 +29,13 @@ struct VoiceChunkRecord {
 /// One 128-chunk window with its measurements and flags.
 struct VoiceWindowResult {
     var n: Int
+    /// The assembler's own counter of epoch changes and age resets. Not the epoch the engine compares (that is the first chunk's).
     var epoch: Int
+    /// The stream that cut it: "s" strict, "v" verify (set by the engine).
+    var stream: String = "s"
+    /// The serial under which the embedder is asked for the window: `n` for the scored stream, 100000 + `n` for a window of the
+    /// strict stream of a verifying call that is embedded on its own.
+    var ekey: Int = 0
     var w: Int
     var disjoint: Bool
     /// Half-open runs [first, end) of chunk indices.
@@ -80,12 +86,13 @@ final class VoiceWindowAssembler {
     private var noisePower = 1e-9
     private var recent: [Recent] = []
 
-    init(constants: VoiceConstants, fbank: VoiceFbank) {
+    /// `maxSpanMs`: the age rule of this accumulator (the strict one by default; the verify stream passes its own).
+    init(constants: VoiceConstants, fbank: VoiceFbank, maxSpanMs: Int? = nil) {
         self.constants = constants
         self.fbank = fbank
         self.chunksPerWindow = constants.window.chunks
         self.hop = constants.window.hopChunks
-        self.maxSpanNs = Int64(constants.window.maxSpanMs) * 1_000_000
+        self.maxSpanNs = Int64(maxSpanMs ?? constants.window.maxSpanMs) * 1_000_000
     }
 
     /// Feeds the next chunk record (all chunks, in index order). Returns the window it completes, if any.

@@ -41,7 +41,7 @@ final class VoiceFrontEndTests: XCTestCase {
     private func makeFrontEnd(_ vad: VoiceVadModel, _ out: Collected) throws -> VoiceFrontEnd {
         let engine = VoiceFrontEnd(bundle: try VoiceKat.bundle(), vad: vad)
         engine.onChunk = { out.chunks.append($0) }
-        engine.onWindow = { out.windows.append($0) }
+        engine.onWindow = { window, _ in out.windows.append(window) }
         return engine
     }
 

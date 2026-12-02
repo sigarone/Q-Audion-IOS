@@ -1,5 +1,28 @@
 [
   {
+    "version": "1.0.1308",
+    "notes": {
+      "it": [
+        "Le segnalazioni inviate senza rete restano sul telefono e partono da sole appena torna la connessione"
+      ],
+      "en": [
+        "Reports sent while offline stay on the phone and go out on their own as soon as the connection is back"
+      ],
+      "de": [
+        "Meldungen ohne Netz bleiben auf dem Telefon und werden automatisch gesendet, sobald die Verbindung zurück ist"
+      ],
+      "es": [
+        "Los reportes enviados sin conexión se quedan en el teléfono y salen solos en cuanto vuelve la red"
+      ],
+      "fr": [
+        "Les signalements envoyés hors ligne restent sur le téléphone et partent tout seuls dès que la connexion revient"
+      ],
+      "pt-BR": [
+        "Os relatórios enviados sem conexão ficam no telefone e saem sozinhos assim que a conexão voltar"
+      ]
+    }
+  },
+  {
     "version": "1.0.1307",
     "notes": {
       "it": [

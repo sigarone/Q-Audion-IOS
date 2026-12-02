@@ -1525,7 +1525,7 @@ _RE_LIVE_FULL = re.compile(
 )
 
 
-# CONTACT-VOICE CHECK LINES (call / stdout tags): the eleven shapes of the QA-VOICE family (QAudionEngine VoiceEngine,
+# CONTACT-VOICE CHECK LINES (call / stdout tags): the twelve shapes of the QA-VOICE family (QAudionEngine VoiceEngine,
 # VoiceDailyCounters). Every value is a fixed word or a number from a closed range; the call is the first eight characters of the
 # call id (or "-"), and no line has a contact, a name, a number of the user, a score, a LLR or a threshold. The generic gate gives
 # bare words a budget of zero, so each shape is accepted by the whole-line match only: one extra word, a value outside its set or
@@ -1535,6 +1535,9 @@ _VOICE_CALL = r"call=[0-9a-f]{8}"
 _VOICE_STATE = r"(?:chk|match|diff|nover|lrn|chg|off)"
 _VOICE_CSTATE = r"(?:none|lrn|prov|enr|ref)"
 _VOICE_N4 = r"[0-9]{1,4}"
+# txa / txz of ev=end: thousandths, 0 to 1000; txm / txf: whole dBFS, 0 down to -120 (negative integers).
+_VOICE_PERMILLE = r"(?:[0-9]{1,3}|1000)"
+_VOICE_DBFS = r"(?:0|-(?:[1-9][0-9]?|1[01][0-9]|120))"
 _RE_VOICE_FULL = re.compile(
     r"\AQA-VOICE v=1 ev=(?:"
     r"day calls=" + _VOICE_N4 + r" off=" + _VOICE_N4 + r" match=" + _VOICE_N4 + r" chk=" + _VOICE_N4 + r" nover=" + _VOICE_N4
@@ -1558,9 +1561,62 @@ _RE_VOICE_FULL = re.compile(
     + r" rdt=" + _VOICE_N4 + r" rnb=" + _VOICE_N4 + r" rmix=" + _VOICE_N4 + r" rskip=" + _VOICE_N4 + r" rown=" + _VOICE_N4
     + r" margin=[0-4] sc=(?:[0-9]|-) cov=[01] newdev=[01] emb50=" + _VOICE_N4 + r" emb95=" + _VOICE_N4 + r" vad95=[0-9]{1,3}"
     r" route=(?:ear|spk|bt|wired|car|unk)"
-    r"|perf " + _VOICE_CALL + r" nw=" + _VOICE_N4 + r" emb50=[0-9]{1,6} emb95=[0-9]{1,6} embmax=[0-9]{1,6} vn=[0-9]{1,6}"
+    r" txa=" + _VOICE_PERMILLE + r" txz=" + _VOICE_PERMILLE + r" txm=" + _VOICE_DBFS + r" txf=" + _VOICE_DBFS
+    + r"|perf " + _VOICE_CALL + r" nw=" + _VOICE_N4 + r" emb50=[0-9]{1,6} emb95=[0-9]{1,6} embmax=[0-9]{1,6} vn=[0-9]{1,6}"
     r" vad50=[0-9]{1,6} vad95=[0-9]{1,6} vadmax=[0-9]{1,6} mem=[0-9]{1,5} bat0=(?:[0-9]{1,3}|-) bat1=(?:[0-9]{1,3}|-)"
     r" th0=[0-3] th1=[0-3] qos=(?:ui|init|dflt|util|bg|unsp) dev=[A-Za-z0-9,]{1,20}"
+    r"|tierin " + _VOICE_CALL + r" t=[012] pin=(?:pinned|unpinned|identity_changed|unresolved) age=(?:unk|young|ok)"
+    r" leg=[01] oob=[01] anom=[01] kc=[01] held=[01] auth=(?:h|c|none)"
+    r")\Z"
+)
+
+
+# CRASH LINES (call / stdout tags): what the app prints about a crash of the previous run. Two families, both built by
+# QAudionEngine from numbers and closed words only. `[MetricKit] ...`: the thread list of a crash diagnostic
+# (MetricKitCrashStackFormatter: the header, one `bin` line per binary, one `thread` line and up to four frame lines per
+# thread, the exception name and class, the memory region kind). `[Crash] ...`: the record of the signal handler
+# (RawCrashReport.logLines: begin, rec, img, fr, fatal, ctx, end). A frame is `<binary> + <decimal offset>`; no line has a
+# hexadecimal address, a path, a message of the Swift runtime or a name of a person. The prefix `[CrashReporter]` is not used
+# because the redactors turn it into a blob mask. The generic gate cannot read these lines (bare words, a binary name of 16
+# characters is a blob), so they are accepted by the whole-line match only: one extra word, a value outside its set or any
+# suffix and the line goes through the ordinary gates as before. Pinned by test_ship_ios_crash_vocab.py.
+_CRASH_NAME = r"(?:[A-Za-z0-9_-]{1,18}|\?)"
+_CRASH_UUID = r"(?:[0-9A-F]{8}\.[0-9A-F]{4}\.[0-9A-F]{4}\.[0-9A-F]{4}\.[0-9A-F]{12}|\?)"
+_RE_CRASH_FULL = re.compile(
+    r"\A(?:"
+    r"\[MetricKit\] (?:"
+    r"crash threads total=[0-9]{1,4} attributed=(?:[0-9]{1,4}|none) attributed_count=[0-9]{1,4} chosen=[0-9]{1,4}"
+    r" pick=(?:first|attributed) shown=[0-9]{1,4}"
+    r"|bin " + _CRASH_NAME + r" uuid=" + _CRASH_UUID
+    + r"|thread [0-9]{1,4} attr=[01] frames=[0-9]{1,5} shown=[0-9]{1,3}(?: empty=1)?"
+    r"|t[0-9]{1,4} f[0-9]{1,3} " + _CRASH_NAME + r" \+ -?[0-9]{1,12}"
+    r"|crash reason exc " + _CRASH_NAME + r" cls " + _CRASH_NAME
+    + r"|crash vm kind=" + _CRASH_NAME + r" prot=(?:[r-][w-][x-]/[r-][w-][x-]|-)"
+    r")"
+    r"|\[Crash\] (?:begin|end|unparsed bytes=[0-9]{1,9}"
+    r"|rec app_ver=[0-9A-Za-z._-]{1,32} sig=[0-9]{1,3} name=SIG(?:ABRT|SEGV|BUS|ILL|FPE|TRAP|\?) main=[01]"
+    r" tid=[0-9]{1,20} tname=[A-Za-z0-9_.-]{1,19} ts=[0-9]{1,12} frames=[0-9]{1,3}"
+    r"|img " + _CRASH_NAME + r" uuid=" + _CRASH_UUID
+    + r"|fr [0-9]{1,3} (?:" + _CRASH_NAME + r" \+ [0-9]{1,12}|\?)"
+    r"|fatal at=(?:-|[A-Za-z0-9_+-]{1,19}\.swift:[0-9]{1,6}) why=(?:index|nil|dupkey|overflow|cast|precond|other)"
+    r"|ctx in_call=[01] native=[01](?: role=[a-z]{1,8})?(?: call8=[0-9a-f]{4,8})? phase=[a-z_]{1,16}"
+    r")"
+    r")\Z"
+)
+
+# BUG REPORT QUEUE LINES (bugreport tag): why a report was held, dropped or kept, and what the queue on disk did
+# (BugReporter, BugReportDiskQueue). Words and numbers of closed sets only. Whole-line match. Pinned by
+# test_ship_ios_crash_vocab.py.
+_BUGREPORT_TAG_PREFIXES = ("bugreport",)
+_RE_BUGREPORT_FULL = re.compile(
+    r"\A(?:"
+    r"report held why=(?:no_config|no_url|no_token) attempt=[0-9]{1,3}"
+    r"|report dropped why=(?:bad_url|assemble|consent|rejected|key|age|attempts|overflow|disk|account) trig=(?:manual|auto|abuse)"
+    r"|report kept why=session total=[0-9]{1,3}"
+    r"|queue saved n=[0-9]{1,2} kb=[0-9]{1,6}"
+    r"|queue restored n=[0-9]{1,2} dropped=[0-9]{1,2}"
+    r"|queue read deferred why=locked n=[0-9]{1,2}"
+    r"|queue disk fail=(?:write|read|remove)"
     r")\Z"
 )
 
@@ -1582,7 +1638,9 @@ def _is_closed_grammar_line(tag, norm_body):
                     or _RE_PQBACKFILL_FULL.match(norm_body)
                     or _RE_LIVE_FULL.match(norm_body) or _RE_SHIELD_FULL.match(norm_body)
                     or _RE_SESSIONBIND_FULL.match(norm_body) or _RE_CHATREKEY_FULL.match(norm_body)
-                    or _RE_VOICE_FULL.match(norm_body))
+                    or _RE_VOICE_FULL.match(norm_body) or _RE_CRASH_FULL.match(norm_body))
+    if t.startswith(_BUGREPORT_TAG_PREFIXES):
+        return bool(_RE_BUGREPORT_FULL.match(norm_body))
     return False
 
 
