@@ -11872,6 +11872,7 @@ final class AppState: ObservableObject {
                       let bound = impl.getActiveCallId()?.lowercased(), bound == answerEnvelopeCallId.lowercased(),
                       self.senderDeviceIdByCallId[bound] == nil else { return }
                 self.voiceDeviceBinding.noteAnswerSender(callId: bound, deviceId: answerSenderDeviceId)
+                self.reportVoiceTierMoment()
             }
             if let pc = peerCaps, !pc.isEmpty {
                 DispatchQueue.main.async { [weak self] in
@@ -16840,6 +16841,7 @@ final class AppState: ObservableObject {
         // as a cross-check (two different devices for one call leave the device unknown).
         voiceDeviceBinding.bind(callId: parsed.callId, deviceId: senderDeviceId)
         voiceDeviceBinding.noteAccept(callId: parsed.callId, deviceId: envelopeSenderDeviceId)
+        reportVoiceTierMoment() // the accept may be what reveals the answering device: a new moment of the tier
         let sendOpaqueRaw: (String) async throws -> Void = { [weak self] wireString in
             guard let provider = await MainActor.run(body: { self?.liveProvider }) else { return }
             let payload = wireString.data(using: .utf8) ?? Data()
@@ -22825,9 +22827,7 @@ final class AppState: ObservableObject {
             tStartS: Int(startS), utcOffsetS: TimeZone.current.secondsFromGMT(),
             held: callService.isLocalHeld || callService.peerOnHold) else { return false }
         voiceCheckStartedCallId = callId
-        voiceTierCall = VoiceTierCall(
-            callId: callId, peerId: contactId, deviceId: deviceId, startS: startS,
-            fromAnswer: voiceDeviceBinding.isFromAnswerSender(forCall: callId))
+        voiceTierCall = VoiceTierCall(callId: callId, peerId: contactId, startS: startS)
         reportVoiceTierMoment()
         startVoiceVcons(callId: callId, peerId: contactId, controller: controller)
         return true
@@ -22904,14 +22904,12 @@ final class AppState: ObservableObject {
         (webRtcController as? QAudionWebRtcCallController)?.voiceWasHim()
     }
 
-    /// What the voice check keeps of the call for the tier: the call, its peer, the device THIS call is bound to, and its start.
+    /// What the voice check keeps of the call for the tier: the call, its peer and its start. The device is read from
+    /// `voiceDeviceBinding` at every moment, because an outgoing call learns it after the check has started.
     private struct VoiceTierCall {
         let callId: String
         let peerId: String
-        let deviceId: String?
         let startS: Int64
-        /// The device comes from the `call_answer` of an outgoing call: its pin row counts only for the key this call verified.
-        let fromAnswer: Bool
     }
 
     private var voiceTierCall: VoiceTierCall?
@@ -22930,13 +22928,22 @@ final class AppState: ObservableObject {
         let auth = callIdentityAuth
         let protection = callPqProtection
         let selfUserId = AppState.currentUserIdSnapshot
+        let binding = voiceDeviceBinding
         DispatchQueue.global(qos: .utility).async {
             let store = PeerIdentityPinStore()
-            var trust: VoiceTierTrust?
-            if let device = call.deviceId,
-               let key = store.exactPinnedKey(contactId: call.peerId, deviceId: device) {
-                let pinnedAtS = store.pinnedAt(contactId: call.peerId, deviceId: device).map { Int64($0.timeIntervalSince1970.rounded(.up)) }
+            let resolved = VoiceTierInputs.deviceAndTrust(callId: call.callId, binding: binding, auth: auth) { device, fromAnswer in
+                // The device that answered an outgoing call has no pin of its own until this call writes it, for exactly the key
+                // that this call verified (the handshake of a caller pins under the bare peer id).
                 let contact = ContactsStore().load().first(where: { $0.userId == call.peerId })
+                if fromAnswer, case .authenticated(let authCallId, let authKey) = auth, authCallId.lowercased() == call.callId.lowercased(),
+                   VoiceTierInputs.shouldPinAnsweredDevice(
+                       barePinned: store.pinnedKey(contactId: call.peerId), authKey: authKey,
+                       existingExact: store.exactPinnedKey(contactId: call.peerId, deviceId: device),
+                       changePending: contact?.identityChangePendingAtMs != nil) {
+                    store.pinExactIfAbsent(contactId: call.peerId, deviceId: device, ed25519Pub: authKey)
+                }
+                guard let key = store.exactPinnedKey(contactId: call.peerId, deviceId: device) else { return nil }
+                let pinnedAtS = store.pinnedAt(contactId: call.peerId, deviceId: device).map { Int64($0.timeIntervalSince1970.rounded(.up)) }
                 var outOfBand = false
                 if let contact, contact.isVerified, VoiceTierInputs.isOutOfBand(method: contact.verificationMethod),
                    let recorded = contact.verifiedFingerprintHex, !recorded.isEmpty,
@@ -22946,15 +22953,12 @@ final class AppState: ObservableObject {
                        selfUserId: selfUserId, selfIdentityKey: selfKey, peerUserId: call.peerId, peerIdentityKey: key) {
                     outOfBand = current == recorded
                 }
-                trust = VoiceTierTrust(
+                return VoiceTierTrust(
                     pinnedKey: key, pinnedAtS: pinnedAtS, pendingChange: contact?.identityChangePendingAtMs != nil,
                     oobVerified: outOfBand)
             }
-            if call.fromAnswer {
-                trust = VoiceTierInputs.rowForAnsweredDevice(trust, auth: auth, callId: call.callId)
-            }
             controller.voiceReportTier(
-                callId: call.callId, peerDeviceId: call.deviceId, trust: trust, auth: auth, protection: protection,
+                callId: call.callId, peerDeviceId: resolved.deviceId, trust: resolved.trust, auth: auth, protection: protection,
                 kcmacOk: true, callStartS: call.startS)
         }
     }
