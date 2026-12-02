@@ -99,6 +99,29 @@ public enum VoiceTierInputs {
         return trust
     }
 
+    /// Whether the key that an outgoing call authenticated may be written as the pin of the device that answered. Only when the
+    /// pin that the call's handshake checked (the bare one) is that same key or there was none, the contact has no identity change
+    /// waiting, and the device has no pin yet. A rotation that the handshake refused to adopt leaves the bare pin on the old key and
+    /// is therefore never written here.
+    public static func shouldPinAnsweredDevice(barePinned: Data?, authKey: Data, existingExact: Data?, changePending: Bool) -> Bool {
+        guard existingExact == nil, !changePending else { return false }
+        return barePinned == nil || barePinned == authKey
+    }
+
+    /// The device and the trust row of one moment, read from the binding AT THE MOMENT (never from a copy taken when the check
+    /// started: on an outgoing call the accept message that confirms the answering device arrives after that). `loadRow` gets the
+    /// device and whether it comes from the `call_answer`; a row of such a device counts only for the key this call verified.
+    public static func deviceAndTrust(
+        callId: String, binding: VoiceDeviceBinding, auth: CallIdentityAuth,
+        loadRow: (_ deviceId: String, _ fromAnswer: Bool) -> VoiceTierTrust?
+    ) -> (deviceId: String?, trust: VoiceTierTrust?) {
+        guard let device = binding.device(forCall: callId), !device.trimmingCharacters(in: .whitespaces).isEmpty else { return (nil, nil) }
+        let fromAnswer = binding.isFromAnswerSender(forCall: callId)
+        var trust = loadRow(device, fromAnswer)
+        if fromAnswer { trust = rowForAnsweredDevice(trust, auth: auth, callId: callId) }
+        return (device, trust)
+    }
+
     /// The device that THIS call is bound to, from the stash that holds a device id per call id (the id of the call that stamped
     /// it). Never a value that belongs to the peer or to another call: a call whose own entry is missing or blank has no device
     /// (tier 0), whatever an earlier call from the same peer left behind.

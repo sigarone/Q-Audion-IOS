@@ -341,6 +341,20 @@ public final class PeerIdentityPinStore {
         #endif
     }
 
+    /// Writes the pin of EXACTLY `(contactId, deviceId)` when there is none yet, for a key that a call has just authenticated for
+    /// that device. Never replaces a pin, never reads or writes the legacy bare-`contactId` item. True when the pin now holds `key`.
+    @discardableResult
+    public func pinExactIfAbsent(contactId: String, deviceId: String, ed25519Pub: Data) -> Bool {
+        #if canImport(Security)
+        guard !contactId.isEmpty, !deviceId.isEmpty, Ed25519IdentityKeyPolicy.isAcceptable(ed25519Pub) else { return false }
+        let account = Self.account(contactId, deviceId)
+        if let existing = rawPinnedKey(account: account) { return existing == ed25519Pub }
+        return addPin(account: account, key: ed25519Pub) == errSecSuccess
+        #else
+        return false
+        #endif
+    }
+
     // MARK: - Pinned-at time
 
     // The only two places that write a pin to the Keychain. Both stamp the pinned-at time into `kSecAttrGeneric`, so no path that
