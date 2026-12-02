@@ -53,7 +53,9 @@ final class VoiceStage11EngineTests: XCTestCase {
         }
 
         func embed(window: VoiceWindowResult) throws -> VoiceEmbedding? {
-            guard let e = script[window.n] else { throw ScriptedFailure() }
+            // `ekey`: the serial of the window for the embedder (the strict-stream windows of a verifying call that are embedded on
+            // their own have 100000 + n).
+            guard let e = script[window.ekey] else { throw ScriptedFailure() }
             if case .bool(true) = e["fail"] { throw ScriptedFailure() }
             return VoiceEmbedding(raw: VoiceStateKat.row(rows, e["row"].int), costNs: e["cost_ns"].int64)
         }
@@ -122,7 +124,7 @@ final class VoiceStage11EngineTests: XCTestCase {
 
     func testTheFileIsTheBundlesAndTheStubVectorsAreAllThere() throws {
         let env = try environment()
-        XCTAssertEqual(env.s11["cases"].count, 66)
+        XCTAssertEqual(env.s11["cases"].count, 73)
         XCTAssertEqual(env.s11["vector_rows"].int * VoiceStateKat.dim, env.rows.count)
         XCTAssertEqual(env.s11["zeros_samples"].int, 800_000)
     }
@@ -130,7 +132,7 @@ final class VoiceStage11EngineTests: XCTestCase {
     func testEveryCallOfEveryCaseGivesTheStoredOutputs() throws {
         let env = try environment()
         let cases = env.s11["cases"].array
-        XCTAssertEqual(cases.count, 66)
+        XCTAssertEqual(cases.count, 73)
         var calls = 0
         var windows = 0
         for c in cases {
@@ -178,7 +180,7 @@ final class VoiceStage11EngineTests: XCTestCase {
         let run = try runCall(config, call, try startRecord(call, nil, env), VoiceCpuBudget(cpu: config.engine.cpu), env) { engine, item in
             if case .callEnd = item { engine.requestPostCancel() }
         }
-        for w in run.recorder.windows {
+        for w in run.recorder.windows where w.onScoredStream {
             let stored = want.first { $0["n"].int == w.n }?["fate"].string
             XCTAssertEqual(w.fate?.rawValue, post.contains(w.n) ? "dropped_cancelled" : stored, "window \(w.n)")
         }
@@ -254,6 +256,9 @@ final class VoiceStage11EngineTests: XCTestCase {
         engine.feed(.mediaStart(atNs: tMedia, tNs: tMedia, tierInput: tierInput(call["tier_input"])))
         for item in try items(call, env) {
             before?(engine, item)
+            // The strict stream's list of a verifying call is the windows cut since the LAST media start (the reference starts it
+            // again at each one); the scored list keeps all.
+            if case .mediaStart = item { recorder.windows.removeAll { !$0.onScoredStream } }
             engine.feed(item)
         }
         engine.close()
@@ -331,10 +336,18 @@ final class VoiceStage11EngineTests: XCTestCase {
         let eng = run.engine
         let rec = run.recorder
         // the window list: integers, flags, fate and instants exact; the stage 3 floats relative 1e-4; l_c absolute 1e-3
+        // The windows list is the scored stream's; a verifying call also has the strict stream's windows.
+        let scored = rec.windows.filter { $0.onScoredStream }
+        let strict = rec.windows.filter { !$0.onScoredStream }
         let ww = want["windows"].array
-        XCTAssertEqual(rec.windows.count, ww.count, "\(label): number of windows")
-        if rec.windows.count == ww.count {
-            for i in ww.indices { assertWindow("\(label) window \(i)", ww[i], rec.windows[i]) }
+        XCTAssertEqual(scored.count, ww.count, "\(label): number of windows")
+        if scored.count == ww.count {
+            for i in ww.indices { assertWindow("\(label) window \(i)", ww[i], scored[i]) }
+        }
+        let sw = want["strict_windows"].isNull ? [] : want["strict_windows"].array
+        XCTAssertEqual(strict.count, sw.count, "\(label): number of strict windows")
+        if strict.count == sw.count {
+            for i in sw.indices { assertWindow("\(label) strict window \(i)", sw[i], strict[i]) }
         }
         let skips = want["skips"]
         XCTAssertEqual(eng.skipCounts.blocks, skips["blocks"].int, "\(label): skips.blocks")
@@ -424,6 +437,7 @@ final class VoiceStage11EngineTests: XCTestCase {
         XCTAssertEqual(g.stretchEvents, w["stretch_events"].int, "\(at): stretch_events")
         XCTAssertEqual(g.routeClass, w["route_class"].int, "\(at): route_class")
         XCTAssertEqual(g.fate?.rawValue, w["fate"].string, "\(at): fate")
+        XCTAssertEqual(g.stream, w["stream"].string, "\(at): stream")
         XCTAssertEqual(g.tCutNs, w["t_cut_ns"].int64, "\(at): t_cut_ns")
         let floats: [(String, Double)] = [
             ("mean_p", g.meanP), ("speech_P", g.speechP), ("noise_P", g.noiseP), ("snr_db", g.snrDb), ("clip_frac", g.clipFrac),

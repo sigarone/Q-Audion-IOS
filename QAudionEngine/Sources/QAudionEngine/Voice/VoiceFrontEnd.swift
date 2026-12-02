@@ -38,8 +38,9 @@ final class VoiceFrontEnd {
 
     /// Called for every chunk once its label and flags are final, in index order.
     var onChunk: ((VoiceChunkRecord) -> Void)?
-    /// Called for every window, right after the chunk that completes it.
-    var onWindow: ((VoiceWindowResult) -> Void)?
+    /// Called for every window, right after the chunk that completes it: the verify stream's first, then the strict one (with the
+    /// verify window that was cut at the same chunk as its twin candidate, nil when there is none).
+    var onWindow: ((VoiceWindowResult, VoiceWindowResult?) -> Void)?
     /// Called for every chunk that was made (its VAD call succeeded), before its label or flags are known, in index order:
     /// the index, the end of the chunk on the tap clock, and the accumulator epoch it was made in.
     var onChunkCreated: ((Int, Int64, Int) -> Void)?
@@ -52,6 +53,8 @@ final class VoiceFrontEnd {
     private let labeller: VoiceLabeller
     private let stats: VoiceStatsStream
     private let assembler: VoiceWindowAssembler
+    /// The verify accumulator (a longer age rule), only in a call that verifies; nil otherwise.
+    private let verifyAssembler: VoiceWindowAssembler?
     private let externalStats: Bool
 
     private var epoch = 0
@@ -60,7 +63,9 @@ final class VoiceFrontEnd {
     private var ended = false
     private var pending: [Pending] = []
 
-    init(constants: VoiceConstants, tables: VoiceFbankTables, vad: VoiceVadModel, externalStats: Bool = false) {
+    /// `verifyMaxSpanMs`: when given, a second accumulator with that age rule runs over the same chunks (a call that verifies).
+    init(constants: VoiceConstants, tables: VoiceFbankTables, vad: VoiceVadModel, externalStats: Bool = false,
+         verifyMaxSpanMs: Int? = nil) {
         self.chunker = VoiceChunker(constants: constants)
         self.vad = vad
         self.labeller = VoiceLabeller(config: constants.vad)
@@ -69,6 +74,12 @@ final class VoiceFrontEnd {
             constants: constants,
             fbank: VoiceFbank(tables: tables, constants: constants.fbank)
         )
+        if let span = verifyMaxSpanMs {
+            self.verifyAssembler = VoiceWindowAssembler(
+                constants: constants, fbank: VoiceFbank(tables: tables, constants: constants.fbank), maxSpanMs: span)
+        } else {
+            self.verifyAssembler = nil
+        }
         self.externalStats = externalStats
     }
 
@@ -233,6 +244,7 @@ final class VoiceFrontEnd {
         inactive = true
         pending.removeAll()
         assembler.discard()
+        verifyAssembler?.discard()
         labeller.resetState(nextIndex: chunker.nextIndex)
     }
 
@@ -293,8 +305,16 @@ final class VoiceFrontEnd {
             pending.removeFirst()
             let record = makeRecord(head, label: label, flags: flags)
             onChunk?(record)
-            if let window = assembler.push(record) {
-                onWindow?(window)
+            // The verify accumulator first: its numbering is the single stream's of bundle v1.
+            var verifyWindow = verifyAssembler?.push(record)
+            verifyWindow?.stream = "v"
+            var strictWindow = assembler.push(record)
+            strictWindow?.stream = "s"
+            if let window = verifyWindow {
+                onWindow?(window, nil)
+            }
+            if let window = strictWindow {
+                onWindow?(window, verifyWindow)
             }
         }
     }

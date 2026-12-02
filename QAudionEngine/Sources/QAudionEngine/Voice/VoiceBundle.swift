@@ -15,9 +15,9 @@ struct VoiceBundlePins: Equatable {
     let fbankTablesSha256: String
     let vadSha256: String
 
-    /// Bundle v1. The same values are pinned in the Android app and, for `MANIFEST.sha256`, in `voice-bundle-lock.yml`.
+    /// Bundle v1.1 (constants_version 2; the other three files are those of v1). The same values are pinned in the Android app and, for `MANIFEST.sha256`, in `voice-bundle-lock.yml`.
     static let v1 = VoiceBundlePins(
-        constantsSha256: "2c770415ca8980d4906a203396edd32e5fb6053d2ad9e3a1e489e5bc3b3c8ebb",
+        constantsSha256: "d4af2aa37fb477ea3fb0a5bdf7fcadae0cab131321f71caf247cd6d66c10b785",
         cohortSha256: "2f5264fe70cb6b5c257c5ae805bb790e9bd28346548b30cf95832aae4068751e",
         fbankTablesSha256: "5a0751f6fa9f9c6119f8aaa98bb1f108aa4e941febe1bd455c3763d33f948d21",
         vadSha256: "7ed98ddbad84ccac4cd0aeb3099049280713df825c610a8ed34543318f1b2c49"
@@ -62,7 +62,10 @@ struct VoiceConstants: Decodable {
     struct Window: Decodable {
         let chunks: Int
         let hopChunks: Int
+        /// The age rule of the strict accumulator (20 s).
         let maxSpanMs: Int
+        /// The age rule of the verify accumulator; nil in a bundle without it (the strict rule is used).
+        let verifyMaxSpanMs: Int?
     }
 
     struct Fbank: Decodable {
@@ -116,6 +119,10 @@ struct VoiceConstants: Decodable {
             let preMsCap: Double
             let remoteMarginMs: Double
             let postMs: Int
+            /// An interval below this level is digital silence; nil: the first-version rule.
+            let silenceDbfs: Double?
+            /// The floor never rises above this level; nil: the first-version rule.
+            let floorCapDbfs: Double?
         }
 
         struct Stats: Decodable {

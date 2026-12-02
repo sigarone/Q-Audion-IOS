@@ -146,6 +146,12 @@ final class VoiceStatsStream {
     private var floorDb: Double?
     private var floorLow: Double?
     private var floorTainted = false
+    // What ev=end says about the TX side: counted over the known intervals when each is built (one that is marked unknown later
+    // is not taken back), and the level of every one of them, for the median.
+    private var txKnownCount = 0
+    private var txActiveCount = 0
+    private var txZeroCount = 0
+    private var txLevels: [Double] = []
 
     /// The built intervals that a waiting chunk can still reach, in build order, with the chunk queries.
     private var track: VoiceStatsTrack
@@ -449,6 +455,9 @@ final class VoiceStatsStream {
             }
         }
         mutes.insert(VoiceMute(tNs: tNs, muted: muted), at: low)
+        // A muted interval no longer moves the floor, so an interval that was built without this change may have raised it: from
+        // here the TX test reads the lowest floor any feed can have, as after a late RX block.
+        if v11 { floorTainted = true }
         let next: Int64? = low + 1 < mutes.count ? mutes[low + 1].tNs : nil
         for i in 0..<track.intervals.count {
             let iv = track.intervals[i]
@@ -633,19 +642,59 @@ final class VoiceStatsStream {
         iv.pTx = d.txDurationS > 0 ? d.txEnergy / d.txDurationS : 0.0
         let pdb = 10.0 * log10(max(iv.pTx, Self.txPowerFloor))
         let dt = Double(b.arriveNs - a.arriveNs) / 1e9
-        var level: Double
-        if let current = floorDb {
-            level = pdb < current ? pdb : current + tx.riseDbPerS * dt
+        let muted = mutedWhole(start: start, end: end)
+        iv.muted = muted
+        let zero = v11 && pdb < (tx.silenceDbfs ?? Self.defaultSilenceDbfs)
+        txKnownCount += 1
+        txLevels.append(pdb)
+        if zero { txZeroCount += 1 }
+        // With a silence bound, a muted or silent interval never moves the floor and is never active; without one the rule of
+        // the first version holds (every known interval moves the floor).
+        let counts = !v11 || (!muted && !zero)
+        if counts {
+            var level: Double
+            if let current = floorDb {
+                level = pdb < current - (v11 ? Self.floorTieDb : 0.0) ? pdb : current + tx.riseDbPerS * dt
+            } else {
+                level = pdb
+            }
+            if v11, let cap = tx.floorCapDbfs { level = min(level, cap) }
+            floorDb = level
+            if floorTainted {
+                level = floorLow ?? level // a late RX block or mute change was seen: the lowest floor any feed can have
+            }
+            iv.txActive = !muted && pdb >= level + tx.marginDb && pdb >= tx.floorDbfs
         } else {
-            level = pdb
+            iv.txActive = false
         }
-        floorDb = level
-        if floorTainted {
-            level = floorLow ?? level // a late RX block was seen: the lowest floor any feed can have
-        }
-        iv.muted = mutedWhole(start: start, end: end)
-        iv.txActive = !iv.muted && pdb >= level + tx.marginDb && pdb >= tx.floorDbfs
+        if iv.txActive { txActiveCount += 1 }
         return iv
+    }
+
+    private static let defaultSilenceDbfs = -80.0
+
+    /// Bundle v1.1: the floor falls to a level only when it is lower by more than this (dB), so that the last bit of log10 never
+    /// decides between two levels that differ by less. A code constant, not a bundle key; the lowest floor keeps the exact comparison.
+    static let floorTieDb = 1e-5
+
+    /// Bundle v1.1: both keys are there and the new floor rule is on; a bundle without them has the rule of the first version.
+    private var v11: Bool { tx.silenceDbfs != nil && tx.floorCapDbfs != nil }
+
+    /// What ev=end says about the TX side: `txa` and `txz` in thousandths of the known intervals, `txm` the median level and
+    /// `txf` the floor after the last interval, both in whole dBFS (half up, clamped to [-120, 0]). Zeros and -120 without a
+    /// known interval.
+    var txEndStats: (active: Int, zero: Int, median: Int, floor: Int) {
+        let n = txKnownCount
+        if n == 0 { return (0, 0, -120, -120) }
+        let sorted = txLevels.sorted()
+        let median = Self.wholeDbfs(sorted[(n - 1) / 2])
+        let floor = floorDb.map { Self.wholeDbfs($0) } ?? -120
+        return (1000 * txActiveCount / n, 1000 * txZeroCount / n, median, floor)
+    }
+
+    private static func wholeDbfs(_ x: Double) -> Int {
+        let r = (x + 0.5).rounded(.down)
+        return Int(min(max(r, -120.0), 0.0))
     }
 
     /// The lowest floor that any feed can have: the TX floor chain over EVERY interval with counters, known or not, in which
@@ -654,8 +703,12 @@ final class VoiceStatsStream {
     private func lowerFloor(_ a: VoiceStatsSnapshot, _ b: VoiceStatsSnapshot, _ d: VoiceCounterDeltas) {
         let power = d.txDurationS > 0 ? d.txEnergy / d.txDurationS : 0.0
         let pdb = 10.0 * log10(max(power, Self.txPowerFloor))
+        // Digital silence never lowers it; a muted interval may (the safe side).
+        if v11, let silence = tx.silenceDbfs, pdb < silence { return }
         if let current = floorLow, pdb >= current {
             floorLow = current + min(tx.riseDbPerS * (Double(b.arriveNs - a.arriveNs) / 1e9), 0.0)
+        } else if floorLow == nil, v11, let cap = tx.floorCapDbfs {
+            floorLow = min(pdb, cap)
         } else {
             floorLow = pdb
         }

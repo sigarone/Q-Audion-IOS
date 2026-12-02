@@ -1,6 +1,6 @@
 {
   "schema": "voice.constants",
-  "constants_version": 1,
+  "constants_version": 2,
   "frontend_version": 1,
   "display": {"differs": false, "change": false},
   "model": {"embedder_file": "campplus_sv_voxceleb_16k.onnx", "embedder_sha256": "357a834f702b80161e5b981182c038e18553c1f2ca752ed6cec2052365d4129b", "vad_file": "silero_vad_16k_op15.onnx", "vad_sha256": "7ed98ddbad84ccac4cd0aeb3099049280713df825c610a8ed34543318f1b2c49", "vad_tag": "v6.2.3"},
@@ -25,7 +25,7 @@
     }
   },
   "vad": {"chunk": 512, "context": 64, "on": 0.5, "off": 0.35, "noise_p": 0.15, "fill_gap_chunks": 9, "min_speech_chunks": 8, "lookahead_chunks": 17, "skip_start_chunks": 62},
-  "window": {"chunks": 128, "hop_chunks": 64, "max_span_ms": 20000},
+  "window": {"chunks": 128, "hop_chunks": 64, "max_span_ms": 20000, "verify_max_span_ms": 45000},
   "fbank": {
     "frame_length": 400,
     "frame_shift": 160,
@@ -55,7 +55,7 @@
       "percentile": 0.2,
       "clip": [-10.0, 60.0]
     },
-    "tx": {"rise_db_per_s": 0.5, "margin_db": 12.0, "floor_dbfs": -50.0, "pre_ms_floor": 1000, "pre_ms_cap": 2500, "remote_margin_ms": 300, "post_ms": 100},
+    "tx": {"rise_db_per_s": 0.5, "margin_db": 12.0, "floor_dbfs": -50.0, "pre_ms_floor": 1000, "pre_ms_cap": 2500, "remote_margin_ms": 300, "post_ms": 100, "silence_dbfs": -80.0, "floor_cap_dbfs": -55.0},
     "stats": {"poll_ms": 1000, "widen_ms": 100, "late_ms": 1500, "cache_ms": 50, "span_ms": 2600, "tx_span_ms": 1750, "rx_rate_hz": 48000, "tap_lag_ms": 20, "tap_tol_ms": 20, "overdue_ms": 5500},
     "beta_nb": -7.0
   },
@@ -92,5 +92,5 @@
   "refresh": {"neg_streak": 3, "min_windows": 3, "gate_frac_min": 0.5, "gap_days": 365, "reprompt_days": 30},
   "retention_days": 730,
   "cpu": {"budget_total_core": 0.3, "window_s": 30, "max_pending": 3, "post_call_max_s": 10},
-  "status": {"resampler": "measured", "vad": "default", "window": "default", "fbank": "measured", "gates": "default", "gates.stats.overdue_ms": "derived", "cohort": "fitted", "qmf": "fitted", "evidence": "partly fitted", "call_local": "fitted", "conditions": "partly fitted", "enroll": "partly fitted", "update": "partly fitted", "refresh": "default", "retention_days": "default", "cpu": "default", "call_local.m_min": "default", "call_local.max_block": "default", "call_local.neg_min": "default", "call_local.q6": "default", "call_local.q7": "default", "call_local.t_change": "default", "call_local.tail_slope": "fitted, call-local gate not met", "conditions.route_groups": "default", "conditions.tau_slot_anchor": "fitted", "enroll.delta_jk": "fitted", "enroll.tau_loo": "fitted", "enroll.tau_sess": "fitted", "enroll.tau_win": "fitted", "evidence.delta_new": "fitted", "evidence.m_min": "fitted", "evidence.max_block": "fitted", "evidence.neg_min": "fitted", "evidence.t_differs": "fitted", "evidence.t_match": "fitted", "evidence.tail_slope": "fitted", "gates.beta_nb": "default", "gates.enroll.plc_events_max": "checked", "update.rho_min": "fitted", "qmf.q7": "fitted"}
+  "status": {"resampler": "measured", "vad": "default", "window": "default", "fbank": "measured", "gates": "default", "gates.stats.overdue_ms": "derived", "cohort": "fitted", "qmf": "fitted", "evidence": "partly fitted", "call_local": "fitted", "conditions": "partly fitted", "enroll": "partly fitted", "update": "partly fitted", "refresh": "default", "retention_days": "default", "cpu": "default", "call_local.m_min": "default", "call_local.max_block": "default", "call_local.neg_min": "default", "call_local.q6": "default", "call_local.q7": "default", "call_local.t_change": "default", "call_local.tail_slope": "fitted, call-local gate not met", "conditions.route_groups": "default", "conditions.tau_slot_anchor": "fitted", "enroll.delta_jk": "fitted", "enroll.tau_loo": "fitted", "enroll.tau_sess": "fitted", "enroll.tau_win": "fitted", "evidence.delta_new": "fitted", "evidence.m_min": "fitted", "evidence.max_block": "fitted", "evidence.neg_min": "fitted", "evidence.t_differs": "fitted", "evidence.t_match": "fitted", "evidence.tail_slope": "fitted", "gates.beta_nb": "default", "gates.enroll.plc_events_max": "checked", "update.rho_min": "fitted", "qmf.q7": "fitted", "gates.tx.silence_dbfs": "derived", "gates.tx.floor_cap_dbfs": "derived", "window.verify_max_span_ms": "fitted"}
 }
