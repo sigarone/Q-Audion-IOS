@@ -1,5 +1,28 @@
 [
   {
+    "version": "1.0.1309",
+    "notes": {
+      "it": [
+        "Chiamate in uscita più affidabili"
+      ],
+      "en": [
+        "More reliable outgoing calls"
+      ],
+      "de": [
+        "Zuverlässigere ausgehende Anrufe"
+      ],
+      "es": [
+        "Llamadas salientes más fiables"
+      ],
+      "fr": [
+        "Appels sortants plus fiables"
+      ],
+      "pt-BR": [
+        "Chamadas realizadas mais confiáveis"
+      ]
+    }
+  },
+  {
     "version": "1.0.1308",
     "notes": {
       "it": [
