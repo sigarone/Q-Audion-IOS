@@ -55,6 +55,45 @@ public enum EarbudPairTranscript {
         lexLess(selfEid, peerEid)
     }
 
+    // MARK: - SAS words of a pairing
+
+    /// Bytes of `pair_id` the words are drawn from: 3 bytes per word, `SasConstants.wordCount` words.
+    public static let sasEntropyBytes = 3 * SasConstants.wordCount
+
+    public static func sasWords(pairId: Data) -> [String]? {
+        guard pairId.count == 32 else { return nil }
+        let b = [UInt8](pairId)
+        let size = PgpSasWordList.words.count
+        var words: [String] = []
+        words.reserveCapacity(SasConstants.wordCount)
+        for i in 0..<SasConstants.wordCount {
+            let hi = Int(b[3 * i])
+            let mid = Int(b[3 * i + 1])
+            let lo = Int(b[3 * i + 2])
+            let idx = ((hi << 16) | (mid << 8) | lo) % size
+            words.append(PgpSasWordList.words[idx])
+        }
+        return words
+    }
+
+    public static func sasFingerprint(pairId: Data) -> String? {
+        guard pairId.count == 32 else { return nil }
+        let hex = [UInt8](pairId.prefix(8)).map { String(format: "%02x", $0) }.joined()
+        return hex
+    }
+
+    public static func sasFingerprintDisplay(pairId: Data) -> String? {
+        guard let hex = sasFingerprint(pairId: pairId) else { return nil }
+        var groups: [String] = []
+        var start = hex.startIndex
+        while start < hex.endIndex {
+            let end = hex.index(start, offsetBy: 4, limitedBy: hex.endIndex) ?? hex.endIndex
+            groups.append(String(hex[start..<end]))
+            start = end
+        }
+        return groups.joined(separator: " ")
+    }
+
     /// Unsigned-lexicographic less-than for two Data values (byte-by-byte, first difference decides).
     private static func lexLess(_ a: Data, _ b: Data) -> Bool {
         for (x, y) in zip(a, b) {

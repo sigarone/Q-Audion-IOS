@@ -23,7 +23,6 @@ import Foundation
 ///
 /// ## Timeouts
 ///   PAIR_BEGIN write + PAIR_RESP read : 60 s
-///   PAIR_FIN write                    : 10 s
 public final class EarbudPairingRelay {
 
     // MARK: - Result
@@ -34,19 +33,43 @@ public final class EarbudPairingRelay {
         /// caller should publish it so the INITIATOR phone can complete Stage-2.
         case success(pairId: Data, ctEe: Data? = nil)
         /// Transient failure — retry after reconnection or fresh attestation.
-        case `defer`(reason: String)
+        case `defer`(reason: String, pairRespCached: Bool = false)
+        case sasRejected(pairId: Data)
+
+        public var needsFreshLink: Bool {
+            switch self {
+            case .success:
+                return false
+            case .defer(_, let pairRespCached):
+                return pairRespCached
+            case .sasRejected:
+                return true
+            }
+        }
     }
 
     // MARK: - Private constants
 
     private static let pairingTimeoutNS: UInt64 = 60 * 1_000_000_000
-    private static let finTimeoutNS: UInt64 = 10 * 1_000_000_000
+
+    /// How long the person has to compare the words and answer before the pairing is aborted.
+    public static let sasConfirmTimeoutDefault: TimeInterval = 120
+
+    public static let finTimeoutDefault: TimeInterval = 10
 
     // MARK: - Init
 
     private let gatt: EarbudPairingGattProxy
+    private let sasConfirmTimeoutNS: UInt64
+    private let finTimeoutNS: UInt64
 
-    public init(gatt: EarbudPairingGattProxy) { self.gatt = gatt }
+    public init(gatt: EarbudPairingGattProxy,
+                sasConfirmTimeout: TimeInterval = EarbudPairingRelay.sasConfirmTimeoutDefault,
+                finTimeout: TimeInterval = EarbudPairingRelay.finTimeoutDefault) {
+        self.gatt = gatt
+        self.sasConfirmTimeoutNS = UInt64(max(0, sasConfirmTimeout) * 1_000_000_000)
+        self.finTimeoutNS = UInt64(max(0, finTimeout) * 1_000_000_000)
+    }
 
     // MARK: - Public API
 
@@ -59,16 +82,10 @@ public final class EarbudPairingRelay {
     ///   - ownPkSe:    OTHER earbud's SE pk (32 B) relayed by other phone
     ///   - ownMaterial: OTHER earbud's material (1568 B): pk_pq on first call; ct_ee on second
     ///   - ownEid:     SHA-256(ownPkSe) (32 B)
-    ///   - isConfirmed: CL-5.3 SAS gate — called with `computedPairId` before PAIR_FIN is
-    ///                  sent. Must return true for the ceremony to complete. The default
-    ///                  `{ _ in true }` skips the gate (use for dev/diag only). Production
-    ///                  callers pass `{ SasVerificationStore.shared.isEarbudPairConfirmed(pairId: $0) }`.
-    ///                  EarbudPairingRelay lives in QAudionEngine (no app-layer imports), so
-    ///                  the store dependency is injected via this closure rather than directly.
     public func pairWithPeer(
         peerPkSe: Data, peerMaterial: Data, peerEid: Data,
         ownPkSe: Data, ownMaterial: Data, ownEid: Data,
-        isConfirmed: @escaping (Data) -> Bool = { _ in true }
+        isConfirmed: @escaping @Sendable (Data) async -> Bool
     ) async -> PairResult {
         guard gatt.isConnected else { return .defer(reason: "earbud_not_connected") }
 
@@ -85,18 +102,17 @@ public final class EarbudPairingRelay {
             return .defer(reason: "pair_begin_failed:\(error)")
         }
 
-        // c6: read PAIR_RESP (4 × 408 B)
         let pairRespData: Data
         do {
             pairRespData = try await withThrowingTimeout(nanoseconds: Self.pairingTimeoutNS) { [gatt] in
                 try await gatt.readPairResp()
             }
         } catch {
-            return .defer(reason: "pair_resp_error:\(error)")
+            return .defer(reason: "pair_resp_error:\(error)", pairRespCached: true)
         }
 
         guard let resp = EarbudPairGatt.parsePairResp(pairRespData) else {
-            return .defer(reason: "pair_resp_parse_failed")
+            return .defer(reason: "pair_resp_parse_failed", pairRespCached: true)
         }
 
         // Role: INITIATOR = lex-lesser eid (unsigned byte comparison, Swift UInt8)
@@ -113,22 +129,17 @@ public final class EarbudPairingRelay {
         let confirm = EarbudPairGatt.buildPairFin(
             pairId: computedPairId, eidI: eidI, eidR: eidR, sha256CtEe: sha256CtEe)
 
-        // CL-5.3 — SAS gate: require out-of-band user confirmation before PAIR_FIN.
-        // pair_id binds both earbud identities + ct_ee; a relay-MITM who swaps ct_ee
-        // would produce a different pair_id and therefore fail this check.
-        // The `isConfirmed` closure is injected by the caller; production callers pass
-        // SasVerificationStore.isEarbudPairConfirmed; dev/diag passes `{ _ in true }`.
-        guard isConfirmed(computedPairId) else {
-            return .defer(reason: "sas_not_confirmed_for_pair_id:\(computedPairId.prefix(4).map { String(format: "%02x", $0) }.joined())…")
+        let confirmed = await waitForConfirmation(pairId: computedPairId, isConfirmed: isConfirmed)
+        guard confirmed else {
+            return .sasRejected(pairId: computedPairId)
         }
 
-        // c7: write PAIR_FIN (32 B confirm hash)
         do {
-            try await withThrowingTimeout(nanoseconds: Self.finTimeoutNS) { [gatt] in
+            try await withCancellationAtDeadline(nanoseconds: finTimeoutNS) { [gatt] in
                 try await gatt.writePairFin(confirm)
             }
         } catch {
-            return .defer(reason: "pair_fin_failed:\(error)")
+            return .defer(reason: "pair_fin_failed:\(error)", pairRespCached: true)
         }
 
         // Pass ctEe only when connected earbud was RESPONDER (selfIsInitiator=true →
@@ -136,9 +147,64 @@ public final class EarbudPairingRelay {
         let ctEeOut: Data? = selfIsInitiator ? ctEe : nil
         return .success(pairId: computedPairId, ctEe: ctEeOut)
     }
+
+    // MARK: - SAS gate
+
+    private func waitForConfirmation(
+        pairId: Data,
+        isConfirmed: @escaping @Sendable (Data) async -> Bool
+    ) async -> Bool {
+        let timeoutNS = sasConfirmTimeoutNS
+        return await withTaskGroup(of: Bool.self) { group in
+            group.addTask { await isConfirmed(pairId) }
+            group.addTask {
+                do {
+                    try await Task.sleep(nanoseconds: timeoutNS)
+                } catch {
+                    return false   // cancelled because the answer came first: ignored
+                }
+                return false       // timed out: not confirmed
+            }
+            let first = await group.next() ?? false
+            group.cancelAll()
+            return first
+        }
+    }
 }
 
-// MARK: - Timeout helper
+// MARK: - Timeout helpers
+
+private enum DeadlineOutcome<T: Sendable>: Sendable {
+    case finished(T)
+    case deadline
+}
+
+private func withCancellationAtDeadline<T: Sendable>(
+    nanoseconds: UInt64,
+    operation: @escaping @Sendable () async throws -> T
+) async throws -> T {
+    try await withThrowingTaskGroup(of: DeadlineOutcome<T>.self) { group in
+        group.addTask {
+            let value = try await operation()
+            return .finished(value)
+        }
+        group.addTask {
+            // A cancelled sleep (the operation finished first, or the caller was cancelled) ends this child too.
+            try? await Task.sleep(nanoseconds: nanoseconds)
+            return .deadline
+        }
+        while let outcome = try await group.next() {
+            switch outcome {
+            case .finished(let value):
+                group.cancelAll()
+                return value
+            case .deadline:
+                group.cancelAll()   // withdraws the operation if it still waits; one that has started goes on
+            }
+        }
+        throw CancellationError()
+    }
+}
 
 private func withThrowingTimeout<T: Sendable>(
     nanoseconds: UInt64,
