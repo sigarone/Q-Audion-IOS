@@ -24,6 +24,17 @@ public enum EarbudKeyImportFragmenter {
     /// firmware KEYIMPORT_POP_INPUTS_LEN — the body length (16+16+32+16).
     public static let popInputsBodyLen = 80
 
+    public static func writeFrames(pkg: Data, popInputs: Data?, maxWriteLength: Int) -> [Data]? {
+        guard maxWriteLength >= 3 else { return nil }
+        var frames: [Data] = []
+        if let pop = popInputs {
+            guard pop.count <= maxWriteLength else { return nil }
+            frames.append(pop)
+        }
+        frames.append(contentsOf: fragment(pkg, mtuPayload: maxWriteLength - 2))
+        return frames
+    }
+
     public static func fragment(_ pkg: Data, mtuPayload: Int) -> [Data] {
         precondition(mtuPayload > 0, "mtuPayload must be positive")
         var frames: [Data] = []

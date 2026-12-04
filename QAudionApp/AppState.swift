@@ -4184,6 +4184,12 @@ final class AppState: ObservableObject {
         UserDefaults.standard.set(identifier.uuidString,
                                   forKey: "qaudion_paired_earbud_uuid")
     }
+
+    /// The identifier remembered by rememberEarbudIdentifier, nil until an earbud was connected once.
+    static func rememberedEarbudIdentifier() -> UUID? {
+        guard let stored = UserDefaults.standard.string(forKey: "qaudion_paired_earbud_uuid") else { return nil }
+        return UUID(uuidString: stored)
+    }
     #endif
 
     /// Phase-0 §6 — keeps a periodic KMS sweep running in the background.
@@ -15888,7 +15894,11 @@ final class AppState: ObservableObject {
             // earbudRelay — skip", no ack, nothing stored), exactly what the relay does in a
             // store build today, where nothing ever connects the proxy to an earbud.
             #if QAUDION_EARBUD
-            let relay: EarbudAckPopRelay? = EarbudAckPopRelay(gatt: earbudGattProxy)
+            let earbudProxy = earbudGattProxy
+            let rememberedEarbud = AppState.rememberedEarbudIdentifier()
+            let relay: EarbudAckPopRelay? = EarbudAckPopRelay(gatt: earbudProxy, prepareLink: {
+                await earbudProxy.reconnect(to: rememberedEarbud, timeout: 12)
+            })
             #else
             let relay: EarbudAckPopRelay? = nil
             #endif

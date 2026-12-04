@@ -14,8 +14,12 @@ import Foundation
 public final class EarbudAckPopRelay {
 
     private let gatt: EarbudKeyGattProxy
+    private let prepareLink: (@Sendable () async -> Void)?
 
-    public init(gatt: EarbudKeyGattProxy) { self.gatt = gatt }
+    public init(gatt: EarbudKeyGattProxy, prepareLink: (@Sendable () async -> Void)? = nil) {
+        self.gatt = gatt
+        self.prepareLink = prepareLink
+    }
 
     // MARK: - Public
 
@@ -39,6 +43,9 @@ public final class EarbudAckPopRelay {
         }
         guard let popInputs = buildPopInputsFrame(key: key) else {
             return .defer(reason: "bad_pop_inputs")
+        }
+        if !gatt.isConnected, let prepare = prepareLink {
+            await prepare()
         }
         guard gatt.isConnected else {
             return .defer(reason: "earbud_not_connected")

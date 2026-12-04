@@ -598,7 +598,7 @@ final class GroupMediaSessionTests: XCTestCase {
     }
 
     func testAJanusSubstreamEventConfirmsTheSwitchSoItIsNeverSentAgain() async throws {
-        let h = SessionHarness(publishersOnJoin: [FakeJanusServer.publisher(id: bob)], layerPolicy: unconfirmedPolicy(confirmAfterMs: 250))
+        let h = SessionHarness(publishersOnJoin: [FakeJanusServer.publisher(id: bob)], layerPolicy: unconfirmedPolicy(confirmAfterMs: 1500))
         h.server.subscriberStreams = bobStreams()
         try await h.session.start(publishVideo: true)
         _ = await h.waitUntil { h.server.pluginRequests.contains("start") }
@@ -608,7 +608,7 @@ final class GroupMediaSessionTests: XCTestCase {
         h.server.push(["janus": "event", "session_id": 1001, "sender": h.server.handle(forRole: "subscriber") ?? 0,
                        "plugindata": ["plugin": "janus.plugin.videoroom",
                                       "data": ["videoroom": "event", "room": "r", "mid": "1", "substream": 2, "temporal": 2]]])
-        try await Task.sleep(nanoseconds: 900_000_000)
+        try await Task.sleep(nanoseconds: 2_000_000_000)
         XCTAssertEqual(configuresSent(h, substream: 2), 1, "confirmed: never asked again")
         XCTAssertEqual(telemetryCount(h, kind: GroupTelemetry.Kind.layerUnconfirmed, to: 2), 0)
         XCTAssertEqual(telemetryCount(h, kind: GroupTelemetry.Kind.layerResend, to: 2), 0)

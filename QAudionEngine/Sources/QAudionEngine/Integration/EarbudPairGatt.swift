@@ -33,6 +33,24 @@ public enum EarbudPairGatt {
         return buf
     }
 
+    public static func pairBeginFrames(_ payload: Data, maxWriteLength: Int) -> [Data]? {
+        guard maxWriteLength >= 3, !payload.isEmpty else { return nil }
+        let dataPerFrame = maxWriteLength - EarbudGattConstants.EE_PAIR_FRAG_HDR
+        let bytes = [UInt8](payload)
+        var frames: [Data] = []
+        var offset = 0
+        while offset < bytes.count {
+            let end = min(offset + dataPerFrame, bytes.count)
+            var frame = Data(capacity: EarbudGattConstants.EE_PAIR_FRAG_HDR + (end - offset))
+            frame.append(UInt8(offset & 0xFF))
+            frame.append(UInt8((offset >> 8) & 0xFF))
+            frame.append(contentsOf: bytes[offset..<end])
+            frames.append(frame)
+            offset = end
+        }
+        return frames
+    }
+
     // MARK: - PAIR_FIN
 
     /// Build the 32B PAIR_FIN confirm hash.

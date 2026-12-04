@@ -345,6 +345,7 @@ let package = Package(
                 // vector's own "notes" field — NOT bit-reproduced by encode()).
                 .copy("Resources/kat/kms-prebootstrap-kat.json"),
                 .copy("Integration/Resources/earbud-excl-v2-kat.json"),
+                .copy("Resources/kat/earbud-pair-sas-v1-kat.json"),
                 // W-KEYSCRUB (2026-09-21) -- golden vectors of KeyMaterialScrubber, shared with
                 // scripts/test_keymaterial_scrub_parity.py (the Python port); synthetic data only.
                 .copy("Diagnostics/Resources/key-material-scrub-vectors.json"),
