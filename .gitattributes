@@ -68,3 +68,4 @@ QAudionEngine/Sources/CLiboqs/src/mldsa/** -text
 # tests check it: git must never rewrite their line endings.
 QAudionEngine/Sources/QAudionEngine/Resources/voice/** -text
 QAudionEngine/Tests/QAudionEngineTests/Resources/voice-kat/** -text
+
