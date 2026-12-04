@@ -1,5 +1,28 @@
 [
   {
+    "version": "1.0.1310",
+    "notes": {
+      "it": [
+        "Componenti audio e video delle chiamate aggiornati"
+      ],
+      "en": [
+        "Updated audio and video components for calls"
+      ],
+      "de": [
+        "Aktualisierte Audio- und Videokomponenten für Anrufe"
+      ],
+      "es": [
+        "Componentes de audio y vídeo de las llamadas actualizados"
+      ],
+      "fr": [
+        "Composants audio et vidéo des appels mis à jour"
+      ],
+      "pt-BR": [
+        "Componentes de áudio e vídeo das chamadas atualizados"
+      ]
+    }
+  },
+  {
     "version": "1.0.1309",
     "notes": {
       "it": [
