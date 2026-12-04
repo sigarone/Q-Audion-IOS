@@ -45,15 +45,8 @@ let package = Package(
         // ios-testflight.yml). QAudionEngine's own swift-tools-version (5.9, top of
         // this file) is unaffected — a package can depend on a higher-swift-tools-
         // version package as long as the actual toolchain resolves it.
-        // Switched from `from:` to `exact:`, matching
-        // onnxruntime-spm's own pin below and every other dependency in this
-        // manifest that has a committed Package.resolved to anchor an exact
-        // version against (`from:` lets a future `swift package update` drift
-        // to any 7.x without anyone noticing). 7.11.1 is the version this
-        // package actually resolved to, confirmed via the real CI-produced
-        // Package.resolved now committed at
-        // QAudionApp.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/.
-        .package(url: "https://github.com/groue/GRDB.swift.git", exact: "7.11.1"),
+        // Exact pin, like every other dependency in this manifest.
+        .package(url: "https://github.com/groue/GRDB.swift.git", exact: "7.12.0"),
         // Group media runs on the ONE strict WebRTC binaryTarget below (the same
         // `RTCPeerConnectionFactory` as 1:1 calls), against qjanus (Janus VideoRoom) with native
         // FrameCryptor E2EE — see `GroupCall/`.
@@ -192,12 +185,12 @@ let package = Package(
         // previous release webrtc-ios-aes256-m144-native-pli (sha256 dbaefe2aff6eabff...
         // 95701b9) is untouched.
         //
-        // M150 hardened WebRTC, release webrtc-ios-m150-a256-dplc-13
-        // (sigarone/webrtc-aes256-build, build run 42369971860, build repo main
-        // 5055f76533564e88fb708b6d4c16c9e00161fecc; the run and its "Gate G1-G9"
+        // M150 hardened WebRTC, release webrtc-ios-m150-a256-dplc-15
+        // (sigarone/webrtc-aes256-build, build run 47274221467, build repo main
+        // 1e00cd85ba5246405a1a3ea8d8145153353ddd9d; the run and its "Gate G1-G9"
         // step concluded success, BUILDINFO.json lists every patch of the series
-        // as present, build-provenance attestation verified for the zip). Same
-        // base as dplc-9 and dplc-4 (webrtc-sdk/webrtc@ba469aa2093b,
+        // as present, build-provenance attestation verified for the zip). Base
+        // webrtc-sdk/webrtc@a6e44487fb2a (until dplc-13: ba469aa2093b;
         // BoringSSL@f91f1447, Opus@55513e81): strict transport (DTLS 1.3 +
         // TLS_AES_256_GCM_SHA384 only, SRTP AEAD_AES_256_GCM only,
         // X25519MLKEM768 first), FrameCryptor AES-256 only, deep PLC + OSCE,
@@ -215,26 +208,27 @@ let package = Package(
         // any certificate mismatch. P9 (P9-stats-remote-cert-cache.patch) fixes that
         // cache natively. New in dplc-11: P13 (optional ceiling on the encoder
         // band). New in dplc-13: P15 (the DTLS PQC requirement is clearable: setQaudionRequireDtlsPqc(BOOL), read once per handshake).
+        // New in dplc-15: newer fork base and upstream updates.
         // The -lk variant is no longer built. Device arm64 +
         // simulator arm64 only.
         // Checksum = SwiftPM checksum of the zip (SHA256 of WebRTC.xcframework.zip).
-        // Provenance, all checked on 2026-11-07: `gh release download` of
+        // Provenance, all checked on 2026-12-04: `gh release download` of
         // WebRTC.xcframework.zip + SHA256SUMS + BUILDINFO.json, `sha256sum -c
-        // SHA256SUMS` OK (40963340 bytes), the digest equal to the asset digest in
+        // SHA256SUMS` OK (41034038 bytes), the digest equal to the asset digest in
         // the release record and to the subject digest of the attestation, and
         // `gh attestation verify WebRTC.xcframework.zip --repo
         // sigarone/webrtc-aes256-build` succeeded (1 attestation: workflow
-        // build-m150-ios.yml on main at 5055f765, run 42369971860, SLSA provenance
+        // build-m150-ios.yml on main at 1e00cd85, run 47274221467, SLSA provenance
         // v1).
-        // Rollback: the previous releases (webrtc-ios-m150-a256-dplc-11, dplc-10;
+        // Rollback: the previous releases (webrtc-ios-m150-a256-dplc-13, dplc-11, dplc-10;
         // webrtc-ios-m150-a256-dplc-9, whose
         // check (b) can time out because it lacks P9; webrtc-ios-m150-a256-dplc-4; and
         // the M144 nokeylog build webrtc-ios-aes256-m144-native-pli-nokeylog) stay
         // untouched.
         .binaryTarget(
             name: "WebRTC",
-            url: "https://github.com/sigarone/webrtc-aes256-build/releases/download/webrtc-ios-m150-a256-dplc-13/WebRTC.xcframework.zip",
-            checksum: "aec7d26f20626b381cb8b58fb1d062d3f008fbb967a66c73d8871c68695bcf8e"
+            url: "https://github.com/sigarone/webrtc-aes256-build/releases/download/webrtc-ios-m150-a256-dplc-15/WebRTC.xcframework.zip",
+            checksum: "99b274f8cea1142fe3dc054b2d99d896a862447105e2708db04ca288e5545cd6"
         ),
         .target(
             name: "QAudionEngine",
