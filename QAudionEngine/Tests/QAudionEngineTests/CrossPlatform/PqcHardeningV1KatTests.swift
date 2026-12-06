@@ -10,7 +10,7 @@ import CryptoKit
 /// This code was written on a machine that cannot compile Swift for iOS: the macOS CI job is what runs it.
 final class PqcHardeningV1KatTests: XCTestCase {
 
-    static let pinnedSHA256 = "8da7f41050800cc65a8a6a9b32d7dcb812d932755a7b54ec7c3f4bf787ddd8db"
+    static let pinnedSHA256 = "2fbe1e9d892a179a3a06c6c519f9bc9eda0fb8e03583632d1e6780999c444925"
 
     // MARK: - Loading
 

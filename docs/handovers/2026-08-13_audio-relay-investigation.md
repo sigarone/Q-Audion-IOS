@@ -98,6 +98,7 @@ important thing for the next agent to verify first: **the workflow's
 static-analysis conclusion that a WebRTC PeerConnection/DataChannel is
 unconditionally created for every call may itself be wrong**, or wrong
 for the specific call shape these test devices exercise (plain 1:1
+audio-only iOS↔iOS, no video). If `webRtcController` is `nil`
 for this call shape by design (recall the standing project note quoted
 elsewhere in this session: *"there is NO 'audio continues via WebRTC
 DTLS' invariant on iOS... voice rides ONLY the sealed WS relay"*), then

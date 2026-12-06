@@ -57,6 +57,7 @@ public final class KmsPollerService {
     private let kmsClient: BCryptoKmsClient
     private let vault: SovereignKeyVault
 
+    public init(kmsClient: BCryptoKmsClient, vault: SovereignKeyVault) {
         self.kmsClient = kmsClient
         self.vault = vault
     }
@@ -66,7 +67,8 @@ public final class KmsPollerService {
     ///
     /// When `v2Context` is supplied, v2 phone-held entries are decrypted
     /// with the AAD-bound path and committed staged→active on a verified
-    /// cannot decrypt them).
+    /// PoP (§3.5). v2 sovereign entries are NOT handled here: the phone
+    /// cannot decrypt them, so they stay pending.
     @discardableResult
     public func pollOnce(
         deviceKeys: DeviceKeys,
@@ -86,6 +88,7 @@ public final class KmsPollerService {
                         entry: entry, deviceKeys: deviceKeys,
                         context: ctx, stats: &stats)
                 case .v2Sovereign:
+                    print("[KmsPollerService] sovereign entry key=\(entry.keyId.prefix(8))… not handled on this device")
                 }
             } catch {
                 stats.decryptFailed += 1
@@ -99,7 +102,8 @@ public final class KmsPollerService {
 
     public enum Route: Equatable { case v1Legacy, v2PhoneHeld, v2Sovereign }
 
-    /// GATT relay; v2 phone-held keys → AAD-bound decrypt + PoP.
+    /// §6 routing: legacy devices/keys → v1; v2 sovereign keys →
+    /// left pending; v2 phone-held keys → AAD-bound decrypt + PoP.
     public static func route(for entry: PendingKey) -> Route {
         if entry.protoVersion < 2 { return .v1Legacy }
         if entry.keyType == "sovereign" { return .v2Sovereign }
@@ -128,7 +132,7 @@ public final class KmsPollerService {
     }
 
     /// App-side active-epoch store (per slot_id). Honest limitation
-    /// counter is the strong anchor. Stored in the vault as a decimal
+    /// (§7): defeatable by a fully compromised OS. Stored in the vault as a decimal
     /// string under "__kms.active_epoch.<slot_id>".
     private func activeEpoch(slotId: String) -> UInt64? {
         guard let d = try? vault.loadPsk(name: "__kms.active_epoch.\(slotId)"),
@@ -221,36 +225,9 @@ public final class KmsPollerService {
         deviceKeys: DeviceKeys,
         stats: inout Stats
     ) async throws {
-                return
-            }
-            let result = await relay.handle(key: entry)
-            switch result {
-            case .popVerified(let popB64):
-                //   key_id  = entry.keyId (rowID) — server PK lookup
-                //   txn_id  = entry.txnId (keyIDStr) — PoP-INPUTS binding
-                      let keyEpoch = entry.keyEpoch else {
-                    return
-                }
-                guard let popData = Data(base64Encoded: popB64) else {
-                    print("[KmsPollerService] ack-pop: bad base64 PoP — dropped")
-                    return
-                }
-                let epochStr = String(keyEpoch)
-                do {
-                        keyId: entry.keyId,
-                        epoch: epochStr,
-                        txnId: txnId,
-                        pop: popData
-                    )
-                    stats.acknowledged += 1
-                } catch {
-                    stats.ackFailed += 1
-                }
-            case .success:
-                stats.acknowledged += 1
-            case .defer(let reason):
-                print("[KmsPollerService] hw_only key=\(entry.keyId.prefix(8))… deferred: \(reason)")
-            }
+        // hw_only entries cannot be opened on this device: they stay pending (no ack, nothing stored).
+        if entry.keyClass == "hw_only" {
+            print("[KmsPollerService] hw_only key=\(entry.keyId.prefix(8))… not handled on this device — skip")
             return
         }
 
@@ -312,6 +289,7 @@ public final class KmsPollerService {
     ///
     /// Naming contract: phone-held and v2-phone-held PSKs are stored under the
     /// server's `keyId` string directly (see `processSingle` / `processV2PhoneHeld`
+    /// `vault.storePsk(name: entry.keyId, ...)`). Sovereign keys are
     /// never stored on the phone — so a sovereign revoke is a no-op on iOS.
     public func notifyRevoked(keyId: String) async {
         guard !keyId.isEmpty else {

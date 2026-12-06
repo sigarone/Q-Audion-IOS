@@ -7,7 +7,8 @@ import XCTest
 /// CallKit decision). What they cannot see is whether `AppState` still uses them: the original defect was the two
 /// handlers tearing the call down by hand instead of through `AppState.endCall`, which left the CallKit outgoing call,
 /// the call record and the ring-back timer open. `AppState` cannot be driven here (CallKit, live provider,
-/// `MediaReadyRoutingTests` make: reverting the handlers, the `endCall` outcome plumbing or the late-CallKit-start
+/// WebSocket), so these are SOURCE INVARIANTS, the same choice
+/// `MediaReadyRoutingTests` makes: reverting the handlers, the `endCall` outcome plumbing or the late-CallKit-start
 /// settle fails one of them. Comments are stripped and whitespace collapsed before matching, so only code counts.
 final class CallerBusyWiringTests: XCTestCase {
 

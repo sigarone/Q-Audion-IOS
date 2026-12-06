@@ -91,7 +91,8 @@ public protocol EntitlementsApiClient {
 /// wires those the same way). `AppState.liveProvider` cannot be captured at
 /// `CapabilityGate`'s OWN property-initialization time (Swift forbids
 /// referencing `self`/other instance members from a stored property's
-/// `AppState.swift` is a `lazy var`), and `liveProvider` can be `nil` (not
+/// initializer expression — the same reason other members in
+/// `AppState.swift` are `lazy var`), and `liveProvider` can be `nil` (not
 /// yet connected) or get replaced (reconnect) over the object's lifetime —
 /// reading it via a closure at CALL time, not caching a reference, is the
 /// only shape that stays correct across both.

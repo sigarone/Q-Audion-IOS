@@ -3788,6 +3788,7 @@
         "it": {
           "stringUnit": {
             "state": "translated",
+            "value": "Auricolare"
           }
         },
         "en": {
@@ -13045,6 +13046,7 @@
         "it": {
           "stringUnit": {
             "state": "translated",
+            "value": "Può succedere con un raffreddore, un telefono nuovo, un auricolare o una linea disturbata. Il codice di sicurezza conferma che la chiamata arriva al dispositivo di %1$@, ma non chi sta parlando. Nel dubbio, chiedi qualcosa che solo %1$@ può sapere, oppure richiama più tardi."
           }
         },
         "en": {
@@ -19961,47 +19963,6 @@
         }
       }
     },
-    "ARM": {
-      "extractionState": "manual",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ARM"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ARM"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ARMAR"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ARMER"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ARM"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ARMAR"
-          }
-        }
-      }
-    },
     "AUDIO IN ATTESA DI CONFERMA": {
       "extractionState": "manual",
       "localizations": {
@@ -20121,47 +20082,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Entrar com ramal e senha"
-          }
-        }
-      }
-    },
-    "Accesso Bluetooth negato. Abilitalo in Impostazioni iOS → Privacy → Bluetooth.": {
-      "extractionState": "manual",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Accesso Bluetooth negato. Abilitalo in Impostazioni iOS → Privacy → Bluetooth."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bluetooth access denied. Enable it in iOS Settings → Privacy → Bluetooth."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Acceso a Bluetooth denegado. Actívalo en Ajustes de iOS → Privacidad → Bluetooth."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Accès Bluetooth refusé. Active-le dans Réglages iOS → Confidentialité → Bluetooth."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bluetooth-Zugriff verweigert. Aktivieren Sie ihn unter iOS-Einstellungen → Datenschutz → Bluetooth."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Acesso ao Bluetooth negado. Ative em Ajustes do iOS → Privacidade → Bluetooth."
           }
         }
       }
@@ -21355,88 +21275,6 @@
         }
       }
     },
-    "Applica": {
-      "extractionState": "manual",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Applica"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apply"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aplicar"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Appliquer"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Anwenden"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aplicar"
-          }
-        }
-      }
-    },
-    "Applica livello": {
-      "extractionState": "manual",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Applica livello"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apply level"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aplicar nivel"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Appliquer le niveau"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stufe anwenden"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aplicar nível"
-          }
-        }
-      }
-    },
     "Approva": {
       "extractionState": "manual",
       "localizations": {
@@ -21679,47 +21517,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Abra o leitor de QR code para adicionar um contato de forma verificada, ou use o pareamento NFC."
-          }
-        }
-      }
-    },
-    "Apri mappa 3D radar": {
-      "extractionState": "manual",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apri mappa 3D radar"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open 3D radar map"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Abrir mapa 3D de radar"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ouvrir la carte radar 3D"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "3D-Radarkarte öffnen"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Abrir mapa de radar 3D"
           }
         }
       }
@@ -21970,47 +21767,6 @@
         }
       }
     },
-    "Auto-relay (cross-phone)": {
-      "extractionState": "manual",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Auto-relay (cross-phone)"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Auto-relay (cross-phone)"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Auto-relay (cross-phone)"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Auto-relais (cross-phone)"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Auto-Relay (geräteübergreifend)"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Auto-relay (entre celulares)"
-          }
-        }
-      }
-    },
     "Avanti 15 secondi": {
       "extractionState": "manual",
       "localizations": {
@@ -22171,47 +21927,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aviso de segurança: a assinatura desta chamada não corresponde à chave confiável do contato. Verifique as palavras SAS."
-          }
-        }
-      }
-    },
-    "Azzera duress": {
-      "extractionState": "manual",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Azzera duress"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reset duress"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Restablecer duress"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Réinitialiser le duress"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Duress zurücksetzen"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zerar duress"
           }
         }
       }
@@ -22544,88 +22259,6 @@
         }
       }
     },
-    "Broadband RF (AD8318): ": {
-      "extractionState": "manual",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Broadband RF (AD8318): "
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Broadband RF (AD8318): "
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Broadband RF (AD8318): "
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RF large bande (AD8318) : "
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Breitband-HF (AD8318): "
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Broadband RF (AD8318): "
-          }
-        }
-      }
-    },
-    "Broadband RF (AD8318): non collegato (modulo P9 assente)": {
-      "extractionState": "manual",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Broadband RF (AD8318): non collegato (modulo P9 assente)"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Broadband RF (AD8318): not connected (module P9 missing)"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Broadband RF (AD8318): no conectado (módulo P9 ausente)"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RF large bande (AD8318) : non connecté (module P9 absent)"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Breitband-HF (AD8318): nicht verbunden (Modul P9 fehlt)"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Broadband RF (AD8318): não conectado (módulo P9 ausente)"
-          }
-        }
-      }
-    },
     "Buffer vuoto. Le righe RTLog appariranno qui in tempo reale.": {
       "extractionState": "manual",
       "localizations": {
@@ -22950,47 +22583,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "VINCULAR NOVO DISPOSITIVO"
-          }
-        }
-      }
-    },
-    "CONNESSO": {
-      "extractionState": "manual",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CONNESSO"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CONNECTED"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CONECTADO"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CONNECTÉ"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "VERBUNDEN"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CONECTADO"
           }
         }
       }
@@ -24553,47 +24145,6 @@
         }
       }
     },
-    "Clear faults": {
-      "extractionState": "manual",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Clear faults"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Clear faults"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Borrar fallos"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Effacer les défauts"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fehler löschen"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Limpar falhas"
-          }
-        }
-      }
-    },
     "Codice": {
       "extractionState": "manual",
       "localizations": {
@@ -25000,47 +24551,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Confirmar o novo safety number?"
-          }
-        }
-      }
-    },
-    "Connetti": {
-      "extractionState": "manual",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connetti"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connect"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Conectar"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connecter"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verbinden"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Conectar"
           }
         }
       }
@@ -25906,47 +25416,6 @@
         }
       }
     },
-    "DISARM": {
-      "extractionState": "manual",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "DISARM"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "DISARM"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "DESARMAR"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "DÉSARMER"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ENTSCHÄRFEN"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "DESARMAR"
-          }
-        }
-      }
-    },
     "Dati demo, non ancora collegati al motore": {
       "extractionState": "manual",
       "localizations": {
@@ -26107,47 +25576,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Diagnóstico"
-          }
-        }
-      }
-    },
-    "Disconnetti": {
-      "extractionState": "manual",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Disconnetti"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Disconnect"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Desconectar"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Déconnecter"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Trennen"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Desconectar"
           }
         }
       }
@@ -33967,47 +33395,6 @@
         }
       }
     },
-    "Forza modalità": {
-      "extractionState": "manual",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Forza modalità"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Force mode"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Forzar modo"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Forcer le mode"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Modus erzwingen"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Forçar modo"
-          }
-        }
-      }
-    },
     "Foto non disponibile": {
       "extractionState": "manual",
       "localizations": {
@@ -35726,47 +35113,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ajustes"
-          }
-        }
-      }
-    },
-    "In attesa della prima telemetria…": {
-      "extractionState": "manual",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "In attesa della prima telemetria…"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Waiting for first telemetry…"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Esperando la primera telemetría…"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "En attente de la première télémétrie…"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Warten auf erste Telemetriedaten…"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aguardando a primeira telemetria…"
           }
         }
       }
@@ -37740,47 +37086,6 @@
         }
       }
     },
-    "Log level Zephyr": {
-      "extractionState": "manual",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Log level Zephyr"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zephyr log level"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nivel de log de Zephyr"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Log level Zephyr"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zephyr-Log-Level"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nível de log Zephyr"
-          }
-        }
-      }
-    },
     "METADATI": {
       "extractionState": "manual",
       "localizations": {
@@ -37859,88 +37164,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "EDITAR"
-          }
-        }
-      }
-    },
-    "MOVIMENTO CORPO - FILTRO ATTIVO": {
-      "extractionState": "manual",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "MOVIMENTO CORPO - FILTRO ATTIVO"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "BODY MOTION - FILTER ACTIVE"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "MOVIMIENTO CORPORAL - FILTRO ACTIVO"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "MOUVEMENT CORPOREL - FILTRE ACTIF"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "KÖRPERBEWEGUNG - FILTER AKTIV"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "MOVIMENTO DO CORPO - FILTRO ATIVO"
-          }
-        }
-      }
-    },
-    "Mappa 3D Radar": {
-      "extractionState": "manual",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mappa 3D Radar"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "3D Radar Map"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mapa 3D de Radar"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Carte radar 3D"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "3D-Radarkarte"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mapa de Radar 3D"
           }
         }
       }
@@ -38556,47 +37779,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Motivo"
-          }
-        }
-      }
-    },
-    "NESSUN SOGGETTO RILEVATO": {
-      "extractionState": "manual",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "NESSUN SOGGETTO RILEVATO"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "NO SUBJECT DETECTED"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "NINGÚN SUJETO DETECTADO"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "AUCUN SUJET DÉTECTÉ"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "KEIN ZIEL ERKANNT"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "NENHUM SUJEITO DETECTADO"
           }
         }
       }
@@ -40856,47 +40038,6 @@
         }
       }
     },
-    "Ping / refresh": {
-      "extractionState": "manual",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ping / refresh"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ping / refresh"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ping / refresh"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ping / actualisation"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ping / Aktualisieren"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ping / atualizar"
-          }
-        }
-      }
-    },
     "Privacy": {
       "extractionState": "manual",
       "localizations": {
@@ -41098,47 +40239,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Proteção de chaves"
-          }
-        }
-      }
-    },
-    "Pulisci": {
-      "extractionState": "manual",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pulisci"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Clear"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Limpiar"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Effacer"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bereinigen"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Limpar"
           }
         }
       }
@@ -41471,47 +40571,6 @@
         }
       }
     },
-    "RADAR SCOLLEGATO (Nessun dato BLE)": {
-      "extractionState": "manual",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RADAR SCOLLEGATO (Nessun dato BLE)"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RADAR DISCONNECTED (No BLE data)"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RADAR DESCONECTADO (Sin datos BLE)"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RADAR DÉCONNECTÉ (Aucune donnée BLE)"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RADAR GETRENNT (Keine BLE-Daten)"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RADAR DESCONECTADO (Nenhum dado BLE)"
-          }
-        }
-      }
-    },
     "RE-KEY": {
       "extractionState": "manual",
       "localizations": {
@@ -41672,88 +40731,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "REGENERAR"
-          }
-        }
-      }
-    },
-    "RITMO RESPIRATORIO": {
-      "extractionState": "manual",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RITMO RESPIRATORIO"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "BREATHING RATE"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RITMO RESPIRATORIO"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RYTHME RESPIRATOIRE"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ATEMRHYTHMUS"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RITMO RESPIRATÓRIO"
-          }
-        }
-      }
-    },
-    "Radar non rilevato — modulo P6 opzionale assente o non pronto": {
-      "extractionState": "manual",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Radar non rilevato — modulo P6 opzionale assente o non pronto"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Radar not detected — optional module P6 missing or not ready"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Radar no detectado — módulo P6 opcional ausente o no listo"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Radar non détecté — module P6 optionnel absent ou non prêt"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Radar nicht erkannt — optionales Modul P6 fehlt oder nicht bereit"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Radar não detectado — módulo P6 opcional ausente ou não pronto"
           }
         }
       }
@@ -42373,47 +41350,6 @@
         }
       }
     },
-    "Rilevatore di attività/energia 2.4 GHz (non analizzatore di spettro): segnala emettitori vicini/forti come candidati da ispezionare, non identificazioni certe.": {
-      "extractionState": "manual",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rilevatore di attività/energia 2.4 GHz (non analizzatore di spettro): segnala emettitori vicini/forti come candidati da ispezionare, non identificazioni certe."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "2.4 GHz activity/energy detector (not a spectrum analyzer): flags nearby/strong emitters as candidates to inspect, not certain identifications."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Detector de actividad/energía de 2,4 GHz (no un analizador de espectro): señala emisores cercanos/fuertes como candidatos a inspeccionar, no identificaciones certeras."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Détecteur d'activité/énergie 2,4 GHz (pas un analyseur de spectre) : signale les émetteurs proches/forts comme candidats à inspecter, pas comme des identifications certaines."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aktivitäts-/Energiedetektor 2,4 GHz (kein Spektrumanalysator): meldet nahe/starke Sender als zu prüfende Kandidaten, keine gesicherten Identifikationen."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Detector de atividade/energia de 2,4 GHz (não é um analisador de espectro): sinaliza emissores próximos/fortes como candidatos a inspecionar, não identificações certas."
-          }
-        }
-      }
-    },
     "Rimuove la riga solo dalla tua cronologia locale. La segnalazione lato server resta intatta.": {
       "extractionState": "manual",
       "localizations": {
@@ -42660,47 +41596,6 @@
         }
       }
     },
-    "Rischio intercettazione: ": {
-      "extractionState": "manual",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rischio intercettazione: "
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Interception risk: "
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Riesgo de interceptación: "
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Risque d'interception : "
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Abhörrisiko: "
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Risco de interceptação: "
-          }
-        }
-      }
-    },
     "SECURE COMMS": {
       "extractionState": "manual",
       "localizations": {
@@ -42738,88 +41633,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "SECURE COMMS"
-          }
-        }
-      }
-    },
-    "SIMULAZIONE ATTIVA (Dati Mock)": {
-      "extractionState": "manual",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SIMULAZIONE ATTIVA (Dati Mock)"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SIMULATION ACTIVE (Mock Data)"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SIMULACIÓN ACTIVA (Datos Mock)"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SIMULATION ACTIVE (Données Mock)"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SIMULATION AKTIV (Mock-Daten)"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SIMULAÇÃO ATIVA (Dados Mock)"
-          }
-        }
-      }
-    },
-    "SOGGETTO FERMO - LETTURA ATTIVA": {
-      "extractionState": "manual",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SOGGETTO FERMO - LETTURA ATTIVA"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SUBJECT STILL - READING ACTIVE"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SUJETO QUIETO - LECTURA ACTIVA"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SUJET IMMOBILE - LECTURE ACTIVE"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ZIEL STATIONÄR - MESSUNG AKTIV"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SUJEITO PARADO - LEITURA ATIVA"
           }
         }
       }
@@ -52351,47 +51164,6 @@
         }
       }
     },
-    "Scanner 2.4 GHz non attivo (richiede stack BLE up)": {
-      "extractionState": "manual",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Scanner 2.4 GHz non attivo (richiede stack BLE up)"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "2.4 GHz scanner inactive (requires the BLE stack to be up)"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Escáner de 2,4 GHz no activo (requiere stack BLE activo)"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Scanner 2,4 GHz inactif (nécessite la pile BLE active)"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "2,4-GHz-Scanner nicht aktiv (erfordert aktiven BLE-Stack)"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Scanner de 2,4 GHz inativo (requer stack BLE ativo)"
-          }
-        }
-      }
-    },
     "Scansiona QR": {
       "extractionState": "manual",
       "localizations": {
@@ -52675,47 +51447,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Escreva a primeira mensagem criptografada do grupo."
-          }
-        }
-      }
-    },
-    "Scuoti il dispositivo 3 volte per attivare il duress": {
-      "extractionState": "manual",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Scuoti il dispositivo 3 volte per attivare il duress"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shake the device 3 times to trigger duress"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Agita el dispositivo 3 veces para activar el duress"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Secoue l'appareil 3 fois pour activer le duress"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Schütteln Sie das Gerät 3-mal, um Duress zu aktivieren"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Balance o dispositivo 3 vezes para ativar o duress"
           }
         }
       }
@@ -53130,47 +51861,6 @@
         }
       }
     },
-    "Simula": {
-      "extractionState": "manual",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Simula"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Simulate"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Simular"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Simuler"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Simulieren"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Simular"
-          }
-        }
-      }
-    },
     "Simulatore rete (dev)": {
       "extractionState": "manual",
       "localizations": {
@@ -53413,47 +52103,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Status do wiring"
-          }
-        }
-      }
-    },
-    "Stima respiro disponibile solo con soggetto fermo": {
-      "extractionState": "manual",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stima respiro disponibile solo con soggetto fermo"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Breathing estimate available only with a still subject"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Estimación de respiración disponible solo con sujeto quieto"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Estimation de la respiration disponible uniquement avec un sujet immobile"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Atemschätzung nur bei stationärem Ziel verfügbar"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Estimativa de respiração disponível somente com o sujeito parado"
           }
         }
       }
@@ -55181,47 +53830,6 @@
         }
       }
     },
-    "Visuale default": {
-      "extractionState": "manual",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Visuale default"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Default view"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vista predeterminada"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vue par défaut"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Standardansicht"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Visual padrão"
-          }
-        }
-      }
-    },
     "Visualizza a schermo intero": {
       "extractionState": "manual",
       "localizations": {
@@ -55573,88 +54181,6 @@
         }
       }
     },
-    "respiri/min": {
-      "extractionState": "manual",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "respiri/min"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "breaths/min"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "respiraciones/min"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "respirations/min"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Atemzüge/min"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "respirações/min"
-          }
-        }
-      }
-    },
-    "sorgenti sospette": {
-      "extractionState": "manual",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "sorgenti sospette"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "suspicious sources"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "fuentes sospechosas"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "sources suspectes"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "verdächtige Quellen"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "fontes suspeitas"
-          }
-        }
-      }
-    },
     "turn:hostname:3478": {
       "extractionState": "manual",
       "localizations": {
@@ -55774,47 +54300,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "· BETA"
-          }
-        }
-      }
-    },
-    "⚠ DURESS ATTIVO — secure-wipe richiesto": {
-      "extractionState": "manual",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "⚠ DURESS ATTIVO — secure-wipe richiesto"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "⚠ DURESS ACTIVE — secure wipe required"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "⚠ DURESS ACTIVO — secure-wipe requerido"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "⚠ DURESS ACTIF — secure-wipe requis"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "⚠ DURESS AKTIV — Secure Wipe erforderlich"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "⚠ DURESS ATIVO — secure-wipe necessário"
           }
         }
       }
@@ -75237,45 +73722,6 @@
         }
       }
     },
-      "extractionState": "manual",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Make sure the earpiece is on and in pairing mode, then start scanning."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stellen Sie sicher, dass das Headset eingeschaltet und im Kopplungsmodus ist, und starten Sie dann den Scan."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Asegúrate de que el auricular esté encendido y en modo de emparejamiento, y luego inicia el escaneo."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Assure-toi que l'oreillette est allumée et en mode appairage, puis lance le scan."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Certifique-se de que o fone esteja ligado e em modo de pareamento, depois inicie o escaneamento."
-          }
-        }
-      }
-    },
     "Auto": {
       "extractionState": "manual",
       "localizations": {
@@ -75771,45 +74217,6 @@
         }
       }
     },
-      "extractionState": "manual",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connecting to earpiece…"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verbindung zum Headset…"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Conectando con el auricular…"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connexion à l'oreillette…"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Conectando ao fone…"
-          }
-        }
-      }
-    },
     "Consenti esportazione": {
       "extractionState": "manual",
       "localizations": {
@@ -76056,47 +74463,6 @@
         }
       }
     },
-    "Default firmware": {
-      "extractionState": "manual",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Default firmware"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Default firmware"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Standard-Firmware"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Firmware predeterminado"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Firmware par défaut"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Firmware padrão"
-          }
-        }
-      }
-    },
     "Device name": {
       "extractionState": "manual",
       "localizations": {
@@ -76134,45 +74500,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nome do dispositivo"
-          }
-        }
-      }
-    },
-      "extractionState": "manual",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Earpiece diagnostics"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Headset-Diagnose"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Diagnóstico del auricular"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Diagnostic de l'oreillette"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Diagnóstico do fone"
           }
         }
       }
@@ -77329,45 +75656,6 @@
         }
       }
     },
-      "extractionState": "manual",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No Q-Audion earpiece detected"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kein Q-Audion-Headset erkannt"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se detectó ningún auricular Q-Audion"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aucune oreillette Q-Audion détectée"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nenhum fone de ouvido Q-Audion detectado"
-          }
-        }
-      }
-    },
     "Nessun numero registrato. Gestiscili da \"I miei numeri\".": {
       "extractionState": "manual",
       "localizations": {
@@ -77777,384 +76065,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Falha ao gravar o arquivo: %@"
-          }
-        }
-      }
-    },
-    "app.p3.bluetooth_not_ready": {
-      "extractionState": "manual",
-      "comment": "Status of the Bluetooth bench-board screen when a scan is started while Bluetooth is off or not ready.",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bluetooth non attivo o non pronto"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bluetooth is off or not ready"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bluetooth desactivado o no listo"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bluetooth désactivé ou non prêt"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bluetooth ist ausgeschaltet oder nicht bereit"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bluetooth desativado ou não pronto"
-          }
-        }
-      }
-    },
-    "app.p3.bluetooth_off": {
-      "extractionState": "manual",
-      "comment": "Status of the Bluetooth bench-board screen when Bluetooth is switched off.",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bluetooth disattivato"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bluetooth is off"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bluetooth desactivado"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bluetooth désactivé"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bluetooth ist ausgeschaltet"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bluetooth desativado"
-          }
-        }
-      }
-    },
-    "app.p3.bluetooth_unauthorized": {
-      "extractionState": "manual",
-      "comment": "Status of the Bluetooth bench-board screen when the app is not allowed to use Bluetooth.",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bluetooth non autorizzato"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bluetooth not authorized"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bluetooth no autorizado"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bluetooth non autorisé"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bluetooth nicht autorisiert"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bluetooth não autorizado"
-          }
-        }
-      }
-    },
-    "app.p3.bluetooth_unsupported": {
-      "extractionState": "manual",
-      "comment": "Status of the Bluetooth bench-board screen when the device has no usable Bluetooth LE.",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bluetooth non supportato su questo dispositivo"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bluetooth isn't supported on this device"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bluetooth no es compatible con este dispositivo"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bluetooth non pris en charge sur cet appareil"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bluetooth wird auf diesem Gerät nicht unterstützt"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bluetooth não é compatível com este dispositivo"
-          }
-        }
-      }
-    },
-    "app.p3.bluetooth_unavailable": {
-      "extractionState": "manual",
-      "comment": "Status of the Bluetooth bench-board screen when the Bluetooth state is unknown or unavailable.",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stato Bluetooth non disponibile"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bluetooth state unavailable"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Estado de Bluetooth no disponible"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "État du Bluetooth indisponible"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bluetooth-Status nicht verfügbar"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Estado do Bluetooth indisponível"
-          }
-        }
-      }
-    },
-    "app.p3.connection_failed": {
-      "extractionState": "manual",
-      "comment": "Status of the Bluetooth bench-board screen when connecting to the board failed and the system gave no detail.",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connessione fallita"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connection failed"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Error de conexión"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Échec de la connexion"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verbindung fehlgeschlagen"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Falha na conexão"
-          }
-        }
-      }
-    },
-    "app.p3.disconnected_error": {
-      "extractionState": "manual",
-      "comment": "Status of the Bluetooth bench-board screen when the board disconnected with an error; %@ is the system error text.",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Disconnesso: %@"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Disconnected: %@"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Desconectado: %@"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Déconnecté : %@"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Getrennt: %@"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Desconectado: %@"
-          }
-        }
-      }
-    },
-    "app.p3.services_discovery_failed": {
-      "extractionState": "manual",
-      "comment": "Status of the Bluetooth bench-board screen when discovering the GATT services of the board failed; %@ is the system error text.",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Errore scoperta servizi: %@"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Service discovery error: %@"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Error al descubrir los servicios: %@"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Erreur de découverte des services : %@"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fehler bei der Diensterkennung: %@"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Erro ao descobrir os serviços: %@"
-          }
-        }
-      }
-    },
-    "app.p3.characteristics_discovery_failed": {
-      "extractionState": "manual",
-      "comment": "Status of the Bluetooth bench-board screen when discovering the GATT characteristics of the board failed; %@ is the system error text.",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Errore scoperta caratteristiche: %@"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Characteristic discovery error: %@"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Error al descubrir las características: %@"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Erreur de découverte des caractéristiques : %@"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fehler bei der Erkennung der Charakteristiken: %@"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Erro ao descobrir as características: %@"
           }
         }
       }
@@ -81497,40 +79407,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Responder…"
-          }
-        }
-      }
-    },
-      "extractionState": "manual",
-      "localizations": {
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
           }
         }
       }

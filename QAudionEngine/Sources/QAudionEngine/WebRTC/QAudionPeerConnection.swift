@@ -1431,10 +1431,10 @@ public final class QAudionPeerConnection: NSObject, @unchecked Sendable {
             print("[WebRTC] IOS-C4b: activateNativeAudioSrtp refused — key sizes \(sendKey.count)/\(recvKey.count), expected 32")
             return false
         }
-        // guard as the video path (`applyFrameCryptionKey`). Structurally
-        // unreachable (CallCapabilities withholds audioSrtpV1 whenever
-        // violated by a future change.
+        // Fail-closed: reject an all-zero placeholder key, same
+        // guard as the video path (`applyFrameCryptionKey`).
         guard sendKey.contains(where: { $0 != 0 }), recvKey.contains(where: { $0 != 0 }) else {
+            print("[WebRTC] IOS-C4b: activateNativeAudioSrtp refused — all-zero placeholder key")
             return false
         }
 
@@ -2675,8 +2675,7 @@ extension QAudionPeerConnection: RTCPeerConnectionDelegate {
             // it, NetEQ conceals loss. Keep it enabled and hand the raw
             // receiver to the delegate so the call controller (which owns
             // the PQC session key and the PCM-tap sinks) can attach the
-            // audio FrameCryptor + RX PCM tap. `useAudioSrtp` can never be
-            // the tag), so this branch never fires there. Mirrors Android
+            // audio FrameCryptor + RX PCM tap. Mirrors Android
             // `PeerConnectionHolder.onTrack`'s AUDIO_SRTP_V1 branch.
             if peerCallCapabilities?.useAudioSrtp == true {
                 usingNativeAudioSrtp = true

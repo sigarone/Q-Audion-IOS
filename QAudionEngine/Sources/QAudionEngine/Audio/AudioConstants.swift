@@ -25,7 +25,8 @@ public enum AudioConstants {
     // has a ceiling of EXACTLY 32000 bps with zero headroom — see
     // `AudioProfile.maxBitrateBps` — so a call running it stays clamped to
     // 32 kbps and is audibly unchanged by this. The headroom lands on the
-    // standard profile (20 ms / 120 B, ceiling 41600 bps, reachable only
+    // standard profile (20 ms / 120 B, ceiling 41600 bps, not used by
+    // a call path), which now reaches the
     // full 40 kbps instead of being capped 8 kbps below what its block
     // could already carry — exactly the headroom `blockSafetyBytes` was
     // reserved for.
@@ -245,7 +246,7 @@ public enum AudioConstants {
 ///
 /// W-ALL60 (2026-08-14) — `long60x256` is now the fleet profile: every
 /// phone↔phone call runs 60 ms / 256 bytes, negotiated or not. `standard`
-/// firmware decodes into a 960-sample buffer and cannot accept a 60 ms frame.
+/// is no longer selected by any call path.
 /// It is no longer a fallback for a lost race, a missing capability list or an
 /// un-negotiated call — those all run 60 ms too, because a call whose profile
 /// depends on which envelope won a race is a call whose audio quality is
@@ -274,7 +275,7 @@ public struct AudioProfile: Equatable, Sendable {
     /// 20 ms frames in a 120-byte block at 32 kbps CBR.
     ///
     /// W-ALL60 — no longer a default or a fallback anywhere in the call path.
-    /// firmware cannot decode a 60 ms frame.
+    /// No call path selects it.
     public static let standard = AudioProfile(frameDurationMs: 20, blockBytes: AudioConstants.blockBytesStandard)
 
     /// `aprof-60x256-v1`: 60 ms frames in a 256-byte block at 32 kbps CBR.

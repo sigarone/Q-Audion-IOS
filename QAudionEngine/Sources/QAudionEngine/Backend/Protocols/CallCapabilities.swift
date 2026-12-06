@@ -30,6 +30,7 @@ public enum CallCapabilities {
     /// `CallCapabilities.kt` and `CAP_RATCHET_V3` in the Desktop TS port.
     public static let ratchetV3: String = "ratchet-v3"
 
+    /// Phone-level video key (`vkey-v1`). When BOTH sides advertise
     /// this tag the video FrameCryptor was once keyed off a dedicated video key
     /// (HKDF of the session key with domain-separation label
     /// `Q-AUDION-PHONE-VIDEO-V1` + transcript binding) instead of the raw
@@ -39,10 +40,6 @@ public enum CallCapabilities {
     /// inside a sovereign HSM) — surfaced to the UI via
     /// `videoKeyIsPhoneLevel`.
     public static let vkeyV1: String = "vkey-v1"
-
-    /// (CRUX SPE) and the phone is a zero-knowledge relay. iOS NEVER
-    /// on the peer's caps and switches the key exchange from the SW
-    /// Android `CallCapabilities.kt`.
 
     /// AES-256-GCM video FrameCryptor upgrade v1 (Phase 2 kill-switch, OFF by default).
     ///
@@ -160,11 +157,8 @@ public enum CallCapabilities {
     /// the sender AND receiver. Native NACK/RTX repair the RTP stream and
     /// NetEQ owns jitter/concealment — real wins the sealed-DataChannel path
     /// gets for free on a real SRTP audio track. When either side omits it
+    /// (legacy peer or this build's kill switch off), audio
     /// stays on the existing sealed-DataChannel/WS-relay path, unchanged.
-    ///
-    /// the sealed frame without ever opening it" design has no equivalent on
-    /// this path (the FrameCryptor decrypts on-device, which is exactly the
-    /// mirroring Android's `localCaps` (`CallCapabilities.kt:481-486`).
     ///
     /// Gated by ``audioSrtpSendEnabled``. Not yet verified live on iOS
     /// hardware (no toolchain on this box to compile/run) — symmetric
@@ -209,6 +203,8 @@ public enum CallCapabilities {
     /// Compile-time switch for the native-RTP-audio path (``audioSrtpV1``); it
     /// is `true`. Like ``longAudioSendEnabled`` it is a constant, not a
     /// setting: flipping it changes only what THIS build advertises. While it
+    /// is `true`, ``localCaps(sovereignOnly:)``
+    /// advertises `audio-srtp-v1`, and a
     /// call uses the native path only when the peer advertises it too
     /// (symmetric intersection). With a peer that does not, audio stays on
     /// the custom sealed-audio path (DataChannel / WS relay).
@@ -291,6 +287,7 @@ public enum CallCapabilities {
     /// ``WireRelayFrameCodec/controlKindNackRequest`` and reply by replaying
     /// the exact already-sealed bytes for the requested sequence number, if
     /// still held. The custom audio path (active whenever ``audioSrtpV1``
+    /// is not the negotiated media path — a legacy peer, or a
     /// build with the native path disabled) had loss repair via Opus
     /// in-band FEC only; this adds a NACK/RTX equivalent without any new
     /// crypto — see ``NackRetransmitRing``'s doc comment for the security
@@ -324,7 +321,7 @@ public enum CallCapabilities {
     /// length, and play it at the correct rate. It says NOTHING about what this
     /// endpoint sends.
     ///
-    /// Advertised from the receive-support release onward and never withdrawn —
+    /// Advertised from the receive-support release onward and never withdrawn.
     public static let aprof60x256RecvV1: String = "aprof-60x256-recv-v1"
 
     /// `aprof-60x256-v1` — SEND support: "I will use this profile".
@@ -451,11 +448,12 @@ public enum CallCapabilities {
     /// `sframeAes256V1` is included only when `v4SFrameAes256Enabled` is `true`.
     /// **This is an INTERNAL base list, not something to put on the wire.**
     /// Every outgoing `capabilities` array must come from
-    /// method's notes for what that costs.
+    /// ``localCaps(sovereignOnly:)``, which applies the gates.
     public static let local: [String] = {
         // W-ICEBATCH — RX support is implemented (batch + removals consumed
         // in the `call_ice` handler), so advertising is honest; ungated and
         // never stripped, matching Android's registry (the tag is transport
+        // plumbing).
         // W-DCHANGUP — RX support ships with this tag (control-mux peek in
         // CallService's inbound frame path routes 0x03/HANGUP into the same
         // teardown as call_hangup), so advertising is honest; ungated and
@@ -469,15 +467,16 @@ public enum CallCapabilities {
         if longAudioRecvAdvertiseEnabled { caps.append(aprof60x256RecvV1) }
         if longAudioSendEnabled { caps.append(aprof60x256V1) }
         // W-DCMUX — the transport tag. Gated, ships absent. Deliberately NOT
-        // same sealed frames opaquely and the transport is orthogonal to who
-        // matches Android, which never strips it either.
+        // filtered in `applyAdvertisementGates`; this matches Android, which
+        // never strips it either.
         if dcMuxAdvertiseEnabled { caps.append(dcMuxV1) }
-        // IOS-C4b — native RTP audio. Gated, ships absent. Withheld on an
+        // IOS-C4b — native RTP audio. Gated, ships absent, exactly like
         // Android's `if (AUDIO_SRTP_SEND_ENABLED) add(AUDIO_SRTP_V1)`.
         if audioSrtpSendEnabled { caps.append(audioSrtpV1) }
         // W-RESTARTICEREQ — RX support ships with this tag (the
         // `restart_ice_request` handler runs a real full ICE restart), so
         // advertising is honest. Ungated and never stripped: it is pure
+        // transport recovery —
         // matching Android, which also registers it with no kill switch.
         caps.append(restartIceReqV1)
         return caps
@@ -486,48 +485,22 @@ public enum CallCapabilities {
     /// The capability list to actually ADVERTISE, with every gate applied.
     ///
     /// W-LONGAUDIO (2026-08-10) — every advertisement site goes through here.
-    /// the sealed frame without ever opening it. The thing that decodes the audio
-    /// path that truncates at 960, and cannot do 60 ms at all — the nRF54LM20B
-    /// has 2716 bytes of RAM free against the 5760 a 60 ms accumulator needs.
-    /// Advertising receive support on its behalf invites the peer to send frames
-    /// that arrive as silence, reported nowhere.
     ///
-    /// So BOTH tags are withheld, including the receive one, and the gate keys on
-    /// out would turn a statement that was true when we made it into a lie, and
-    /// the peer has already latched by then.
-    ///
-    /// - Parameters:
-    ///     DETECTS the peer's tag), so this defaults to `false` here.
-    ///   - sovereignOnly: strip `vkey-v1` (phone-level video key refused).
-                                 sovereignOnly: Bool = false,
-        applyAdvertisementGates(to: local,
-                                sovereignOnly: sovereignOnly,
+    /// - Parameter sovereignOnly: strip `vkey-v1` (phone-level video key refused).
+    public static func localCaps(sovereignOnly: Bool = false) -> [String] {
+        applyAdvertisementGates(to: local, sovereignOnly: sovereignOnly)
     }
 
     /// The gates, as a pure function of an arbitrary base list.
     ///
-    /// would pass vacuously in a shipped build: both audio tags are absent from
-    /// removed them" and "they were never there" are indistinguishable — and the
-    /// filter would be untested precisely until the release that starts relying
-    /// on it.
+    /// Split out from ``localCaps(sovereignOnly:)`` so the gate logic is
+    /// testable on its own.
     static func applyAdvertisementGates(to base: [String],
-                                        sovereignOnly: Bool = false,
+                                        sovereignOnly: Bool = false) -> [String] {
         var caps = sovereignOnly ? base.filter { $0 != vkeyV1 } : base
-        if paired {
-            caps = caps.filter { $0 != aprof60x256V1 && $0 != aprof60x256RecvV1 }
-        }
-        // IOS-C4b — native RTP audio requires a native FrameCryptor, which
-        // decrypts ON THE PHONE. Structurally incompatible with the
-        // opening it" design (same reasoning as the long-audio-profile gate
-        // Android `localCaps` (`CallCapabilities.kt:484-486`).
-        if paired {
-            caps = caps.filter { $0 != audioSrtpV1 }
-        }
         // W-AUDIOSRTPDEBUGTOGGLE (2026-09-10) — runtime override so
         // audio-srtp-v1 vs the custom sealed-audio wire can be A/B tested
-        // with native RTP audio is a hardware fact (no frame-content
-        // observation hook on the zero-knowledge relay path), not a
-        // preference, and must never be overridable. Mirrors Android
+        // without a new TestFlight build. Mirrors Android
         // `CallCapabilities.localCaps`'s identical ordering.
         //
         // W-NATIVESRTPSNAPSHOT (2026-09-26) — while a call is in progress the
@@ -538,15 +511,17 @@ public enum CallCapabilities {
         // already committed to. With no snapshot (between calls, and in every
         // unit test that never begins one) this is exactly the old
         // `if let override = audioSrtpDebugOverride` branch.
-        if !paired, let effective = nativeSrtpCallSnapshot ?? audioSrtpDebugOverride {
+        if let effective = nativeSrtpCallSnapshot ?? audioSrtpDebugOverride {
             caps = effective
                 ? (caps.contains(audioSrtpV1) ? caps : caps + [audioSrtpV1])
                 : caps.filter { $0 != audioSrtpV1 }
         }
+        return caps
     }
 
     /// W-AUDIOSRTPDEBUGTOGGLE — runtime override for whether THIS build
     /// advertises ``audioSrtpV1``, read by
+    /// ``applyAdvertisementGates(to:sovereignOnly:)``
     /// on every call. `nil` (the default) means "follow
     /// ``audioSrtpSendEnabled`` as compiled" — with that constant now
     /// permanently `true` (W-SRTPALWAYSON), `nil` means simply "on."
@@ -580,6 +555,7 @@ public enum CallCapabilities {
     /// while `init` never built the transceiver to carry it, a mismatch
     /// between what the wire announced and what the PeerConnection could
     /// actually negotiate. `nil` override → follow the compiled kill switch,
+    /// exactly ``applyAdvertisementGates(to:sovereignOnly:)``'s
     /// own override semantics (``audioSrtpDebugOverride ?? audioSrtpSendEnabled``,
     /// same order, same fallback).
     ///
@@ -981,13 +957,6 @@ public enum CallCapabilities {
         return isNativeSrtpEnabledLocally ? withoutSrtp + [audioSrtpV1] : withoutSrtp
     }
 
-    /// #2a gate (Android parity): did the PEER advertise
-    /// regardless of local caps? Pre-intersection check — the agreed set
-    /// (`local ∩ peer`) can never contain the tag because iOS does not
-    /// advertise it. Legacy/empty/nil peer → false (safe).
-        guard let peer = peer else { return false }
-    }
-
     /// Outcome of a capability negotiation between local and peer.
     public struct Negotiated: Equatable, Sendable {
         /// True iff both sides advertise ``sframeV1``.
@@ -1045,7 +1014,7 @@ public enum CallCapabilities {
         /// IOS-C4b — true iff both sides advertised ``CallCapabilities/audioSrtpV1``
         /// — audio rides a real SRTP m=audio track + native `RTCFrameCryptor`
         /// (native NACK/RTX + NetEQ) instead of the sealed DataChannel/WS
-        /// call, so this being `true` also implies neither end is
+        /// relay. Derived — no wire/ctor change. Mirrors Android
         /// `Negotiated.useAudioSrtp` (`CallCapabilities.kt:551`).
         public var useAudioSrtp: Bool { agreedTags.contains(CallCapabilities.audioSrtpV1) }
 
@@ -1081,6 +1050,7 @@ public enum CallCapabilities {
     ///      decode what clause 3 permits us to send;
     ///
     /// Anything else — a missing field, a `nil` peer list, a malformed entry, an
+    /// unparsed event, a lost race, the kill switch — is
     /// ``AudioProfile/standard``, silently and completely. There is no partial
     /// state and no retry: if the negotiation result has not arrived by the time
     /// this is called, the call runs STANDARD for its whole life, and that is
@@ -1092,10 +1062,6 @@ public enum CallCapabilities {
     /// - Parameters:
     ///   - negotiated: this call's negotiation result, or `nil` if the peer has
     ///     not been heard from.
-    ///     that peer's phone is relaying to firmware that cannot do 60 ms. Its
-    ///     own gate already withholds both tags, so clause 3 would fail anyway —
-    ///     this is the second, independent check, and it can only ever push the
-    ///     answer toward STANDARD.
     /// W-ALL60 (2026-08-14) — clauses 1–4 above are RETIRED. The profile is
     /// `long60x256` for every phone↔phone call, negotiated or not.
     ///
@@ -1113,11 +1079,8 @@ public enum CallCapabilities {
     /// truthfully and other platforms still read them — but nothing in the
     /// SEND decision consults them any more, because a decision that can
     /// resolve two ways is the defect.
-    ///
-    /// decodes into a 960-sample buffer and physically cannot accept a 60 ms
-    /// frame. That is hardware, not policy.
     public static func resolveAudioProfile(
-        negotiated: Negotiated?,
+        negotiated: Negotiated?
     ) -> AudioProfile {
         return AudioProfile.defaultProfile
     }

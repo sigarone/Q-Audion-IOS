@@ -9,6 +9,7 @@ import CryptoKit
 
 /// §3.4 qa-kms-pop-v1. Authoritative generator: firmware
 /// tools/kat/kms-v2/gen_kms_v2_kat.py. Vectors include one
+/// app-classical (32B secret), one app-hybrid (64B), one sovereign (64B),
 /// each with a DISTINCT expected pop_hex.
 ///
 /// As with the psk-v2 KAT, the canonical pop KAT carries identity fields

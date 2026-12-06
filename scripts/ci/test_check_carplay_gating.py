@@ -112,6 +112,7 @@ class GateOnACopy(unittest.TestCase):
         self.assertReported("there is no variant")
 
     def test_old_flag_in_a_spec(self):
+        for spec in ("project.yml", "project-vpn.yml", "project-apptests.yml"):
             tree = Tree()
             self.addCleanup(tree.cleanup)
             tree.append("QAudionApp/" + spec, "\n        OTHER_SWIFT_FLAGS: $(inherited) -DQAUDION_CARPLAY\n")

@@ -64,8 +64,3 @@ public struct FrameKeysV6: Equatable {
         return key.withUnsafeBytes { Data($0) }
     }
 }
-
-/// A build advertises `frameKeyV6` only when the key material of every FrameCryptor of the call is the session key of the round.
-public enum FrameKeyV6Policy {
-    }
-}

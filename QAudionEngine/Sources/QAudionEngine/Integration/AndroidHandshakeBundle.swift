@@ -815,14 +815,10 @@ public enum CallPiggyBack: Equatable {
     /// in every call. Only carried through here; the app opens it with the session key of the call.
     case voiceConsent(callId: String, sealed: String)
 
-    /// fragments from the firmware; iOS (always the SW counterparty)
-    /// replies with HSINIT / HSFIN through the same framing. Bytes are
-    /// opaque ciphertext fragments — decoded from base64 here, never
-
-    /// package (exactly 60 bytes: nonce[12] || AES-256-GCM[48]).
-
     /// `<callId>|FPSET:<base64(fp_adv[32])>` — Phase B fp_adv exchange.
+    /// Both sides send their local fp_adv
     /// so each can compute neg_digest = SHA-256(fpSetInit || fpSetResp).
+    /// If none: fp_adv = 32 zero bytes (keyClass falls back to 0).
     case fpSet(callId: String, fpAdv: Data)
 
     /// `<callId>|SASREVEAL:<base64(acceptBinding[32] || sasNonce[32])>` — the caller's REVEAL of its SAS
@@ -927,12 +923,6 @@ public enum CallPiggyBack: Equatable {
         }
         if let v = stripPrefix(payload, "VCONF:"), !v.isEmpty {
             return .voiceConfidence(callId: callId, sealedPayload: v)
-        }
-        // base64 is dropped fail-closed (handshake simply won't complete),
-        // mirroring the Android receive site.
-            guard let bytes = Data(base64Encoded: v) else { return nil }
-        }
-            guard let bytes = Data(base64Encoded: v), bytes.count == 60 else { return nil }
         }
         // FPSET:<base64(fp_adv[32])> — Phase B fp_adv exchange.
         if let v = stripPrefix(payload, "FPSET:") {
@@ -1067,10 +1057,6 @@ public enum CallPiggyBack: Equatable {
     /// `AppState`'s send-side wiring.
     public static func serializeOwnerContinuity(callId: String, level: String) -> String {
         return "\(callId)|OWNER_CONT:\(level)"
-    }
-
-    }
-
     }
 
     public static func serializeFpSet(callId: String, fpAdv: Data) -> String {

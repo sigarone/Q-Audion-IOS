@@ -1670,6 +1670,7 @@ final class CallService: @unchecked Sendable {
     /// make the profile depend on whether video happened to be negotiated.
     ///
     /// Every failure is the same failure: STANDARD. No peer list, an unparsed
+    /// one, a relayed peer, the kill switch off, or a peer that only
     /// advertised half the pair — all land on today's wire, silently and
     /// completely.
     private func latchAudioProfileForCall() {
@@ -1693,17 +1694,7 @@ final class CallService: @unchecked Sendable {
             local: CallsGate.filterAdvertisedCapabilities(CallCapabilities.localCaps()),
             peer: peerCaps
         )
-        // peer relays sealed frames to firmware with a 960-sample decode buffer.
-        //
-        // Reads the SAME call-bound `peerCaps` as the negotiation above, so an
-        // unbindable list cannot make this true either. That direction is safe
-        // by construction: `peerCaps == nil` makes this `false`, and `false` can
-        // only ever move the resolver toward LONG — but the resolver has already
-        // failed clause 3 on the empty intersection, so the answer is STANDARD
-        // regardless. The two checks are independent and both must hold.
-        let profile = CallCapabilities.resolveAudioProfile(
-            negotiated: negotiated,
-        )
+        let profile = CallCapabilities.resolveAudioProfile(negotiated: negotiated)
         // ── Ordering: CAPTURE bounds the ENGINE, never the reverse ──
         //
         // This method runs from THREE sites — the PQC `.active` transition, the
@@ -1796,7 +1787,8 @@ final class CallService: @unchecked Sendable {
     ///     because that would reset the AES-GCM send counter to 0 and risk
     ///     (key, nonce) reuse (catastrophic for confidentiality);
     ///   • RE-KEYS when the active call's id genuinely changes.
-    /// Pure iOS-side logic — no wire-format / HKDF change, so Android, the
+    /// Pure iOS-side logic — no wire-format / HKDF change, so Android,
+    /// Desktop and the server are unaffected.
     ///
     /// W-STALESEALER (2026-09-26) — `expectedGeneration` is the call generation
     /// (`currentCallGeneration()`) AppState's caller/responder `onRelaySessionReady`
@@ -3202,7 +3194,7 @@ final class CallService: @unchecked Sendable {
             sdp: vestigialSdp,
             // R-4 (vkey-v1): strip `vkey-v1` when sovereign-only is on so
             // we never advertise phone-level video E2EE to the peer.
-            // W-LONGAUDIO (2026-08-10): via the gated accessor, so the audio
+            // W-LONGAUDIO (2026-08-10): via the gated accessor.
             capabilities: CallsGate.filterAdvertisedCapabilities(CallCapabilities.localCaps()),
             callerDisplay: callerDisplay,
             hasVideo: hasVideo
@@ -3576,6 +3568,7 @@ final class CallService: @unchecked Sendable {
     /// W-MEDIADEAD (2026-08-25) — arm the per-call inbound-audio liveness
     /// backstop. Port of Android `CallController.onConnected`'s
     /// mediaDeadWatchdogJob (same 15 s poll / 90 s threshold, same
+    /// real-decode-only liveness rule); on iOS the
     /// sealed DC/WS-relay path is the ONLY inbound audio (no m=audio track is
     /// ever built for 1:1 — see the parity plan's C4), so
     /// ``lastRealInboundDecodeAtMs`` is the single liveness source rather
@@ -3628,8 +3621,8 @@ final class CallService: @unchecked Sendable {
                 case .evaluate:
                     break
                 }
-                // capability is an unsigned field the server relays: honouring it here would let
-                // a forged tag switch the dead-media watchdog off for a call.
+                // No exemption: the capability list is an unsigned field the server relays, so
+                // honouring a tag here would let a forged one switch the dead-media watchdog off.
                 // W-MEDIADEADSRTP — growth, not absolute value: a counter
                 // that stands still means nothing arrived since the last
                 // tick. -1 (no audio inbound-rtp row) can never register as

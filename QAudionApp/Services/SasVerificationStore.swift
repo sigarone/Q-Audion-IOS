@@ -233,16 +233,6 @@ public final class SasVerificationStore {
         ]
         SecItemDelete(query as CFDictionary)
     }
-
-
-    /// per-user-call SAS records, so a relay-MITM who swaps ct_ee before the user
-    /// verifies cannot pre-populate a confirmation.
-        Self.keychainSet(account: prefix + key, value: "confirmed")
-    }
-
-    /// before sending PAIR_FIN, ensuring the ct_ee binding was out-of-band verified.
-        return Self.keychainGet(account: prefix + key) == "confirmed"
-    }
 }
 
 // MARK: - Data hex helper (CL-5.3)

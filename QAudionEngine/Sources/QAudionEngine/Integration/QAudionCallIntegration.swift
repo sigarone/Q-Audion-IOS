@@ -156,6 +156,7 @@ public final class QAudionCallIntegration: @unchecked Sendable {
     /// True when this call's session key (and therefore its SAS words) is bound to the signed v6
     /// handshake transcript, which contains both signer identity keys and both DTLS fingerprints.
     /// Unconditional for every call that completed the JSON handshake; false only for calls that
+    /// never ran it.
     public func isSessionKeyTranscriptBound(callId: String) -> Bool {
         HandshakeTranscriptHashStore.shared.hash(forCallId: callId) != nil
     }
@@ -687,7 +688,7 @@ public final class QAudionCallIntegration: @unchecked Sendable {
     /// construction time, on BOTH the responder and the caller integration.
     ///
     /// Read exactly once per inbound handshake message, at the very TOP of
-    /// `onAndroidBundleReceived` / `onCapabilityMessageReceived` /
+    /// `onAndroidBundleReceived` / `onCapabilityMessageReceived` — before any `await` in the async ones —
     /// and threaded from there through `fireRelaySessionReady`/
     /// `onRelaySessionReady`'s new `generation` parameter. This is NOT the same
     /// thing as reading it when `onRelaySessionReady` actually fires: some
@@ -3927,6 +3928,7 @@ public final class QAudionCallIntegration: @unchecked Sendable {
             capsBindV1: capsBindV1Enabled ? true : nil,
             // The two tags that ride on capsBindV1 are omitted (never false) while off.
             rekeyChainV1: (rekeyChainV1Enabled && capsBindV1Enabled) ? true : nil,
+            frameKeyV6: (frameKeyV6Enabled && capsBindV1Enabled)
                 ? true : nil,
             innerSealV2: (innerSealV2Enabled && capsBindV1Enabled) ? true : nil,
             // The outer relay layer: relayRotV1 only together with relayKemV1 in the same bundle.
@@ -5487,14 +5489,6 @@ public final class QAudionCallIntegration: @unchecked Sendable {
         offerRetryTask?.cancel()
         offerRetryTask = nil
         onStateChanged?(.idle)
-    }
-
-
-    ///
-    /// signed OFFER_v6/ACCEPT_v6 behind it: there is no transcript to bind the session key, the SAS
-    /// and the key confirmation to, and no signed DTLS certificate fingerprint to pin. Under the v5
-    /// hard switch such a session would be weaker than every other 1:1 call, so no session is
-    /// installed and the call keeps no key (the app logs the failure). Re-enabling it needs a v5
     }
 
     // MARK: - SAS commitment: REVEAL send, REVEAL timer, REVEAL handling (WIRE_SPEC §3.7.4)

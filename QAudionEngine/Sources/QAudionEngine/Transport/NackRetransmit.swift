@@ -2,6 +2,7 @@ import Foundation
 
 /// W-AUDIONACK (2026-09-10) — loss repair for the custom sealed-audio wire
 /// (the path used whenever `audio-srtp-v1` is not the active media path:
+/// a legacy peer, or a peer with the native path disabled).
 /// That path never had loss REPAIR beyond Opus's own in-band FEC — no
 /// equivalent of RTP's NACK/RTX. This pair adds it, riding the existing
 /// control-frame channel (`WireRelayFrameCodec.muxControl`, the same one

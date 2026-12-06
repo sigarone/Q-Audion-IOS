@@ -14,7 +14,7 @@ import CLiboqs
 /// This code was written on a machine that cannot compile Swift for iOS: the simulator CI job is what runs it.
 final class PqsigKatTests: XCTestCase {
 
-    static let pinnedPqcSHA256 = "8da7f41050800cc65a8a6a9b32d7dcb812d932755a7b54ec7c3f4bf787ddd8db"
+    static let pinnedPqcSHA256 = "2fbe1e9d892a179a3a06c6c519f9bc9eda0fb8e03583632d1e6780999c444925"
     static let pinnedMldsaSHA256 = "dccdd89dd85b9a9619b28e0a26e4430aedf781c505dd64bdeffbb4fc0251dd04"
 
     // MARK: - Loading

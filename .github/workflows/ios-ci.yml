@@ -7,6 +7,7 @@
 #                                 (scripts/ci/ios-ci-plan.sh, and ios-variant-changes.sh for the variant builds)
 #   ios-simulator-tests           macOS: the QAudionEngine package tests on an iOS Simulator          (flag engine)
 #   app-build-and-tests           macOS: the app build, the gates on the built app, the app tests    (flag app)
+#   share/vpn/dev-tools-variant-build, release-config-build
 #                                 macOS: the variant builds                                           (flag per variant)
 #   gates                         Linux: the self-tests of the CI scripts, the source gates and the log filter tests
 #                                 (flag scripts, or flag app: the source gates read the app sources)
@@ -108,6 +109,7 @@ jobs:
       signing: ${{ steps.decide.outputs.signing }}
       share: ${{ steps.decide.outputs.share }}
       vpn: ${{ steps.decide.outputs.vpn }}
+      devtools: ${{ steps.decide.outputs.devtools }}
       release: ${{ steps.decide.outputs.release }}
     steps:
       - name: Checkout
@@ -125,6 +127,8 @@ jobs:
           SHA: ${{ github.sha }}
         run: |
           set -u
+          emit() { # emit APP ENGINE SCRIPTS SIGNING SHARE VPN DEVTOOLS RELEASE
+            printf 'app=%s\nengine=%s\nscripts=%s\nsigning=%s\nshare=%s\nvpn=%s\ndevtools=%s\nrelease=%s\n' "$@" >> "$GITHUB_OUTPUT"
           }
           all() {
             emit true true true true true true true true
@@ -188,21 +192,30 @@ jobs:
 
           # The variant builds need the app flag. A pull request builds only the variants whose files changed; a push
           # to main builds all of them (the tag gate wants every one).
+          SHARE=false; VPN=false; DEVTOOLS=false; RELEASE=false
           if [ "$APP" = "true" ]; then
             if [ "$EVENT" = "pull_request" ]; then
               VARIANTS="${RUNNER_TEMP}/ios-variant-changes.base.sh"
               if ! git show "${BASE_SHA}:scripts/ci/ios-variant-changes.sh" > "$VARIANTS" 2>/dev/null; then
                 echo "::warning::scripts/ci/ios-variant-changes.sh is not on the base branch: running all variants"
+                SHARE=true; VPN=true; DEVTOOLS=true; RELEASE=true
               elif ! VOUT=$(printf '%s\n' "$FILES" | BASE_REV="$BASE_SHA" sh "$VARIANTS"); then
                 echo "::warning::variant decision script failed: running all variants"
+                SHARE=true; VPN=true; DEVTOOLS=true; RELEASE=true
               else
                 printf '%s\n' "$VOUT"
                 vflag() { printf '%s\n' "$VOUT" | sed -n "s/^$1=//p"; }
+                SHARE=$(vflag share); VPN=$(vflag vpn); DEVTOOLS=$(vflag devtools); RELEASE=$(vflag release)
               fi
             else
+              SHARE=true; VPN=true; DEVTOOLS=true; RELEASE=true
             fi
           fi
+          for v in "$SHARE" "$VPN" "$DEVTOOLS" "$RELEASE"; do
+            case "$v" in true|false) ;; *) echo "::warning::variant script gave an unreadable answer: running all variants"; SHARE=true; VPN=true; DEVTOOLS=true; RELEASE=true ;; esac
           done
+          emit "$APP" "$ENGINE" "$SCRIPTS" "$SIGNING" "$SHARE" "$VPN" "$DEVTOOLS" "$RELEASE"
+          echo "Decision (${COUNT} paths): app=$APP engine=$ENGINE scripts=$SCRIPTS signing=$SIGNING share=$SHARE vpn=$VPN devtools=$DEVTOOLS release=$RELEASE"
 
   # On push to main: the jobs that already passed on the pull request this commit squash-merges are not run again.
   # scripts/ci/ci-run-reuse.sh reuses a job only when the head of that pull request (same repository) has the very tree
@@ -242,6 +255,8 @@ jobs:
         run: |
           set -u
           OUT_SIM=$(KEEP_PATHS="QAudionEngine/Package.swift" sh scripts/ci/ci-run-reuse.sh ios-ci.yml ios-simulator-tests) || OUT_SIM=""
+          OUT_APP=$(KEEP_PATHS="QAudionEngine/Package.swift QAudionApp/project.yml" sh scripts/ci/ci-run-reuse.sh ios-ci.yml app-build-and-tests share-variant-build vpn-variant-build release-config-build) || OUT_APP=""
+          for pair in sim:ios-simulator-tests app:app-build-and-tests share:share-variant-build vpn:vpn-variant-build release:release-config-build; do
             if printf '%s\n%s\n' "$OUT_SIM" "$OUT_APP" | cut -f1 | grep -qxF "${pair#*:}"; then V=true; else V=false; fi
             echo "${pair%%:*}=${V}" >> "$GITHUB_OUTPUT"
             echo "${pair#*:}: reused=${V}"
@@ -731,15 +746,6 @@ jobs:
           test "$(plutil -extract NSSupportsLiveActivities raw -o - "$APP/Info.plist")" = "true"
           echo "live activity extension embedded"
 
-      # spec does not compile it: the sources first (python, no build needed), the gate's own
-      # self-test, then the gate on the app just built. A Debug build keeps the object file
-      # paths of every compiled source in its debug map, including the empty ones of the
-      # compiled-out files, which is why the gate matches the mangled class names.
-        run: |
-          set -e
-          APP="/tmp/dd-ios-app/Build/Products/Debug-iphonesimulator/QAudionApp.app"
-          test -d "$APP"
-
       # CarPlay is part of every build: the sources first (python, no build needed), then the app just built. Its
       # Info.plist declares the CarPlay scene (role CPTemplateApplicationSceneSessionRoleApplication with the scene
       # delegate, multiple scenes on), the scene class is in the binary, CarPlay.framework is linked, and the app is
@@ -1108,8 +1114,12 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-  # framework and no Go, so a device destination without signing is enough. Built twice: plain
+  # The variant with the developer tools (QAUDION_DEV_TOOLS), the one a TestFlight dev_tools dispatch builds. It needs no
+  # extension, no framework and no Go, so a device destination without signing is enough. The command line adds the
+  # condition to the target's own, which in project.yml are just $(inherited).
+  dev-tools-variant-build:
     needs: [plan, reuse]
+    if: ${{ !cancelled() && (needs.plan.result != 'success' || needs.plan.outputs.devtools == 'true') }}
     runs-on: xcode-27
     timeout-minutes: 60
 
@@ -1133,29 +1143,11 @@ jobs:
       - name: Install xcodegen
         run: bash scripts/ci/install-xcodegen.sh
 
-
-      # project-vpn.yml). Check that the include really merges the flags the way the file says:
-      # each spec must resolve to exactly its own set, on the generated project.
-      - name: Specs resolve to the intended compilation conditions
+      - name: Generate Xcode project
         working-directory: QAudionApp
-        run: |
-          set -e
-          # The compilation conditions are read from the generated project itself (the
-          # OTHER_SWIFT_FLAGS lines of project.pbxproj): no package resolution needed.
-          flags_of() {
-            xcodegen generate --spec "$1" >/dev/null
-            grep -E 'OTHER_SWIFT_FLAGS' "$XCODE_PROJECT/project.pbxproj" | sort -u | tr -s ' 	' ' ' || true
-          }
-          DEFAULT=$(flags_of project.yml)
-          VPN=$(flags_of project-vpn.yml)
-          echo "default:    $DEFAULT"
-          echo "vpn:        $VPN"
-          case "$VPN" in *-DQAUDION_VPN*) ;; *) echo "::error::project-vpn.yml does not set -DQAUDION_VPN"; exit 1;; esac
+        run: xcodegen generate
 
-        working-directory: QAudionApp
-        run: |
-          xcodebuild -project "$XCODE_PROJECT" -list 2>&1 | head -20
-
+      - name: Build QAudionApp with the developer tools (device, unsigned)
         working-directory: QAudionApp
         run: |
           set -o pipefail
@@ -1164,38 +1156,20 @@ jobs:
             -scheme QAudionApp \
             -configuration Debug \
             -destination 'generic/platform=iOS' \
-            COMPILER_INDEX_STORE_ENABLE=NO \
-            CODE_SIGNING_ALLOWED=NO \
-
-      # The stack is really compiled in (class and service UUID found); this is also the positive
-        run: |
-          set -e
-          test -d "$APP"
-
-      # only with both conditions) builds and is in the binary. The command line replaces the
-      # target's compilation conditions, which in project.yml are just $(inherited).
-        working-directory: QAudionApp
-        run: |
-          set -o pipefail
-          xcodebuild build \
-            -project "$XCODE_PROJECT" \
-            -scheme QAudionApp \
-            -configuration Debug \
-            -destination 'generic/platform=iOS' \
+            -derivedDataPath /tmp/dd-ios-dev-tools \
             COMPILER_INDEX_STORE_ENABLE=NO \
             CODE_SIGNING_ALLOWED=NO \
             SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) QAUDION_DEV_TOOLS' \
-
-        run: |
-          set -e
-          test -d "$APP"
+            2>&1 | tee build-dev-tools.log \
+          || (echo ""; echo "=== BUILD FAILED -- last 300 lines of build-dev-tools.log ==="; tail -300 build-dev-tools.log; exit 1)
 
       - name: Upload logs
         if: always()
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: |
+          name: ios-dev-tools-variant-logs-${{ github.run_number }}
+          path: QAudionApp/build-dev-tools.log
           retention-days: 7
           if-no-files-found: ignore
 
@@ -1305,8 +1279,6 @@ jobs:
   # to main (every change reaches main through a pull request that ran it).
   #
   # What it covers, none of which needs a Mac:
-  #     the self-test of the BINARY gate (the real gate runs on the built app in app-build-and-tests and on the shipped
-  #     IPA in ios-testflight.yml).
   #   * the CarPlay scene is part of every build. scripts/ci/check_carplay_gating.py proves on the SOURCES that
   #     project.yml links CarPlay.framework, that the app's Info.plist declares the scene, that both app entitlements
   #     files carry the CarPlay Communication key (and no other file does), that ios-testflight.yml regenerates the App
@@ -1372,8 +1344,6 @@ jobs:
         with:
           python-version: '3.12'
 
-        run: |
-
       - name: Audio sender pin, source gate and its tests
         run: |
           python3 -I scripts/ci/check_audio_wire_shape.py
@@ -1406,7 +1376,6 @@ jobs:
         run: |
           python3 -I scripts/ci/check_user_content_send_gate.py
           python3 -I scripts/ci/test_check_user_content_send_gate.py
-
 
       - name: Notification entitlements and keychain groups, source gate and its tests
         run: |
@@ -1663,6 +1632,7 @@ jobs:
   result:
     name: iOS CI result
     if: ${{ always() }}
+    needs: [plan, reuse, ios-simulator-tests, app-build-and-tests, share-variant-build, vpn-variant-build, dev-tools-variant-build, release-config-build, signing-key-macos, gates, public-text, swiftlint-qaudionapp-print-check]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

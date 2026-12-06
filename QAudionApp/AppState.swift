@@ -1284,6 +1284,7 @@ final class AppState: ObservableObject {
     // integration across calls, so a value captured once at wiring time could be
     // stale by the time a REUSED closure fires for a later call) and NOT at
     // `onRelaySessionReady` firing time either (some handshake paths `await` a
+    // network send BEFORE firing, so a call could
     // end during that await and firing-time would then read the POST-teardown
     // value). The captured value arrives as `onRelaySessionReady`'s `generation`
     // parameter. The accept/reject decision itself lives in `CallService
@@ -3879,7 +3880,7 @@ final class AppState: ObservableObject {
     /// during investigation: no DI container in this app). `lazy`, not a
     /// plain `let`, because the closure below wires `[weak self]` into
     /// `BCryptoEntitlementsApiClient.getRestClient` — `self` does not exist
-    /// yet during a plain stored-property initializer (the same reason
+    /// yet during a plain stored-property initializer, so this must defer
     /// construction until first access. First access happens as early as
     /// `currentUserId`'s own `didSet` (cold-launch cache-fill), well before
     /// `connectPersistentSocket()` ever runs — safe, because
@@ -4113,43 +4114,6 @@ final class AppState: ObservableObject {
         }
         return verifier.verify(command: command, expectedDeviceId: deviceId, replayCache: wipeReplayCache)
     }
-
-    /// audio key. iOS never advertises the capability; it reacts to the
-    /// peer's advertisement (call_incoming / call_answer caps) by running
-    /// and installing K_counter via
-    /// the standard key-established wiring (SAS words, broker, sealers)
-    /// takes over unchanged. Lazy so the closures can capture self.
-        svc.sendOpaque = { [weak self] peerId, payload in
-            guard let api = self?.liveProvider?.callingApi else {
-                return
-            }
-            try await api.sendOpaqueMessageString(recipientId: peerId, payload: payload)
-        }
-        svc.onSessionKey = { [weak self] callId, key in
-            guard let self else { return }
-            // DURING RING, before activateIncomingCallAudio binds
-            // callService.callIntegration — the key must land on the
-            // responder integration built at call_incoming time. Caller
-            // side: callService.callIntegration is bound by startCall.
-            guard let integration = self.callService.callIntegration
-                    ?? self.responderCallIntegration else {
-                return
-            }
-            do {
-            } catch {
-            }
-        }
-        svc.onFailed = { callId, reason in
-            // Diagnostic only — mirrors a PQC handshake timeout: the call
-            // survives, audio simply has no session key (and the W461
-            // fallback keeps it alive).
-            TelemetryService.shared.emit(
-                callId: callId,
-                attrs: ["reason": reason]
-            )
-        }
-        return svc
-    }()
 
     /// Phase-0 §6 — keeps a periodic KMS sweep running in the background.
     /// Started once after WS auth; stopped implicitly when AppState is freed.
@@ -8715,8 +8679,8 @@ final class AppState: ObservableObject {
             if !bindHeldBack {
                 self.bindInboundCallId(callIdStr)
             }
-            // no signed OFFER_v6/ACCEPT_v6 behind it). The capability, an unsigned field the server
-            // relays, never starts anything here: every 1:1 call runs the signed v6 handshake.
+            // The capability list, an unsigned field the server relays, never starts a handshake
+            // here: every 1:1 call runs the signed v6 handshake.
             // CallKit must run from MainActor — its CXProvider state
             // machine refuses cross-thread mutations.
             DispatchQueue.main.async {
@@ -11878,7 +11842,8 @@ final class AppState: ObservableObject {
                 DispatchQueue.main.async { [weak self] in
                     guard let self = self else { return }
                     self.pendingPeerCapabilities = pc
-                    // Prefer the envelope id; fall back to the bound active call
+                    // Prefer the envelope id; fall back to the bound active call.
+                    // Read here rather
                     // than on the WS thread because this closure already runs on
                     // main. An empty result binds nothing → the audio latch
                     // cannot prove ownership → STANDARD.
@@ -11890,7 +11855,7 @@ final class AppState: ObservableObject {
                     self.callService.holdNoteEvent("tag")  // WIRE_SPEC 16.3
                 }
             }
-            // call_incoming handler): the signed ACCEPT_v6 is the only way a 1:1 key is agreed.
+            // The signed ACCEPT_v6 is the only way a 1:1 key is agreed.
             if let sdp = data["sdp"] as? String, !sdp.isEmpty {
                 // ROOT-CAUSE FIX (2026-07-12): off the WS delegate BACKGROUND
                 // thread, this reads webRtcController (@MainActor stored state)
@@ -15843,9 +15808,10 @@ final class AppState: ObservableObject {
                 // delete.
                 await refillOneTimePrekeysIfNeeded(kmsClient: provider.kmsClient)
             }
-            // forwarded to the SE via GATT rather than attempting SW decryption.
+            let poller = KmsPollerService(kmsClient: provider.kmsClient, vault: vault)
             // ROOT-CAUSE FIX (W-KMSV2CTX): this was the ONLY production call
             // to pollOnce and never passed v2Context, so
+            // KmsPollerService.route(for:) sent EVERY non-legacy, non-sovereign
             // KMS delivery (protoVersion >= 2, keyType != "sovereign" — i.e.
             // any modern phone-held key, which is the server's default today)
             // down the .v2PhoneHeld branch, which immediately throws
@@ -16312,6 +16278,7 @@ final class AppState: ObservableObject {
             if OpaqueSelfEchoFilter.shared.shouldDropInbound(blobStr) {
                 // I8 FIX: was printing up to 48 raw chars of the wire string —
                 // for short callIds this exposed leading base64 of an
+                // FPSET/KCMAC payload. Byte count + truncated
                 // sender is enough to confirm the self-echo drop, matching
                 // the sibling diagnostic a few branches below (:9788).
                 print("[AppState] piggy-back dropped as self-echo: from=\(senderId.prefix(8))… len=\(blobStr.count)")
@@ -16559,6 +16526,7 @@ final class AppState: ObservableObject {
             // "PSK" bucket, so the in-call security sheet could never tell the
             // user that this call's secret came from a physical tap. The class
             // is still what shows for everything else: it is the right label
+            // for a KMS key, and "HW" carries information "PSK" does not.
             switch vault.origin(name: name) {
             case .nfc:
                 method = "NFC"
@@ -16958,6 +16926,7 @@ final class AppState: ObservableObject {
             handleRemoteCallHangup(reasonString: reason)
         case .plp(let callId, let percent):
             // W-PLPFEEDBACK — the peer's own measured inbound loss. Sender
+            // guard mirrors VOICE_KEY/OWNER_CONT: only the current
             // call's peer can move our TX encoder's loss-hint knob.
             guard callContactId == senderId else {
                 print("[AppState] PLP dropped — sender \(senderId.prefix(8))… is not the call peer")
@@ -17017,18 +16986,10 @@ final class AppState: ObservableObject {
                 print("[AppState] voice-confidence peer-driven re-key acceleration call=\(callId.prefix(8))… peerConf=\(announce.confidence) local=\(vcaLastLocalConfidence) combined=\(combined) drops=\(vcaPeerDropsCount)/\(vcaMaxPeerDropsPerCall)")
                 reKeyScheduler.observeConfidence(combined)
             }
-            // (the coordinator additionally matches the callId).
-            guard callContactId == senderId else {
-                return
-            }
         case .fpSet(let callId, _):
             // The FPSET exchange belonged to the retired schema:4 KDF (transcript v6 binds the
             // session key to SHA-256(ACCEPT_v6) instead). Ignored.
             print("[AppState] retired FPSET ignored callId=\(callId.prefix(8))…")
-            // Full KMS integration pending; guard sender and log.
-            guard callContactId == senderId else {
-                return
-            }
         case .kcmac(let callId, let raw):
             // W-KCMAC — verify the peer's key-confirmation MAC of the live round:
             // a MAC that does not verify ends the call (`kcmac_mismatch`).
@@ -17042,6 +17003,7 @@ final class AppState: ObservableObject {
         case .voiceKey(let callId, let enrolled):
             // "Voce come chiave" cross-device attestation — the peer's own
             // self-declared local enrollment state. Sender guard mirrors
+            // FPSET: only the current call's peer can update this.
             // Self-declared, never a crypto proof on its own — see
             // `callPeerVoiceKeyEnrolled`'s doc and the trust-bar shield's
             // tap-to-explain copy for the exact caveat shown to the user.
@@ -17053,6 +17015,7 @@ final class AppState: ObservableObject {
             print("[AppState] VOICE_KEY received callId=\(callId.prefix(8))… enrolled=\(enrolled) from=\(senderId.prefix(8))…")
         case .ownerContinuity(let callId, let level):
             // "Voce storica" — the peer's own live tri-state. Sender guard
+            // mirrors VOICE_KEY/FPSET: only the current call's
             // peer can update this.
             guard callContactId == senderId else {
                 print("[AppState] OWNER_CONT dropped — sender \(senderId.prefix(8))… is not the call peer")
@@ -17107,6 +17070,7 @@ final class AppState: ObservableObject {
         case .videoBwCap(let callId, let bps):
             // W-BWCAP (2026-08-25) — peer's own local downlink decision;
             // clamp OUR outbound video sender to it. Sender guard mirrors
+            // VNACK/VOICE_KEY: only the current call's peer can
             // update this. Consumed by `VideoBandwidthCap` (pure logic,
             // read by `QAudionWebRtcCallController
             // .applyComposedVideoSenderClamp` on every route/backpressure
@@ -18347,7 +18311,7 @@ final class AppState: ObservableObject {
             // by the integration itself, at the START of processing the inbound
             // handshake message that produced this session key — BEFORE any
             // `await` that message's handling may have done (e.g. the OFFER path's
-            // round-trip, both of which run BEFORE this closure fires). Reading it
+            // `await sendOpaqueRaw(...)`, which runs BEFORE this closure fires). Reading it
             // only now, at firing time, would sample the generation AFTER any such
             // await — which, if `endCall()` ran during it, is already the
             // POST-teardown value and would wrongly "match" itself later. See
@@ -21189,6 +21153,8 @@ final class AppState: ObservableObject {
         // Resetting here (not only at teardown) guarantees a clean slate no
         // matter which completion path this call eventually takes: the JSON
         // OFFER/ACCEPT path fires registerPqcSessionKeyWithPsk and re-sets
+        // these, but the legacy path (QAudionCallIntegration.swift
+        // onPqcSessionKeyEstablished) only ever
         // call the WithPsk-less callback and would otherwise leave a stale
         // label from the prior call showing indefinitely — first surfaced
         // by OutgoingCallScreen's new PSK pill (feat/key-exchange-ring),
@@ -21489,7 +21455,7 @@ final class AppState: ObservableObject {
                     let roundHeld: Bool = integration?.isMediaHeld(callId: cid) ?? false
                     // W-STALESEALER (fix-3) — `generation` is the integration's own
                     // entry-time capture (before any `await` in the ACCEPT path that
-                    // `onAndroidBundleReceived`'s `.accept` case): see the responder
+                    // produced this session key): see the responder
                     // leg's identical comment / `QAudionCallIntegration
                     // .provideCallGeneration`'s doc for the full reasoning.
                     let firedGeneration = generation

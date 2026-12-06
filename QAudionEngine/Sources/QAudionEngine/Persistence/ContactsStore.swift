@@ -447,6 +447,7 @@ public final class ContactsStore {
         /// never constructed by any code in this ship.
         case scanPresent = "SCAN_PRESENT"
         case nfcPresent = "NFC_PRESENT"
+        /// Separate axis (hw_only) — never rendered as a presence tier
         /// per the design brief; modelled here only for the shared enum shape.
         case hwKey = "HW_KEY"
     }

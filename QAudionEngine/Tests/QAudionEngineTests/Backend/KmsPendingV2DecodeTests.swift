@@ -2,6 +2,7 @@ import XCTest
 @testable import QAudionEngine
 
 /// §3.1 v2 transport-field decode. The `PendingKey` DTO must carry the
+/// v2 fields (key_type/key_class/key_epoch/slot_id/txn_id/
 /// supersedes/server_nonce/user_id/device_id/proto_version) AND remain
 /// version-tolerant: a legacy v1 entry (none of the new fields) must
 /// still decode, with `proto_version` defaulting to 1.

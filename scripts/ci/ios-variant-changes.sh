@@ -7,6 +7,7 @@
 #                    rewritten file is also read as it was, so removing the last mention of a flag still counts.
 #         HEAD_REV   a revision to read the head side from instead of the working tree (for trying the rules).
 #         FULL_CI    "true" forces every variant (the `full-ci` label).
+# STDOUT  share=true|false  vpn=...  devtools=...  release=...   (appended to $GITHUB_OUTPUT by the workflow)
 # STDERR  one line per path that made the decision, for the log.
 #
 # WHAT EACH VARIANT COMPILES (read from the jobs of ios-ci.yml, not guessed):
@@ -15,6 +16,7 @@
 #   vpn-variant-build     project-vpn.yml = project.yml + QAUDION_VPN + QAudionPacketTunnel + WireGuardKit; its
 #                         "Entitlements variants agree" step reads QAudion.entitlements, QAudionVPN.entitlements and
 #                         QAudionShareApp.entitlements
+#   dev-tools-variant-build  the default spec with QAUDION_DEV_TOOLS added on the command line
 #   release-config-build  the default spec in Release: whole-module optimisation, `#if DEBUG` code left out
 # All four compile the same app sources; what differs is which `#if` regions are active. So a source file can
 # break a variant only if it holds that variant's flag (or, for release, a DEBUG condition): those are found by
@@ -46,6 +48,7 @@ BASE="${BASE_REV:-}"
 ALL=false
 SHARE=false
 VPN=false
+DEVTOOLS=false
 REL=false
 NOTE() { printf '%s\n' "$*" >&2; }
 
@@ -100,6 +103,7 @@ while IFS= read -r f; do
       fi
       if content_has "$f" 'QAUDION_SHARE'; then SHARE=true; NOTE "share: $f"; fi
       if content_has "$f" 'QAUDION_VPN'; then VPN=true; NOTE "vpn: $f"; fi
+      if content_has "$f" 'QAUDION_DEV_TOOLS'; then DEVTOOLS=true; NOTE "devtools: $f"; fi
       if content_has "$f" '^[[:space:]]*#(if|elseif)[[:space:]].*\b(DEBUG|RELEASE)\b'; then REL=true; NOTE "release: $f"; fi
       ;;
     # anything else in the code folders is unknown: never skipped
@@ -110,4 +114,7 @@ while IFS= read -r f; do
 done
 
 if [ "$ALL" = true ]; then
+  SHARE=true; VPN=true; DEVTOOLS=true; REL=true
 fi
+NOTE "decision from ${COUNT} paths: share=$SHARE vpn=$VPN devtools=$DEVTOOLS release=$REL"
+printf 'share=%s\nvpn=%s\ndevtools=%s\nrelease=%s\n' "$SHARE" "$VPN" "$DEVTOOLS" "$REL"

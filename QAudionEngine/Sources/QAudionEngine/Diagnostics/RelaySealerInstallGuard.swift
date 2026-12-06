@@ -8,6 +8,7 @@ import Foundation
 /// every terminal path in the app reaches, directly or through `AppState.endCall()`.
 /// `QAudionCallIntegration` reads that counter (via its injected `provideCallGeneration`
 /// closure) ONCE, at the START of processing each inbound handshake message — BEFORE any
+/// `await` that message's handling may do (a network send) that
 /// could let `endCall()` run in between — and threads it through to `onRelaySessionReady`'s
 /// `generation` parameter. AppState passes that value straight into `CallService
 /// .installRelaySealers(expectedGeneration:)` (never re-reading the counter itself, which

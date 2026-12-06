@@ -220,7 +220,7 @@ struct SettingsScreen: View {
                     privacySection
                     datiSection
                     infoSection
-                    // App Store 2.1 — dev/QA-only tools (P3 hardware sim,
+                    // App Store 2.1 — dev/QA-only tools (call-design showcase, network
                     // simulator, local-data reset). Compiled out entirely
                     // when QAUDION_DEV_TOOLS isn't in
                     // SWIFT_ACTIVE_COMPILATION_CONDITIONS (see project.yml).
@@ -745,22 +745,6 @@ struct SettingsScreen: View {
     private var sviluppatoreSection: some View {
         VStack(spacing: 8) {
             SettingsSectionHeader("SVILUPPATORE")
-            // Bluetooth board and accessory diagnostics: compiled only with
-            // QAUDION_DEV_TOOLS (their screens are compiled out otherwise).
-            #if QAUDION_DEV_TOOLS
-            NavigationLink {
-            } label: {
-                SettingsRow(icon: "cable.connector",
-                            iconColor: .orange,
-                            title: "P3 Simboard Control",
-                            subtitle: "BLE client · radar 3D · telemetria · console")
-            }
-            .buttonStyle(.plain)
-
-            // Shows heap/CPU/CRACEN/PDM/TDM/Axon metrics from connected Q-Audion
-            // is compiled out without it, so the row must be as well.
-            #endif
-
             NavigationLink {
                 LazyView { CallDesignShowcase() }
             } label: {

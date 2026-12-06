@@ -3,6 +3,7 @@
 #
 # Why pinned: xcodegen 2.47.0 (the version Homebrew installs since November 2026) resolves the
 # "../QAudionApp/<folder>/<file>.swift" source paths of the extension targets in project.yml to
+# "QAudionApp/<file>.swift", so the share and VPN specs fail with "Build input files cannot be
 # found". 2.46.0 builds them. The archive is checked against the SHA-256 that the release publishes.
 set -euo pipefail
 

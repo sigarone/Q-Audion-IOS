@@ -15,7 +15,8 @@ import XCTest
 ///      the tag's presence in the advertised list tracks the switch exactly
 ///      in either state;
 ///   2. the advertisement gates never strip the tag — it is a TRANSPORT
-///      gates enforce;
+///      statement, orthogonal to the sovereign-only policy the
+///      gate enforces;
 ///   3. the DataChannel label and subprotocol literals still equal the strings
 ///      Android and Desktop compare against.
 ///
@@ -108,18 +109,15 @@ final class DcMuxCapabilityTests: XCTestCase {
     func testNoAdvertisementGateCombinationStripsDcMux() {
         let base = CallCapabilities.local + [CallCapabilities.dcMuxV1]
         for sovereignOnly in [false, true] {
-                    let caps = CallCapabilities.applyAdvertisementGates(
-                        to: base,
-                        sovereignOnly: sovereignOnly,
-                    XCTAssertTrue(
-                        caps.contains(CallCapabilities.dcMuxV1),
-                        "dc-mux-v1 stripped by sovereignOnly=\(sovereignOnly) "
-                        + "sealed frames opaquely and the transport is "
-                        + "orthogonal to who holds the key. Android never "
-                        + "strips it either, and an asymmetric strip puts the "
-                        + "two ends on different transports.")
-                }
-            }
+            let caps = CallCapabilities.applyAdvertisementGates(
+                to: base,
+                sovereignOnly: sovereignOnly)
+            XCTAssertTrue(
+                caps.contains(CallCapabilities.dcMuxV1),
+                "dc-mux-v1 stripped by sovereignOnly=\(sovereignOnly). "
+                + "It must not be: Android never "
+                + "strips it either, and an asymmetric strip puts the "
+                + "two ends on different transports.")
         }
     }
 

@@ -22,6 +22,7 @@ final class LongAudioWireTests: XCTestCase {
     ///
     /// `engine()` used to BE this, because `.standard` was the default. It is
     /// not any more, so every test that is genuinely about the standard wire
+    /// (the standard-profile path, and the "both profiles still round-trip"
     /// property) has to say so rather than rely on a default that moved.
     private func standardEngine(adaptive: Bool = true) throws -> QAudionEngine {
         let e = try engine(adaptive: adaptive)
@@ -145,6 +146,7 @@ final class LongAudioWireTests: XCTestCase {
         try fresh.initialize()
         XCTAssertEqual(fresh.activeAudioProfile, AudioProfile.defaultProfile)
         XCTAssertTrue(fresh.latchAudioProfile(.standard),
+                      "the latch is available on a fresh engine (the standard profile still uses it)")
         XCTAssertEqual(fresh.activeAudioProfile, .standard)
     }
 

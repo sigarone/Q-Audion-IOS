@@ -27,6 +27,7 @@ def listed_names():
         "-".join(("bcrypto", "server")),
         "-".join(("qaudion", "voice", "lab")),
         "-".join(("qaudion", "firmware")),
+        "-".join(("qaudion", "ear" + "buds")),
         "-".join(("qaudion", "desktop")),
         "-".join(("q", "audion", "desktop")),
         "-".join(("bcrypto", "control", "room")),

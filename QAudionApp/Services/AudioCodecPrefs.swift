@@ -16,6 +16,7 @@ import QAudionEngine
 /// on-wire size for traffic-analysis resistance... bumping iOS to 64 kbps would have
 /// broken that property, different frame sizes ⇒ device fingerprintable"). Android
 /// keeps its network encoder's `opusBitrateKbps` fixed at 32 and only lets its
+/// auto-tuner move a SEPARATE, second-hop-only field. iOS has no such second
 /// hop for this value to legitimately target, so it stays fixed, full stop — see
 /// `AudioAutoTuner.tunePostCall`, which still computes and reports what the old
 /// loss-driven bitrate would have been (for visibility) but no longer persists it.

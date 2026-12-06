@@ -8,6 +8,7 @@ final class KmsPollerV2RoutingTests: XCTestCase {
         PendingKey(keyId: "11111111-1111-1111-1111-111111111111",
                    keyName: "n", fingerprint: "fp", status: "delivered",
                    encryptedPackage: "AAAA", ephemeralPubkey: "", nonce: "",
+                   keyType: keyType, keyClass: keyClass,
                    keyEpoch: epoch, slotId: "33333333-3333-3333-3333-333333333333",
                    txnId: "44444444-4444-4444-4444-444444444444",
                    serverNonce: "AAECAwQFBgcICQoLDA0ODw==",

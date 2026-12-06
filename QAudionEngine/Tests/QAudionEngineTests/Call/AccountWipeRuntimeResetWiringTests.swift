@@ -13,6 +13,7 @@ import XCTest
 ///    that left cannot reach the next session. It is only reachable through the reset, so the reset must keep doing it.
 ///
 /// `AppState` cannot be driven here (no lightweight init: CallKit, live provider, WebSocket), so these are SOURCE
+/// INVARIANTS, the same choice `CallerBusyWiringTests` makes: dropping either line from
 /// the reset, putting a second clear back in `logout()`, or adding a wipe path that forgets the reset fails one of
 /// them. Comments are stripped and whitespace collapsed before matching, so only code counts.
 final class AccountWipeRuntimeResetWiringTests: XCTestCase {

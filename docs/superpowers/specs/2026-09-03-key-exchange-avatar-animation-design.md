@@ -60,7 +60,8 @@ ingredient — and deliberately NOT inventing one where it doesn't.
 
 ## What is NOT real on iOS — do not invent it
 
-  at their one call site (`LiveInCallScreen.swift:320-321`), with an
+- **There is no second media segment on iOS.** There is no local
+  media-provider path other than the app's own.
   The ring on iOS is therefore **always a single PQC segment** — never
   two segments. Do not build the second segment "for future use"; there is
   no real signal to drive it, and an always-empty second segment would be

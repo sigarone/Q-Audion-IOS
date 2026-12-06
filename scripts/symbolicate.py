@@ -68,7 +68,7 @@ key is kept off GitHub, on one host of ours (the "key host"). So:
   * the zips are extracted and the DWARF is cached, in plaintext, under
     `<repo>/.cache/dsyms/<version>/` (git-ignored, on a machine of ours).
 If the named download misses we fall back to pulling all of the run's
-/ `-dev`). A zip that is not encrypted (an artifact uploaded before the
+artifacts (a dev-tools dispatch is named `dsyms-<version>-dev`). A zip that is not encrypted (an artifact uploaded before the
 encryption existed and not yet expired) is simply extracted.
 
 USAGE
@@ -470,6 +470,7 @@ def _download_dsym(version):
 
     The artifact is `dsyms-<version>` (ios-testflight.yml step 11; encrypted
     *.age files, 90 days). If that name misses we download every artifact of
+    the run (this is how the `-dev` named ones are found; there
     is no IPA or log artifact any more, so it stays small).
     """
     run_id, run_number = _resolve_run(version)
@@ -498,6 +499,7 @@ def _download_dsym(version):
 
     if not got:
         # Last resort: download ALL artifacts of the run and let the DWARF
+        # discovery sort it out (finds the -dev named archives).
         print(f"  named artifact missed; downloading ALL artifacts "
               f"of run {run_id}", file=sys.stderr)
         rc, out, err = _run([

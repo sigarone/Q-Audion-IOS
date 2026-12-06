@@ -29,9 +29,10 @@ class RealFiles(unittest.TestCase):
     def test_the_real_files_agree(self):
         self.assertEqual(w.check(CI, FLIGHT, REUSE), [])
 
-    def test_the_gate_requires_the_six_jobs_of_the_tag_gate(self):
+    def test_the_gate_requires_the_five_jobs_of_the_tag_gate(self):
         self.assertEqual(sorted(w.gate_jobs(FLIGHT)), sorted([
             'ios-simulator-tests', 'app-build-and-tests', 'share-variant-build', 'vpn-variant-build',
+            'release-config-build']))
 
 
 class Breakages(unittest.TestCase):
@@ -48,6 +49,8 @@ class Breakages(unittest.TestCase):
         self.assertTrue(any('still points at ios-app-tests.yml' in x for x in e), e)
 
     def test_reuse_skips_a_job_the_gate_does_not_require(self):
+        e = self.errors(ci=once(CI, 'app-build-and-tests share-variant-build vpn-variant-build release-config-build)',
+                                'app-build-and-tests share-variant-build vpn-variant-build)'))
         self.assertTrue(any('are not the jobs the gate requires' in x for x in e), e)
 
     def test_result_does_not_wait_for_a_required_job(self):

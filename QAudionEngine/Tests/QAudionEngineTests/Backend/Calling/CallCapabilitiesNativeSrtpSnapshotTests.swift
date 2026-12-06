@@ -51,11 +51,6 @@ final class CallCapabilitiesNativeSrtpSnapshotTests: XCTestCase {
         XCTAssertFalse(CallCapabilities.negotiationLocal().contains(CallCapabilities.audioSrtpV1))
     }
 
-        CallCapabilities.audioSrtpDebugOverride = true
-        CallCapabilities.beginNativeSrtpCallSnapshot(callId: "call-a")
-        XCTAssertFalse(caps.contains(CallCapabilities.audioSrtpV1))
-    }
-
     // MARK: - W-NATIVESRTPSNAPSHOT-ID
 
     /// The same call (duplicate rescue OFFER, call_incoming → OFFER handoff)

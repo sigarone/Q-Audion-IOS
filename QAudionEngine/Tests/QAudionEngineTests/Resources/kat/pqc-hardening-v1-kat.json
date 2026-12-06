@@ -1619,6 +1619,7 @@
         {
           "advertise": false,
           "keyMaterial": "videoFrameKeyIkm-fallback",
+          "name": "fallback-key-material",
           "note": "D13: such a call stays on v5 and the bundle does not carry the tag"
         }
       ]

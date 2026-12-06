@@ -580,28 +580,6 @@ public final class BCryptoKmsClient {
             return nil
         }
     }
-
-    ///
-    /// CL-5.4 — frozen server contract (FLAG-2):
-    ///   key_id  = rowID (entry.keyId)  — server looks up the row by PK
-    ///   txn_id  = keyIDStr (entry.txnId) — matches the PoP-INPUTS frame binding
-    ///
-    /// The PoP-INPUTS frame uses uuid16(txnId) in BOTH the +0 and +16 slots
-    /// (FLAG-2 contract). The ACK body uses keyId for the DB lookup and txnId
-    /// rows where rowID != keyIDStr.
-        keyId: String,      // rowID = entry.keyId (server PK for row lookup)
-        epoch: String,      // decimal epoch string
-        txnId: String,      // keyIDStr = entry.txnId (PoP-INPUTS binding)
-        pop: Data           // 32B SE PoP
-    ) async throws {
-        let dict: [String: Any] = [
-            "key_id": keyId,
-            "epoch": epoch,
-            "txn_id": txnId,
-            "pop": pop.base64EncodedString()
-        ]
-        let body = try JSONSerialization.data(withJSONObject: dict)
-    }
 }
 
 /// Single pending-key entry. Matches Android `KmsKeyDto`.
@@ -682,6 +660,7 @@ public struct PendingKey: Codable {
     public init(
         keyId: String, keyName: String, fingerprint: String, status: String = "pending",
         encryptedPackage: String, ephemeralPubkey: String, nonce: String,
+        createdAt: String? = nil, keyType: String? = nil,
         keyClass: String? = nil, keyEpoch: String? = nil, slotId: String? = nil,
         txnId: String? = nil, supersedes: String? = nil, serverNonce: String? = nil,
         userId: String? = nil, deviceId: String? = nil, protoVersion: Int = 1
@@ -689,6 +668,7 @@ public struct PendingKey: Codable {
         self.keyId = keyId; self.keyName = keyName; self.fingerprint = fingerprint
         self.status = status; self.encryptedPackage = encryptedPackage
         self.ephemeralPubkey = ephemeralPubkey; self.nonce = nonce; self.createdAt = createdAt
+        self.keyType = keyType; self.keyClass = keyClass
         self.keyEpoch = keyEpoch; self.slotId = slotId; self.txnId = txnId
         self.supersedes = supersedes; self.serverNonce = serverNonce
         self.userId = userId; self.deviceId = deviceId

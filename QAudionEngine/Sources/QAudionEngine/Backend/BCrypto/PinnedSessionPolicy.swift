@@ -8,7 +8,7 @@ import Foundation
 /// Why: those four clients called `URLSession.shared.data(for:)` directly —
 /// system-default TLS chain validation, NO pin — while every other request
 /// to the same host (REST client, WS, VPN control plane, update checker,
-/// group membership, Track-B sync, FE-5 exchange) is pinned. A bearer token
+/// group membership, Track-B sync) is pinned. A bearer token
 /// on an unpinned session is exactly the gap this closes.
 ///
 /// Design — risk-minimal, and by construction the SAME trust decision as

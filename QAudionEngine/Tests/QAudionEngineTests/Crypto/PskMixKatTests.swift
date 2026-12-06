@@ -123,12 +123,14 @@ final class PskMixKatTests: XCTestCase {
         let vectors = try loadVectors()
         guard let vec = vectors["mix_len_disjoint"] as? [String: Any],
               let lens = vec["ikm_mix_lengths"] as? [String: Int],
+              let otherLen = vec["other_ikm_pp_len"] as? Int else {
             XCTFail("missing mix_len_disjoint"); return
         }
         XCTAssertEqual(lens["2"], 112)
         XCTAssertEqual(lens["3"], 178)
         XCTAssertEqual(lens["4"], 244)
         for (_, len) in lens {
+            XCTAssertNotEqual(len, otherLen)
         }
     }
 }

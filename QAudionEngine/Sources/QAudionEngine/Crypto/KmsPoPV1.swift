@@ -5,7 +5,6 @@ import CryptoKit
 ///
 /// Keyed on the per-delivery WRAP SECRET, never on K, so a `shared`-class
 /// relay phone that also holds K cannot forge another participant's PoP.
-/// and never leaves it, so the phone relays the SE-computed MAC verbatim.
 ///
 ///   pop_key = HKDF-SHA256(wrap_secret,
 ///                 salt="qa-kms-pop-salt-v1",

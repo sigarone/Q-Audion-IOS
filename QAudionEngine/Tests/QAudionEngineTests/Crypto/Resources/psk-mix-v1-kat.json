@@ -65,6 +65,8 @@
         "3": 178,
         "4": 244
       },
+      "other_ikm_pp_len": 121,
+      "assert": "112/178/244 all != 121 so ikm_mix can never be confused with another derivation's input"
     }
   }
 }

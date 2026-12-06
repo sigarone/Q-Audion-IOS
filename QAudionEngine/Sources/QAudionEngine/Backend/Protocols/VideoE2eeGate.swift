@@ -32,6 +32,7 @@ public enum VideoE2eeDecision: String, Equatable, Sendable {
 public enum VideoE2eeGate {
     /// - Parameters:
     ///   - hasSessionKey: a real 32-byte session key is available (an all-zero
+    ///     placeholder does NOT count).
     ///   - peerHeardFrom: capabilities have been negotiated at least once.
     ///   - useSFrame: the negotiated intersection contains `sframe-v1`.
     public static func decide(

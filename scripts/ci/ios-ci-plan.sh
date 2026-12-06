@@ -67,6 +67,7 @@ while IFS= read -r f; do
   case "$f" in
     QAudionApp/*|QAudionAppTests/*|QAudionEngine/*|QAudionIntents/*|QAudionShare/*|QAudionLiveActivity/*|QAudionNotificationService/*|QAudionPacketTunnel/*)
       APP=true; NOTE "app: $f" ;;
+    scripts/ci/assert-no-vpn.sh|scripts/ci/test-assert-no-vpn.sh|scripts/ci/check_carplay_gating.py|scripts/ci/test_check_carplay_gating.py)
       APP=true; NOTE "app: $f" ;;
     scripts/ci/check-warning-baseline.sh|scripts/ci/warning-baseline.txt|scripts/ci/xcode-diagnostics-summary.sh|scripts/ci/select-xcode.sh|scripts/ci/resolve_simulator.py|scripts/ci/xcresult_test_list.py)
       APP=true; NOTE "app: $f" ;;

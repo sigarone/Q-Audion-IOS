@@ -89,11 +89,13 @@ final class LongAudioProfileNegotiationTests: XCTestCase {
     /// Row 1 — neither side advertises anything. Both send 60 ms anyway.
     func test_row1_neitherAdvertises() {
         let n = negotiated(local: base, peer: base)
+        XCTAssertEqual(CallCapabilities.resolveAudioProfile(negotiated: n), .long60x256)
     }
 
     /// Row 2 — we advertise recv, peer advertises nothing.
     func test_row2_localRecvOnly_peerSilent() {
         let n = negotiated(local: base + [recv], peer: base)
+        XCTAssertEqual(CallCapabilities.resolveAudioProfile(negotiated: n), .long60x256)
     }
 
     /// Row 3 — we advertise nothing, peer advertises both. The intersection is
@@ -101,6 +103,7 @@ final class LongAudioProfileNegotiationTests: XCTestCase {
     func test_row3_localSilent_peerFull() {
         let n = negotiated(local: base, peer: base + [recv, send])
         XCTAssertFalse(n.bothAdvertiseLongAudioSend)
+        XCTAssertEqual(CallCapabilities.resolveAudioProfile(negotiated: n), .long60x256)
     }
 
     /// Row 4 — both advertise recv only.
@@ -108,6 +111,7 @@ final class LongAudioProfileNegotiationTests: XCTestCase {
         let n = negotiated(local: base + [recv], peer: base + [recv])
         XCTAssertTrue(n.peerAcceptsLongAudio)
         XCTAssertFalse(n.bothAdvertiseLongAudioSend)
+        XCTAssertEqual(CallCapabilities.resolveAudioProfile(negotiated: n), .long60x256)
     }
 
     /// Row 5 — we advertise both, peer only recv.
@@ -115,12 +119,14 @@ final class LongAudioProfileNegotiationTests: XCTestCase {
         let n = negotiated(local: base + [recv, send], peer: base + [recv])
         XCTAssertTrue(n.peerAcceptsLongAudio)
         XCTAssertFalse(n.bothAdvertiseLongAudioSend)
+        XCTAssertEqual(CallCapabilities.resolveAudioProfile(negotiated: n), .long60x256)
     }
 
     /// Row 6 — the mirror of row 5.
     func test_row6_localRecvOnly_peerFull() {
         let n = negotiated(local: base + [recv], peer: base + [recv, send])
         XCTAssertFalse(n.bothAdvertiseLongAudioSend)
+        XCTAssertEqual(CallCapabilities.resolveAudioProfile(negotiated: n), .long60x256)
     }
 
     /// Row 7 — both advertise both. Still 60 ms; it is simply no longer the
@@ -129,6 +135,7 @@ final class LongAudioProfileNegotiationTests: XCTestCase {
         let n = negotiated(local: base + [recv, send], peer: base + [recv, send])
         XCTAssertTrue(n.bothAdvertiseLongAudioSend, "the intersection must contain the send tag")
         XCTAssertTrue(n.peerAcceptsLongAudio, "the peer's raw list must contain the recv tag")
+        XCTAssertEqual(CallCapabilities.resolveAudioProfile(negotiated: n),
                        .long60x256)
     }
 
@@ -142,6 +149,7 @@ final class LongAudioProfileNegotiationTests: XCTestCase {
         for peer in peerLists {
             let n = negotiated(local: CallCapabilities.localCaps(), peer: peer)
             XCTAssertEqual(
+                CallCapabilities.resolveAudioProfile(negotiated: n),
                 .long60x256,
                 "peer list \(String(describing: peer)) must not downgrade the send profile")
         }
@@ -178,6 +186,7 @@ final class LongAudioProfileNegotiationTests: XCTestCase {
         // stripped side sends 60 ms too, because the resolver stopped reading
         // the intersection. The row survives as the proof of that, which is a
         // stronger property than the fallback it replaced.
+        XCTAssertEqual(CallCapabilities.resolveAudioProfile(negotiated: peerView),
                        .long60x256,
                        "a stripped tag must not be able to split the two legs")
     }
@@ -195,6 +204,7 @@ final class LongAudioProfileNegotiationTests: XCTestCase {
         let switchOffLocal = CallCapabilities.localCaps().filter { $0 != send }
         let n = negotiated(local: switchOffLocal, peer: base + [recv, send])
         XCTAssertFalse(n.bothAdvertiseLongAudioSend)
+        XCTAssertEqual(CallCapabilities.resolveAudioProfile(negotiated: n), .long60x256)
     }
 
     /// The mirror of row 9 that only became reachable once the switches went
@@ -204,6 +214,7 @@ final class LongAudioProfileNegotiationTests: XCTestCase {
     func test_row9b_peerHasNotFlipped_stillSendsLong() {
         let n = negotiated(local: CallCapabilities.localCaps(), peer: base + [recv])
         XCTAssertFalse(n.bothAdvertiseLongAudioSend)
+        XCTAssertEqual(CallCapabilities.resolveAudioProfile(negotiated: n), .long60x256)
     }
 
     /// And the case this build DOES produce against another flipped peer
@@ -212,47 +223,17 @@ final class LongAudioProfileNegotiationTests: XCTestCase {
         let n = negotiated(local: CallCapabilities.localCaps(), peer: base + [recv, send])
         XCTAssertTrue(n.bothAdvertiseLongAudioSend)
         XCTAssertTrue(n.peerAcceptsLongAudio)
+        XCTAssertEqual(CallCapabilities.resolveAudioProfile(negotiated: n),
                        .long60x256)
     }
 
-    /// including the receive one.
-    ///
-    /// Withholding recv is the part that looks over-cautious and is not: on an
-    /// thing that decodes it is firmware with a 960-sample buffer that cannot do
-    /// 60 ms at all. Advertising receive support on its behalf invites frames
-    /// that arrive as silence and are reported nowhere.
-    /// Driven through `applyAdvertisementGates` with an explicit base list that
-    /// CONTAINS both tags. Testing `localCaps()` alone would pass vacuously
-    /// today — the tags are absent from `local` while the kill switches are
-    /// `false`, so "filtered out" and "never present" look identical, and the
-    /// filter would stay untested until the release that depends on it.
-        let full = base + [recv, send]
-        XCTAssertFalse(caps.contains(recv), "the RECEIVE tag must be withheld too")
-        XCTAssertFalse(caps.contains(send))
-        // Nothing unrelated was collaterally stripped.
-        XCTAssertTrue(caps.contains(CallCapabilities.sframeV1))
-        XCTAssertTrue(caps.contains(CallCapabilities.ratchetV3))
-    }
-
-    /// advertisement went out would turn a true statement into a lie, and by
-    /// then the peer has already latched.
-        let full = base + [recv, send]
-        let caps = CallCapabilities.applyAdvertisementGates(
-        XCTAssertFalse(caps.contains(recv))
-        XCTAssertFalse(caps.contains(send))
-        // Not the active media path, so no relay tag.
-    }
-
+    /// The gate is a pass-through for the audio tags — it must
     /// not be silently swallowing them in the normal case.
+    func test_gates_keepBothTags() {
         let full = base + [recv, send]
         let caps = CallCapabilities.applyAdvertisementGates(to: full)
         XCTAssertTrue(caps.contains(recv))
         XCTAssertTrue(caps.contains(send))
-    }
-
-    /// ...and the resolver refuses independently of the advertisement, so an
-        let n = negotiated(local: base + [recv, send], peer: base + [recv, send])
-                       .standard)
     }
 
     /// Row 11 — a malformed capability array (`[42, null]`).
@@ -268,6 +249,7 @@ final class LongAudioProfileNegotiationTests: XCTestCase {
         let n = negotiated(local: base + [recv, send], peer: decoded)
         XCTAssertTrue(n.agreedTags.isEmpty)
         XCTAssertTrue(n.peerRawTags.isEmpty)
+        XCTAssertEqual(CallCapabilities.resolveAudioProfile(negotiated: n), .long60x256)
     }
 
     /// Row 12 — the negotiation result never arrives.
@@ -278,6 +260,7 @@ final class LongAudioProfileNegotiationTests: XCTestCase {
     /// caller ran 20 ms for the whole call while the callee ran 60 ms. Now the
     /// missing result changes nothing.
     func test_row12_nilNegotiation_stillSendsLong() {
+        XCTAssertEqual(CallCapabilities.resolveAudioProfile(negotiated: nil),
                        .long60x256)
     }
 
@@ -306,6 +289,7 @@ final class LongAudioProfileNegotiationTests: XCTestCase {
         let n = negotiated(local: base + [recv, send], peer: base + [send])
         XCTAssertTrue(n.bothAdvertiseLongAudioSend, "the intersection does contain the send tag")
         XCTAssertFalse(n.peerAcceptsLongAudio, "but the peer never claimed it can receive")
+        XCTAssertEqual(CallCapabilities.resolveAudioProfile(negotiated: n), .long60x256)
     }
 
     // MARK: - I5: the audio profile must not be able to move the video key
@@ -452,6 +436,7 @@ final class LongAudioProfileNegotiationTests: XCTestCase {
         XCTAssertFalse(n.bothAdvertiseLongAudioSend)
         XCTAssertFalse(n.peerAcceptsLongAudio)
         XCTAssertEqual(
+            CallCapabilities.resolveAudioProfile(negotiated: n),
             .long60x256
         )
     }

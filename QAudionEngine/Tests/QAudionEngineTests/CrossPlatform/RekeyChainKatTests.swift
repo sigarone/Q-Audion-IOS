@@ -264,14 +264,6 @@ final class RekeyChainKatTests: XCTestCase {
         }
     }
 
-    func testAdvertiseFollowsTheKeyMaterial() throws {
-        let list = try vectors(try load(), "frameKeyV6", "advertise")
-        XCTAssertEqual(list.count, 2)
-        for v in list {
-            let name = try str(v, "name")
-        }
-    }
-
     // MARK: - level.logLine (the rekey lines)
 
     func testTheRekeyLogLines() throws {

@@ -99,6 +99,7 @@ public final class QAudionEngine: @unchecked Sendable {
     //
     // W-ALL60 (2026-08-14) — defaults to `AudioProfile.defaultProfile` (60 ms /
     // 256 bytes) and stays there unless `latchAudioProfile` is called with
+    // something else. A call
     // that never latches sends the same wire as every other call, which is the
     // whole point: the previous default made "never latched" audibly different
     // from "latched", on the same build, in the same call.

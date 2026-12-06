@@ -318,6 +318,7 @@ def normalize_id(raw):
 # A short id (short8 or a short full id) is only trusted when it sits next to a
 # callId key, e.g. "call_id=91fe5cf7", "callid:91fe5cf7", "callID 91fe5cf7".
 # This prevents a short hex prefix from colliding with an unrelated user/key/
+# hash slice that happens to share the same first 8 hex, and prevents a
 # short numeric id from matching inside a longer number. {sid} is filled with
 # the (regex-escaped) short id; the trailing (?![0-9a-z]) stops 'abc' from
 # matching inside 'abcd' while still allowing a trailing ellipsis/space/quote.
@@ -337,6 +338,7 @@ def build_matcher(call_id):
       * norm is "long" (>= _LONG_ID_MIN chars): a bare substring hit is safe
         (full UUID / long prefix has negligible collision odds).
       * norm is "short" (>= _SHORT_ID_MIN, < _LONG_ID_MIN): a bare substring is
+        NOT trusted (it collides with user/key short8 hashes and with
         substrings of longer numbers). It only matches adjacent to a callId key.
       * short8 (first 8 chars of a long norm) is ALSO key-anchored for the same
         reason; the long norm already covers the safe full-substring case.

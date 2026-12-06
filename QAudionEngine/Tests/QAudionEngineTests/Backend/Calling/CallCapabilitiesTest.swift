@@ -116,8 +116,12 @@ final class CallCapabilitiesTest: XCTestCase {
         XCTAssertTrue(CallCapabilities.local.contains(CallCapabilities.restartIceReqV1))
     }
 
-    /// sovereign-only call must keep it, unlike the audio/video tags those
-    /// gates deliberately strip.
+    /// The tag is transport recovery, unrelated to key custody: a
+    /// sovereign-only call must keep it, unlike the video tag that
+    /// gate deliberately strips.
+    func test_restartIceReqV1_survivesSovereignGate() {
+        let caps = CallCapabilities.localCaps(sovereignOnly: true)
+        XCTAssertTrue(caps.contains(CallCapabilities.restartIceReqV1))
     }
 
     /// Send is gated on the intersection; receiving is not. A peer that does

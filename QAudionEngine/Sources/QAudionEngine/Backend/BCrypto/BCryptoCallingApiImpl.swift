@@ -86,9 +86,7 @@ public final class BCryptoCallingApiImpl: CallingApi {
             recipientId: recipientId,
             sdp: sdp,
             // W-LONGAUDIO (2026-08-10) — through the gated accessor, never the
-            // raw base list. This convenience overload had `CallCapabilities.local`
-            // call it would advertise `aprof-60x256-recv-v1` on the phone's
-            // buffer. Android had the identical leak on its ring notification.
+            // raw base list.
             capabilities: CallCapabilities.localCaps(),
             callerDisplay: nil
         )

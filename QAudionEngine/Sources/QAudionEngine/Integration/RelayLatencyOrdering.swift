@@ -113,7 +113,7 @@ public struct RelayLatencyProbe: Sendable {
         let stunClient = stun
 
         // Race the real probe round against the overall budget, same
-        // "race + cancelAll in defer" idiom as
+        // "race + cancelAll in defer" idiom — non-throwing here
         // since a budget overrun is a normal, expected outcome (a slow/
         // congested network), not an error condition.
         return await withTaskGroup(of: [String: Double].self) { outer in

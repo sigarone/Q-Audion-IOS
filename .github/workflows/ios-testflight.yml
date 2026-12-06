@@ -84,14 +84,6 @@
 #   gh workflow run ios-testflight.yml -f tag=vX -f vpn=true
 # ---------------------------------------------------------------------------
 #
-# is generated from QAudionApp/project.yml and does not contain it; the built IPA is
-# It exists for the hardware lab only. TO RE-ENABLE IT in an internal TestFlight build:
-#   - nothing else changes (same signing, no capability, no extension);
-#   - the build number comes from ASC latest+1 only (no commit-count fallback), like a
-#     marketing-version suffix (display only);
-#   - a loud ::warning:: and a job-summary banner say this is a hardware lab build only,
-#     kept out of store builds (internal TestFlight testing only).
-#
 # --- dSYMs are encrypted before upload ------------------------------------------
 # This repository is public, so any artifact can be downloaded by anyone with a GitHub
 # account. The dSYMs (full debug info of the shipped app) are therefore encrypted with age
@@ -125,10 +117,8 @@ on:
         required: false
         type: boolean
         default: false
-        required: false
-        type: boolean
-        default: false
       share:
+        description: 'Build WITH the share extension (compile condition QAUDION_SHARE, spec QAudionApp/project-share.yml, extension com.qaudion.app.share, App Group group.com.bcrypto.qaudion.share). Needs the App ID and the App Group set up in the Apple Developer portal. Cannot be combined with vpn. Ignored on a tag push -- workflow_dispatch only.'
         required: false
         type: boolean
         default: false
@@ -181,6 +171,7 @@ jobs:
   #
   # What must exist on that exact commit: a successful run of ios-ci.yml from a push to main (or from a manual
   # dispatch of it on that commit: a push that changes only documentation or scripts starts no macOS job) in which
+  # ios-simulator-tests, app-build-and-tests, share-variant-build, vpn-variant-build and
   # release-config-build all succeeded.
   # A job that a run skipped counts only when scripts/ci/ci-run-reuse.sh, run here on the commit, finds the same job
   # green in a pull request run: the pull request that was squash merged as this commit has a head in this repository
@@ -245,6 +236,7 @@ jobs:
 
           # 2) The runs. Each check prints why it is not satisfied and returns:
           #    0 satisfied | 1 not satisfied and nothing is pending | 2 not satisfied, a run is still going
+          CI_JOBS="ios-simulator-tests app-build-and-tests share-variant-build vpn-variant-build release-config-build"
           jobs_ok() { # jobs_ok RUN_ID WORKFLOW_FILE JOB...: every named job concluded success in the latest attempt of the
             # run, or was skipped there and passed on the pull request of this commit (checked again here, see above)
             _id=$1; _w=$2; shift 2
@@ -332,7 +324,6 @@ jobs:
       # top). 'true' only for a workflow_dispatch with vpn=true; a tag push is
       # always 'false'.
       VPN_BUILD: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.vpn == 'true' && 'true' || 'false' }}
-      # push is always 'false'.
       # The share extension in this build (QAudionApp/project-share.yml). 'true' only for a workflow_dispatch with
       # share=true; a tag push is always 'false'.
       SHARE_BUILD: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.share == 'true' && 'true' || 'false' }}
@@ -536,17 +527,14 @@ jobs:
           echo "::warning::DEV TOOLS BUILD -- QAUDION_DEV_TOOLS is compiled in (Settings SVILUPPATORE section + TestFlight-facing surfaces enabled). This build must NEVER be submitted for App Store review."
 
       # ----------------------------------------------------------
-      #     a checkout without the script (an old tag, which still carries the
-      # ----------------------------------------------------------
-        run: |
-          set -e
-
-      # ----------------------------------------------------------
       # 4) Generate the Xcode project from project.yml (default build,
+      #    no VPN support) or project-vpn.yml (VPN_BUILD=true).
       # ----------------------------------------------------------
       - name: Generate Xcode project
         working-directory: QAudionApp
         run: |
+          if [ "$SHARE_BUILD" = "true" ] && [ "$VPN_BUILD" = "true" ]; then
+            echo "::error::share cannot be combined with vpn (there is no combined spec)"
             exit 1
           fi
           if [ "$SHARE_BUILD" = "true" ]; then
@@ -635,6 +623,8 @@ jobs:
             # here could be LOWER than a build number already on TestFlight --
             # exactly the collision this workflow exists to prevent. Refuse
             # rather than guess; a normal tag build keeps today's fallback.
+            if [ "${DEV_TOOLS_INPUT:-false}" = "true" ]; then
+              echo "::error::ASC get-latest-testflight-build-number failed/timed out (rc=$rc) on a dev_tools dispatch — refusing to fall back to the commit-count heuristic, which is not guaranteed to be higher than an already-uploaded build number for a non-HEAD tag. Re-run once App Store Connect is reachable." >&2
               exit 1
             fi
             LATEST=$(git rev-list --count HEAD)
@@ -722,16 +712,6 @@ jobs:
               echo "- Store-readiness TestFlight-strings gate: **skipped** (expected -- see the \"Patch onnxruntime + re-sign\" step)."
               echo ""
               echo "**Do not submit this build for App Store review.** It is for TestFlight internal testing only."
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
-          # into the DISPLAY-only string (dSYM artifact name, job summary), never into
-          # mistaken for the store build's of the same tag.
-            {
-              echo ""
-              echo "- Marketing version: \`$MARKETING_VERSION\` (tag \`$GIT_TAG\`)"
-              echo "- Build number: \`$NEW_BUILD\` (source: \`$BUILD_SOURCE\`)"
-              echo ""
-              echo "**Hardware lab build only.** It is kept out of store builds and is for TestFlight internal testing only."
             } >> "$GITHUB_STEP_SUMMARY"
           fi
           echo "marketing_version_display=$MARKETING_VERSION_DISPLAY" >> "$GITHUB_OUTPUT"
@@ -1617,27 +1597,6 @@ jobs:
           rm -rf "$SCAN"
 
       # ----------------------------------------------------------
-      #     any Mach-O of the bundle (app executable, frameworks, plug-ins)
-      #     that is missing, or a scan that saw no Mach-O, fails the build.
-      #     condition really took effect).
-      # ----------------------------------------------------------
-        run: |
-          set -e
-          IPA_PATH=$(find QAudionApp/build/ios/ipa -name "*.ipa" | head -1)
-          if [ -z "$IPA_PATH" ]; then
-            exit 1
-          fi
-          SCAN=$(mktemp -d)
-          unzip -q "$GITHUB_WORKSPACE/$IPA_PATH" -d "$SCAN"
-          APP="$SCAN/Payload/QAudionApp.app"
-          if [ ! -d "$APP" ]; then
-            exit 1
-          fi
-          else
-          fi
-          rm -rf "$SCAN"
-
-      # ----------------------------------------------------------
       # 9) Upload to TestFlight Internal group "Q-Audion testers".
       # ----------------------------------------------------------
       - name: Upload IPA to App Store Connect
@@ -1842,6 +1801,8 @@ jobs:
           # (e.g. the build failed before the Bump version step ran).
           # `||` returns the right operand when the left is the empty
           # string -- this IS the correct GitHub Actions fallback idiom.
+          # marketing_version_display carries a "-dev" suffix on a
+          # dev_tools dispatch (see "Bump version" step) so such a
           # dSYM archive can never be confused with, or overwrite, the store
           # archive for the same tag.
           name: dsyms-${{ steps.version.outputs.marketing_version_display || steps.version.outputs.marketing_version || github.run_number }}

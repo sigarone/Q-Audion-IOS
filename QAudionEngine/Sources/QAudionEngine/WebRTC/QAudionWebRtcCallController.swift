@@ -4507,6 +4507,7 @@ public final class QAudionWebRtcCallController: NSObject, QAudionPeerConnection.
         // the two sides actually agreed (the intersection). Distinguishing
         // "enabled locally but peer doesn't have it" from "peer has it but we
         // don't" from "both do but something else emptied the intersection"
+        // is exactly the split a silent-call
         // archaeology session on this feature would otherwise have to
         // reconstruct from absence of evidence.
         if !didLogNativeSrtpCallStartSummary, let negotiated = peerNegotiated() {
@@ -5062,6 +5063,7 @@ public final class QAudionWebRtcCallController: NSObject, QAudionPeerConnection.
         // with Android and Desktop. It was an inline `if` on each platform and two of
         // the three drifted into a silent plaintext degrade; the drift WAS the finding.
         //
+        // The key check stays below (the all-zero placeholder has to be rejected
         // too), so `hasSessionKey` is passed conservatively as "the peer agreed" — the
         // gate's job here is to separate DEFER from FAIL_CLOSED, which is the
         // distinction that was missing.
@@ -5091,6 +5093,7 @@ public final class QAudionWebRtcCallController: NSObject, QAudionPeerConnection.
         // `pqcSessionKey` didSet retries — never latch `.legacy` while waiting.
         if negotiated.useSFrame {
             // Fail closed: need real 32-byte keys; reject the all-zero
+            // placeholder (Android PeerConnectionHolder.kt:346-353).
             guard let keys = currentFrameKeys(kind: .video),
                   keys.send.contains(where: { $0 != 0 }), keys.recv.contains(where: { $0 != 0 }) else {
                 return nil  // defer until real keys arrive
