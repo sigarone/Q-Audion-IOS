@@ -516,6 +516,14 @@ public final class QAudionCallIntegration: @unchecked Sendable {
     /// ribbon analysis, spectrum). Defaults to the process-wide flag the app
     /// layer keeps current.
     var backgroundFlag: AppBackgroundFlag = .shared
+    /// What of the call is on screen, read by the same display-only work: the voice gauges are analysed only while
+    /// a view shows them, the spectrum only while a call screen is up, and neither while the screen is off at the ear.
+    var displayDemand: CallDisplayDemand = .shared
+    /// The load the device reports, read at each spectrum frame: under load the spectrum runs at the reduced rate.
+    var displayLoad: @Sendable () -> CallDisplayLoad = {
+        let info = ProcessInfo.processInfo
+        return CallDisplayLoad.of(thermalState: info.thermalState.rawValue, lowPowerMode: info.isLowPowerModeEnabled)
+    }
     /// Monotonic uptime (ns) of the last spectrum compute — 66 ms source
     /// throttle so `onVoiceSpectrum` fires at ≤15 Hz regardless of the
     /// ~50 fps RX frame rate. Touched only on the RX processing thread
@@ -526,7 +534,6 @@ public final class QAudionCallIntegration: @unchecked Sendable {
     //
     // `processIncomingAudio` used to run the ENTIRE analysis stack inline,
     // synchronously, once per 20 ms RX frame: guardianMode.processFrame,
-    // contactVoiceVerifier.feedContinuous,
     // voiceAnalysis.processFrame and spectrumExtractor.compute, on top of the
     // unseal + AES-GCM open + Opus decode that function already owes. And
     // `CallService` invokes the whole chain from `DispatchQueue.main.async`.
@@ -590,13 +597,15 @@ public final class QAudionCallIntegration: @unchecked Sendable {
     /// (needs a `SpeakerVerifier` pre-loaded with the owner's stored
     /// template, if any) and started there too.
     private let ownerContinuityMonitor: OwnerContinuityMonitor
-    /// Tier 2 ("voce remota") — RX-side continuous per-contact
-    /// verification. Activated via
-    /// `activateContactVoiceVerification(contactId:)` once the call's peer
-    /// is known; fed inside `processIncomingAudio` UNCONDITIONALLY (a cheap
-    /// no-op with no active contact — see `ContactVoiceVerifier
-    /// .feedContinuous`).
-    private let contactVoiceVerifier = ContactVoiceVerifier()
+    /// The contact whose received speech is being checked (`activateContactVoiceVerification`), nil outside a call.
+    /// The scores of `guardianMode` are relayed only while it is set, and the lease on the speaker model is held for
+    /// the same period. Guarded by `voiceCheckLock`.
+    private var voiceCheckContactId: String?
+    private let voiceCheckLock = NSLock()
+    /// Takes and gives back the leases on the shared models, in order, off the caller's thread. One queue for the
+    /// process: a call that ends and the next one that starts keep their order.
+    private let voiceModelQueue = QAudionCallIntegration.sharedVoiceModelQueue
+    private static let sharedVoiceModelQueue = DispatchQueue(label: "qaudion.voice.models", qos: .utility)
     private var sendOpaque: ((Data) async throws -> Void)?
     private var resolvedBcryptoUserId: String?
     private var bcryptoUserIdCache: [String: String] = [:]  // recipientId -> BCrypto userId
@@ -833,12 +842,11 @@ public final class QAudionCallIntegration: @unchecked Sendable {
     /// UI state.
     public var onOwnerContinuityStateChanged: ((OwnerContinuityMonitor.State) -> Void)?
 
-    /// See
-    /// `ContactVoiceVerifier.onScoreUpdated` kdoc. Feeds `ReKeyScheduler`.
+    /// The confidence value of each scored window of received speech (`GuardianMode.onScoreUpdated`), while a
+    /// contact is active. Feeds `ReKeyScheduler`. Invoked on the inference queue of the check.
     public var onContactVoiceScoreUpdated: ((Float) -> Void)?
-    /// W-GUARDIAN3SIG (2026-09-11) — pass-through of
-    /// `ContactVoiceVerifier.onScoreBreakdown`. Diagnostics only.
-    public var onContactVoiceScoreBreakdown: ((Float, Float, Float) -> Void)?
+    /// The raw genuine reading of the same window and its calibrated value (`GuardianMode.onScoreBreakdown`).
+    public var onContactVoiceScoreBreakdown: ((Float, Float) -> Void)?
 
     /// W389 — fired the moment the ML-KEM-1024 PQC handshake completes
     /// successfully on EITHER side (caller `case .accept` after
@@ -1423,11 +1431,14 @@ public final class QAudionCallIntegration: @unchecked Sendable {
         guardianMode.onAlert = { [weak self] level, score in self?.onDeepfakeAlert?(level, score) }
         ownerContinuityMonitor.onStateChanged = { [weak self] state in self?.onOwnerContinuityStateChanged?(state) }
         ownerContinuityMonitor.userIdProvider = { [weak self] in self?.resolveVoiceAccountId?() ?? "" }
-        // Relay the raw score.
-        // See ContactVoiceVerifier's `onScoreUpdated` kdoc.
-        contactVoiceVerifier.onScoreUpdated = { [weak self] score in self?.onContactVoiceScoreUpdated?(score) }
-        contactVoiceVerifier.onScoreBreakdown = { [weak self] df, lv, combined in
-            self?.onContactVoiceScoreBreakdown?(df, lv, combined)
+        // One check of the received speech feeds the alarm above and these two score relays.
+        guardianMode.onScoreUpdated = { [weak self] score in
+            guard let self, self.voiceCheckIsActive else { return }
+            self.onContactVoiceScoreUpdated?(score)
+        }
+        guardianMode.onScoreBreakdown = { [weak self] genuine, combined in
+            guard let self, self.voiceCheckIsActive else { return }
+            self.onContactVoiceScoreBreakdown?(genuine, combined)
         }
         // Task #11 — head-start the ephemeral ML-KEM keypair off the
         // call-start critical path (the reused responder integration and
@@ -5178,18 +5189,38 @@ public final class QAudionCallIntegration: @unchecked Sendable {
     /// already active). See `deactivateContactVoiceVerification` for the
     /// call-end counterpart.
     public func activateContactVoiceVerification(contactId: String) {
-        // The call is established (not when the integration is built, which for
-        // an outgoing call is already at dial time): start loading the Tier 1
-        // model on a low-QoS queue, ahead of its first window (a no-op after
-        // the first call).
-        guardianMode.warmUp()
-        contactVoiceVerifier.setActiveContact(contactId)
+        voiceCheckLock.lock()
+        let changed = voiceCheckContactId != contactId
+        let first = voiceCheckContactId == nil
+        voiceCheckContactId = contactId
+        voiceCheckLock.unlock()
+        guard changed else { return }
+        // The call is established (not when the integration is built, which for an outgoing call is already at
+        // dial time): the check starts clean and loads its model on its own low-priority queue, ahead of the first
+        // window. The speaker model is only leased here; it loads at the first window that is embedded.
+        if first { voiceModelQueue.async { CamPlusSpeakerEmbedder.shared.beginUse() } }
+        guardianMode.beginCall()
     }
 
-    /// Tier 2 counterpart to `activateContactVoiceVerification` — stops the
-    /// continuous per-contact check without persisting anything partial.
+    /// The counterpart of `activateContactVoiceVerification`: the scores are no longer relayed, nothing of the call's
+    /// audio is kept by the check, and the models leave memory.
     public func deactivateContactVoiceVerification() {
-        contactVoiceVerifier.deactivate()
+        voiceCheckLock.lock()
+        let wasActive = voiceCheckContactId != nil
+        voiceCheckContactId = nil
+        voiceCheckLock.unlock()
+        guard wasActive else { return }
+        guardianMode.endCall()
+        // Giving a model back can wait for a load or a run that holds its lock: never on the caller's thread.
+        voiceModelQueue.async {
+            CamPlusSpeakerEmbedder.shared.endUse()
+            SileroWindowSpeechDetector.shared.releaseModel()
+        }
+    }
+
+    private var voiceCheckIsActive: Bool {
+        voiceCheckLock.lock(); defer { voiceCheckLock.unlock() }
+        return voiceCheckContactId != nil
     }
 
     /// True after `OwnerContinuityMonitor`'s own hysteresis streak has
@@ -5223,7 +5254,7 @@ public final class QAudionCallIntegration: @unchecked Sendable {
     /// SRTP, never a serialized DataChannel/WS frame, so
     /// `processIncomingAudio` above is NEVER called for its whole
     /// life — without this method every RX consumer it feeds
-    /// (`guardianMode`, `contactVoiceVerifier`,
+    /// (`guardianMode`,
     /// `voiceAnalysis`, `spectrumExtractor`) would silently see zero frames.
     /// See `NativeAudioPcmTap`'s own doc for why this method exists.
     ///
@@ -5305,13 +5336,6 @@ public final class QAudionCallIntegration: @unchecked Sendable {
     /// between the previous buffer and this one.
     private func analyze(_ pcm: Data, missingSamplesBefore: Int) {
         guardianMode.processFrame(pcm)
-        // Tier 2 ("voce remota") — cheap continuous feed, safe to call
-        // unconditionally (a no-op unless `activateContactVoiceVerification`
-        // has set an active contact — see `ContactVoiceVerifier
-        // .feedContinuous` kdoc). Never triggers the expensive embedding
-        // recompute; that runs on `ContactVoiceVerifier`'s own internal
-        // ~1s-throttled timer, off this thread entirely.
-        contactVoiceVerifier.feedContinuous(pcm)
         // Unified call UI — contact voice (pitch/stress/HNR) of the REMOTE
         // party. Moved here from processOutgoingAudio (2026-07-04): it used to
         // analyze the TX mic (YOUR OWN voice), while the Guardian ribbon
@@ -5325,18 +5349,17 @@ public final class QAudionCallIntegration: @unchecked Sendable {
         // own instances above). Skipped while the app is in the background,
         // where no ribbon is on screen.
         let inBackground = backgroundFlag.isInBackground
+        let gaugesShown = !inBackground && displayDemand.voiceGaugesVisible
         // Audio the RX ring dropped in front of this buffer is missing for the voice
-        // analysis too, whether the app is in the foreground or not.
+        // analysis too, whether its result would be shown or not.
         voiceAnalysisSkippedSamples += missingSamplesBefore
-        if !inBackground {
-            // Audio was skipped while the app was in the background, or dropped by the
-            // RX ring under load: tell the engine how much, because its 60 ms window
-            // and its 10 ms envelope frames would otherwise splice the audio from
-            // before that gap onto the audio from after it. The skipped buffers are
-            // counted exactly, so no clock is involved. A gap shorter than 2 s only
-            // restarts the analysis grid (the histories survive; missing audio is not
-            // time); a gap of 2 s or more clears everything, and the readings are not
-            // valid for a couple of seconds, which is the honest answer after a long gap.
+        if gaugesShown {
+            // Audio was skipped while nothing showed the gauges, or dropped by the RX ring under load: tell the
+            // engine how much, because its 60 ms window and its 10 ms envelope frames would otherwise splice the
+            // audio from before that gap onto the audio from after it. The skipped buffers are counted exactly, so
+            // no clock is involved. A gap shorter than 2 s only restarts the analysis grid (the histories survive;
+            // missing audio is not time); a gap of 2 s or more clears everything, and the readings are not valid
+            // for a couple of seconds, which is the honest answer after a long gap.
             if voiceAnalysisSkippedSamples > 0 {
                 voiceAnalysis.markDiscontinuity(missingSamples: voiceAnalysisSkippedSamples)
                 voiceAnalysisSkippedSamples = 0
@@ -5345,13 +5368,14 @@ public final class QAudionCallIntegration: @unchecked Sendable {
         } else {
             voiceAnalysisSkippedSamples += pcm.count / 2
         }
-        // Unified call UI — REAL remote-voice spectrum, ≤15 Hz (66 ms
-        // monotonic throttle). Skipped entirely while nothing is wired to
-        // consume it, and while the app is in the background (its only
-        // consumer is the on-screen spectrum bars).
-        if let spectrumSink = onVoiceSpectrum {
+        // The spectrum of the received voice for the bars of the call screen: 15 frames a second, 5 under load
+        // (`CallDisplayLoad`). Skipped entirely while nothing is wired to consume it, while the app is in the
+        // background and while no call screen is visible (its only consumer is on that screen).
+        if let spectrumSink = onVoiceSpectrum, displayDemand.callScreenVisible {
             let nowNs = DispatchTime.now().uptimeNanoseconds
-            if spectrumGate.shouldRun(nowNs: nowNs, isInBackground: inBackground) {
+            let load = displayLoad()
+            let interval = load == .reduced ? load.spectrumIntervalNs : spectrumGate.minIntervalNs
+            if spectrumGate.shouldRun(nowNs: nowNs, isInBackground: inBackground, minIntervalNs: interval) {
                 // Little-endian Int16 PCM @ 48 kHz — the same layout + rate
                 // the sibling analysis DSP assumes (see PitchExtractor).
                 let samples: [Int16] = pcm.withUnsafeBytes { raw in
@@ -5389,7 +5413,7 @@ public final class QAudionCallIntegration: @unchecked Sendable {
         // monitor's buffering (Tier 1) here instead, so whichever call
         // reuses this instance starts with clean, empty buffers rather than
         // straddling into a prior, unrelated call's leftover audio.
-        contactVoiceVerifier.deactivate()
+        deactivateContactVoiceVerification()
         ownerContinuityMonitor.stop()
         ownerContinuityMonitor.start()
         // M-15 — cancel any pending capability-exchange fallback so it

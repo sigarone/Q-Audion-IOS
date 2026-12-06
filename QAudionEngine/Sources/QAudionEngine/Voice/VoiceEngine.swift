@@ -275,6 +275,10 @@ final class VoiceEngine {
     /// True once the call has been flushed into the state functions: the engine takes no more input.
     var isFlushed: Bool { flushed }
 
+    /// True while decided frames of the local signal can still reach the stats stream: the engine has started and is neither ended, off,
+    /// inactive nor on the data channel.
+    var txFramesOpen: Bool { started && !ended && !flushed && !offEngine && inactiveReason == nil && path != .dc }
+
     /// The engine holds `listener` for its whole life: a listener must not hold the engine back.
     init(config: VoiceEngineConfig, call: VoiceCallInfo, vad: TimedVadModel, embedder: VoiceWindowEmbedder, budget: VoiceCpuBudget,
          finalizer: @escaping VoiceCallFinalizer, listener: VoiceEngineListener? = nil) throws {
@@ -378,6 +382,8 @@ final class VoiceEngine {
             if !ended && !offEngine && inactiveReason == nil { inactive(.audio) }
         case .callEnd(_, let tNs):
             onCallEnd(tEndItem: tNs, now: now)
+        case .txFrames(_, let frames):
+            if txFramesOpen { fe.statsStream.addTxFrames(frames) }
         case .postCancel(let atNs):
             if ended && !flushed { finishPost(cancelAt: atNs, cancelled: true) }
         }
@@ -1383,6 +1389,11 @@ final class VoiceEngine {
                 + "emb50=\(min(Self.percentile(emb, 0.5), 9999)) emb95=\(min(Self.percentile(emb, 0.95), 9999)) "
                 + "vad95=\(min(Self.percentile(vadUs, 0.95), 999)) route=\(routeName) "
                 + "txa=\(tx.active) txz=\(tx.zero) txm=\(tx.median) txf=\(tx.floor)")
+        // What the detector of the local signal decided, only when it decided something (txr and txn are not measured here).
+        let frames = fe.statsStream.txFrameStats
+        if frames.decided > 0 {
+            line(t, "QA-VOICE v=1 ev=txs call=\(cid) txc=\(1000 * frames.active / frames.decided) txr=-120 txn=-120")
+        }
     }
 
     // MARK: codes

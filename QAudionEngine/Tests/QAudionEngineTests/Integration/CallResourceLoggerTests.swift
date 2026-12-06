@@ -162,7 +162,7 @@ final class CallResourceLoggerTests: XCTestCase {
 
     func testLineFormatWithTypicalValues() {
         let d = CallResourceLine.Device(applicationState: 0, locked: false, thermalState: 0, lowPowerMode: false)
-        XCTAssertEqual(CallResourceLine.line(cpuPercent: 42, device: d), "[Call] cpu=42 st=0 lock=0 therm=0 low=0")
+        XCTAssertEqual(CallResourceLine.line(cpuPercent: 42, device: d), "[Call] cpu=42 st=0 lock=0 therm=0 low=0 gov=0")
     }
 
     func testLineFormatEveryStateAndFlag() {
@@ -174,7 +174,7 @@ final class CallResourceLoggerTests: XCTestCase {
                             applicationState: state, locked: locked, thermalState: thermal, lowPowerMode: low)
                         XCTAssertEqual(
                             CallResourceLine.line(cpuPercent: 7, device: d),
-                            "[Call] cpu=7 st=\(state) lock=\(locked ? 1 : 0) therm=\(thermal) low=\(low ? 1 : 0)")
+                            "[Call] cpu=7 st=\(state) lock=\(locked ? 1 : 0) therm=\(thermal) low=\(low ? 1 : 0) gov=0")
                     }
                 }
             }
@@ -183,11 +183,11 @@ final class CallResourceLoggerTests: XCTestCase {
 
     func testLineFormatCpuExtremes() {
         let d = CallResourceLine.Device(applicationState: 2, locked: true, thermalState: 3, lowPowerMode: true)
-        XCTAssertEqual(CallResourceLine.line(cpuPercent: 0, device: d), "[Call] cpu=0 st=2 lock=1 therm=3 low=1")
-        XCTAssertEqual(CallResourceLine.line(cpuPercent: 9999, device: d), "[Call] cpu=9999 st=2 lock=1 therm=3 low=1")
+        XCTAssertEqual(CallResourceLine.line(cpuPercent: 0, device: d), "[Call] cpu=0 st=2 lock=1 therm=3 low=1 gov=0")
+        XCTAssertEqual(CallResourceLine.line(cpuPercent: 9999, device: d), "[Call] cpu=9999 st=2 lock=1 therm=3 low=1 gov=0")
         // Out of range values are held to the printed range, the same as the governor's summary line.
-        XCTAssertEqual(CallResourceLine.line(cpuPercent: 123_456, device: d), "[Call] cpu=9999 st=2 lock=1 therm=3 low=1")
-        XCTAssertEqual(CallResourceLine.line(cpuPercent: -5, device: d), "[Call] cpu=0 st=2 lock=1 therm=3 low=1")
+        XCTAssertEqual(CallResourceLine.line(cpuPercent: 123_456, device: d), "[Call] cpu=9999 st=2 lock=1 therm=3 low=1 gov=0")
+        XCTAssertEqual(CallResourceLine.line(cpuPercent: -5, device: d), "[Call] cpu=0 st=2 lock=1 therm=3 low=1 gov=0")
     }
 
     func testAnswerLineFormatEveryStateAndLock() {
@@ -220,7 +220,7 @@ final class CallResourceLoggerTests: XCTestCase {
         let logger = makeLogger()
         device.device = .init(applicationState: 2, locked: true, thermalState: 1, lowPowerMode: false)
         logger.update(callActive: true)
-        XCTAssertEqual(sink.lines, ["[Call] cpu=0 st=2 lock=1 therm=1 low=0"])
+        XCTAssertEqual(sink.lines, ["[Call] cpu=0 st=2 lock=1 therm=1 low=0 gov=0"])
         XCTAssertEqual(fake.armed, [.init(firstDelay: 15, interval: 15)])
     }
 
@@ -240,10 +240,10 @@ final class CallResourceLoggerTests: XCTestCase {
         fake.fireLive()
 
         XCTAssertEqual(sink.lines, [
-            "[Call] cpu=0 st=0 lock=0 therm=0 low=0",
-            "[Call] cpu=42 st=0 lock=0 therm=0 low=0",
-            "[Call] cpu=150 st=0 lock=0 therm=0 low=0",
-            "[Call] cpu=0 st=0 lock=0 therm=0 low=0",
+            "[Call] cpu=0 st=0 lock=0 therm=0 low=0 gov=0",
+            "[Call] cpu=42 st=0 lock=0 therm=0 low=0 gov=0",
+            "[Call] cpu=150 st=0 lock=0 therm=0 low=0 gov=0",
+            "[Call] cpu=0 st=0 lock=0 therm=0 low=0 gov=0",
         ])
     }
 
@@ -273,9 +273,9 @@ final class CallResourceLoggerTests: XCTestCase {
         logger.update(callActive: false)
 
         XCTAssertEqual(sink.lines, [
-            "[Call] cpu=0 st=0 lock=0 therm=0 low=0",
-            "[Call] cpu=20 st=0 lock=0 therm=0 low=0",
-            "[Call] cpu=60 st=1 lock=0 therm=2 low=1",
+            "[Call] cpu=0 st=0 lock=0 therm=0 low=0 gov=0",
+            "[Call] cpu=20 st=0 lock=0 therm=0 low=0 gov=0",
+            "[Call] cpu=60 st=1 lock=0 therm=2 low=1 gov=0",
         ])
     }
 
@@ -335,7 +335,7 @@ final class CallResourceLoggerTests: XCTestCase {
         fake.fireLive()
 
         let last = sink.lines.suffix(2)
-        XCTAssertEqual(Array(last), ["[Call] cpu=0 st=0 lock=0 therm=0 low=0", "[Call] cpu=10 st=0 lock=0 therm=0 low=0"])
+        XCTAssertEqual(Array(last), ["[Call] cpu=0 st=0 lock=0 therm=0 low=0 gov=0", "[Call] cpu=10 st=0 lock=0 therm=0 low=0 gov=0"])
         XCTAssertEqual(fake.liveCount, 1)
     }
 
@@ -371,7 +371,7 @@ final class CallResourceLoggerTests: XCTestCase {
 
         // The tick's late answer is dropped; the closing line is kept.
         XCTAssertEqual(sink.lines.count, 2)
-        XCTAssertEqual(sink.lines[1], "[Call] cpu=0 st=0 lock=0 therm=0 low=0")
+        XCTAssertEqual(sink.lines[1], "[Call] cpu=0 st=0 lock=0 therm=0 low=0 gov=0")
     }
 
     // MARK: Meter
@@ -391,5 +391,292 @@ final class CallResourceLoggerTests: XCTestCase {
         fake.fireLive()
 
         XCTAssertEqual(sink.lines.map { String($0.split(separator: " ")[1]) }, ["cpu=0", "cpu=0", "cpu=0", "cpu=50"])
+    }
+}
+
+/// What the usage source would read, set by the test.
+private final class ResourceUsage: @unchecked Sendable {
+    private let lock = NSLock()
+    private var bytes: UInt64? = 400 * 1_048_576
+    private var list: [CallThreadSample]? = []
+    private let meter = CallWorkMeter()
+
+    var footprintMB: Int? {
+        get { lock.lock(); defer { lock.unlock() }; return bytes.map { Int($0 / 1_048_576) } }
+        set { lock.lock(); bytes = newValue.map { UInt64($0) * 1_048_576 }; lock.unlock() }
+    }
+    var threads: [CallThreadSample]? {
+        get { lock.lock(); defer { lock.unlock() }; return list }
+        set { lock.lock(); list = newValue; lock.unlock() }
+    }
+    var work: CallWorkMeter { meter }
+
+    var source: CallResourceLogger.UsageSource {
+        CallResourceLogger.UsageSource(
+            footprintBytes: { [self] in self.lock.lock(); defer { self.lock.unlock() }; return self.bytes },
+            threads: { [self] in self.threads },
+            drainWork: { [self] in self.meter.drain() })
+    }
+}
+
+/// The usage part of the line and the memory lines.
+final class CallResourceUsageTests: XCTestCase {
+
+    private let world = ResourceWorld()
+    private let fake = ResourceFakeArm()
+    private let sink = ResourceLines()
+    private let device = ResourceDevice()
+    private let usage = ResourceUsage()
+
+    private func makeLogger() -> CallResourceLogger {
+        CallResourceLogger(
+            intervalSeconds: 15,
+            queue: DispatchQueue(label: "test.call-usage"),
+            clock: world.clock,
+            cpuSeconds: world.meter,
+            arm: fake.arm,
+            readDevice: device.reader,
+            emit: { [sink] in sink.add($0) },
+            usage: usage.source)
+    }
+
+    private func thread(_ id: UInt64, _ group: CallThreadGroup, ms: UInt64) -> CallThreadSample {
+        CallThreadSample(id: id, group: group, cpuNs: ms * 1_000_000)
+    }
+
+    func testTheFullLineShape() {
+        var u = CallResourceLine.Usage()
+        u.memMB = 412
+        u.mainPercent = 18
+        u.audioPercent = 9
+        u.modelPercent = 22
+        u.mediaPercent = 6
+        var work = CallWorkMeter.Snapshot()
+        work.busyMs[CallWorkMeter.Busy.speechCheck.rawValue] = 640
+        work.busyMs[CallWorkMeter.Busy.speechGate.rawValue] = 210
+        work.busyMs[CallWorkMeter.Busy.owner.rawValue] = 380
+        work.busyMs[CallWorkMeter.Busy.voice.rawValue] = 120
+        work.counts[CallWorkMeter.Count.outputLines.rawValue] = 410
+        work.counts[CallWorkMeter.Count.statsRequests.rawValue] = 45
+        u.work = work
+        let d = CallResourceLine.Device(
+            applicationState: 0, locked: false, thermalState: 0, lowPowerMode: false, governor: 0, callScreenVisible: true)
+        XCTAssertEqual(
+            CallResourceLine.line(cpuPercent: 67, device: d, usage: u),
+            "[Call] cpu=67 st=0 lock=0 therm=0 low=0 gov=0 mem=412 main=18 aud=9 ort=22 rtc=6 g1=640 g2=210 own=380 vce=120"
+                + " lines=410 stats=45 ui=1")
+    }
+
+    func testWithoutAUsageSourceTheLineIsTheShortOne() {
+        let d = CallResourceLine.Device(applicationState: 2, locked: true, thermalState: 3, lowPowerMode: true, governor: 2)
+        XCTAssertEqual(CallResourceLine.line(cpuPercent: 5, device: d), "[Call] cpu=5 st=2 lock=1 therm=3 low=1 gov=2")
+    }
+
+    func testAValueThatCouldNotBeReadIsLeftOutAndTheRestIsCapped() {
+        var u = CallResourceLine.Usage()
+        u.modelPercent = 123_456
+        u.work.busyMs[CallWorkMeter.Busy.speechCheck.rawValue] = 1_234_567
+        u.work.counts[CallWorkMeter.Count.statsRequests.rawValue] = 1_234_567
+        let d = CallResourceLine.Device(applicationState: 0, locked: false, thermalState: 0, lowPowerMode: false)
+        XCTAssertEqual(
+            CallResourceLine.line(cpuPercent: 1, device: d, usage: u),
+            "[Call] cpu=1 st=0 lock=0 therm=0 low=0 gov=0 ort=9999 g1=99999 g2=0 own=0 vce=0 lines=0 stats=9999 ui=0")
+    }
+
+    func testMemoryLineShape() {
+        XCTAssertEqual(CallResourceLine.memLine(memMB: 412, peakMB: 640, at: .start), "[Call] mem=412 peak=640 at=start")
+        XCTAssertEqual(CallResourceLine.memLine(memMB: 0, peakMB: 0, at: .models), "[Call] mem=0 peak=0 at=models")
+        XCTAssertEqual(CallResourceLine.memLine(memMB: 1_000_000, peakMB: -4, at: .end), "[Call] mem=99999 peak=0 at=end")
+    }
+
+    func testACallWritesTheUsageOfEachIntervalAndThreeMemoryLines() {
+        let logger = makeLogger()
+        usage.work.count(.outputLines, 999)                       // before the call: not this call's
+        usage.threads = [thread(1, .main, ms: 5_000), thread(2, .audio, ms: 900), thread(3, .media, ms: 100)]
+        logger.start()
+        XCTAssertEqual(sink.lines, [
+            "[Call] mem=400 peak=400 at=start",
+            "[Call] cpu=0 st=0 lock=0 therm=0 low=0 gov=0 mem=400 ort=0 g1=0 g2=0 own=0 vce=0 lines=0 stats=0 ui=0",
+        ])
+
+        // 15 s: the main thread used 3 s, the audio thread 1.5 s, the media threads 0.75 s, a new thread 6 s.
+        world.advance(15, cores: 0.6)
+        usage.footprintMB = 640
+        usage.threads = [
+            thread(1, .main, ms: 8_000), thread(2, .audio, ms: 2_400), thread(3, .media, ms: 850),
+            thread(4, .other, ms: 6_000),
+        ]
+        usage.work.addBusy(.speechCheck, ns: 900_000_000)
+        usage.work.addBusy(.speechGate, ns: 150_000_000)
+        usage.work.addBusy(.owner, ns: 450_000_000)
+        usage.work.addBusy(.voice, ns: 75_000_000)
+        usage.work.addModelCpu(ns: 1_500_000_000)
+        usage.work.count(.outputLines, 30)
+        usage.work.count(.statsRequests, 45)
+        device.device = CallResourceLine.Device(
+            applicationState: 0, locked: false, thermalState: 1, lowPowerMode: false, governor: 0, callScreenVisible: true)
+        fake.fireLive()
+        XCTAssertEqual(Array(sink.lines.dropFirst(2)), [
+            "[Call] cpu=60 st=0 lock=0 therm=1 low=0 gov=0 mem=640 main=20 aud=10 ort=10 rtc=5 g1=900 g2=150 own=450 vce=75"
+                + " lines=30 stats=45 ui=1",
+            "[Call] mem=640 peak=640 at=models",
+        ])
+
+        // The next interval: nothing ran, the footprint went down; the models line is not written again.
+        world.advance(15, cores: 0.1)
+        usage.footprintMB = 500
+        fake.fireLive()
+        XCTAssertEqual(Array(sink.lines.dropFirst(4)), [
+            "[Call] cpu=10 st=0 lock=0 therm=1 low=0 gov=0 mem=500 main=0 aud=0 ort=0 rtc=0 g1=0 g2=0 own=0 vce=0"
+                + " lines=0 stats=0 ui=1",
+        ])
+
+        world.advance(5, cores: 0.2)
+        logger.stop()
+        XCTAssertEqual(Array(sink.lines.dropFirst(5)).sorted(), [
+            "[Call] cpu=20 st=0 lock=0 therm=1 low=0 gov=0 mem=500 main=0 aud=0 ort=0 rtc=0 g1=0 g2=0 own=0 vce=0"
+                + " lines=0 stats=0 ui=1",
+            "[Call] mem=500 peak=640 at=end",
+        ])
+    }
+
+    func testTheNextCallStartsFromItsOwnBaselines() {
+        let logger = makeLogger()
+        usage.threads = [thread(1, .main, ms: 1_000)]
+        logger.start()
+        world.advance(15, cores: 0.5)
+        usage.threads = [thread(1, .main, ms: 4_000)]
+        usage.footprintMB = 900
+        fake.fireLive()
+        logger.stop()
+        let before = sink.lines.count
+
+        // Between the calls the main thread worked for a minute, and work was counted.
+        usage.threads = [thread(1, .main, ms: 64_000)]
+        usage.work.addBusy(.owner, ns: 5_000_000_000)
+        usage.footprintMB = 300
+        world.advance(60, cores: 1)
+        logger.start()
+        world.advance(15, cores: 0.5)
+        usage.threads = [thread(1, .main, ms: 65_500)]
+        fake.fireLive()
+        let lines = Array(sink.lines.dropFirst(before))
+        XCTAssertEqual(lines, [
+            "[Call] mem=300 peak=300 at=start",
+            "[Call] cpu=0 st=0 lock=0 therm=0 low=0 gov=0 mem=300 ort=0 g1=0 g2=0 own=0 vce=0 lines=0 stats=0 ui=0",
+            "[Call] cpu=50 st=0 lock=0 therm=0 low=0 gov=0 mem=300 main=10 aud=0 ort=0 rtc=0 g1=0 g2=0 own=0 vce=0"
+                + " lines=0 stats=0 ui=0",
+            "[Call] mem=300 peak=300 at=models",
+        ])
+        logger.stop()
+    }
+
+    func testWithoutAThreadListOrAFootprintThoseFieldsAreLeftOut() {
+        let logger = makeLogger()
+        usage.threads = nil
+        usage.footprintMB = nil
+        logger.start()
+        world.advance(15, cores: 0.3)
+        usage.work.count(.statsRequests, 15)
+        fake.fireLive()
+        logger.stop()
+        XCTAssertEqual(Array(sink.lines.prefix(2)), [
+            "[Call] cpu=0 st=0 lock=0 therm=0 low=0 gov=0 ort=0 g1=0 g2=0 own=0 vce=0 lines=0 stats=0 ui=0",
+            "[Call] cpu=30 st=0 lock=0 therm=0 low=0 gov=0 ort=0 g1=0 g2=0 own=0 vce=0 lines=0 stats=15 ui=0",
+        ])
+        XCTAssertFalse(sink.lines.contains { $0.contains("at=") }, "no memory line without a footprint")
+    }
+}
+
+/// The CPU split by thread group.
+final class CallThreadAccountingTests: XCTestCase {
+
+    func testGroupsByNameAndMainFlag() {
+        XCTAssertEqual(CallThreadGroup.of(name: "", isMain: true), .main)
+        XCTAssertEqual(CallThreadGroup.of(name: "AURemoteIO::IOThread", isMain: false), .audio)
+        XCTAssertEqual(CallThreadGroup.of(name: "com.apple.audio.IOThread.client", isMain: false), .audio)
+        XCTAssertEqual(CallThreadGroup.of(name: "signaling_thread", isMain: false), .media)
+        XCTAssertEqual(CallThreadGroup.of(name: "worker_thread 0x1", isMain: false), .media)
+        XCTAssertEqual(CallThreadGroup.of(name: "network_thread", isMain: false), .media)
+        XCTAssertEqual(CallThreadGroup.of(name: "", isMain: false), .other)
+        XCTAssertEqual(CallThreadGroup.of(name: "com.apple.NSURLSession-delegate", isMain: false), .other)
+        XCTAssertEqual(CallThreadGroup.of(name: "AURemoteIO::IOThread", isMain: true), .main, "the flag wins")
+    }
+
+    func testTheFirstListIsTheBaselineThenEachGroupGetsItsGrowth() {
+        var accounting = CallThreadAccounting()
+        XCTAssertNil(accounting.deltas([
+            CallThreadSample(id: 1, group: .main, cpuNs: 1_000),
+            CallThreadSample(id: 2, group: .audio, cpuNs: 500),
+        ]))
+        let second = accounting.deltas([
+            CallThreadSample(id: 1, group: .main, cpuNs: 1_700),
+            CallThreadSample(id: 2, group: .audio, cpuNs: 500),
+            CallThreadSample(id: 3, group: .media, cpuNs: 40),       // started inside the interval
+            CallThreadSample(id: 4, group: .media, cpuNs: 60),
+        ])
+        XCTAssertEqual(second, [700, 0, 100, 0])
+        // Thread 2 ended, thread 1 went back (never negative), thread 3 grew.
+        let third = accounting.deltas([
+            CallThreadSample(id: 1, group: .main, cpuNs: 1_600),
+            CallThreadSample(id: 3, group: .media, cpuNs: 90),
+            CallThreadSample(id: 4, group: .media, cpuNs: 60),
+        ])
+        XCTAssertEqual(third, [0, 0, 50, 0])
+        XCTAssertEqual(accounting.deltas([]), [0, 0, 0, 0])
+    }
+
+    func testAnIdThatComesBackAfterAGapCountsAsNew() {
+        var accounting = CallThreadAccounting()
+        _ = accounting.deltas([CallThreadSample(id: 9, group: .other, cpuNs: 10)])
+        _ = accounting.deltas([])
+        XCTAssertEqual(accounting.deltas([CallThreadSample(id: 9, group: .other, cpuNs: 25)]), [0, 0, 0, 25])
+    }
+}
+
+/// The display rules of the call screen under load.
+final class CallDisplayLoadTests: XCTestCase {
+
+    func testReducedAtSeriousOrCriticalAndInLowPowerMode() {
+        XCTAssertEqual(CallDisplayLoad.of(thermalState: 0, lowPowerMode: false), .normal)
+        XCTAssertEqual(CallDisplayLoad.of(thermalState: 1, lowPowerMode: false), .normal)
+        XCTAssertEqual(CallDisplayLoad.of(thermalState: 2, lowPowerMode: false), .reduced)
+        XCTAssertEqual(CallDisplayLoad.of(thermalState: 3, lowPowerMode: false), .reduced)
+        XCTAssertEqual(CallDisplayLoad.of(thermalState: 0, lowPowerMode: true), .reduced)
+    }
+
+    func testWhatReducedMeans() {
+        XCTAssertFalse(CallDisplayLoad.normal.pausesDecorativeAnimations)
+        XCTAssertTrue(CallDisplayLoad.reduced.pausesDecorativeAnimations)
+        XCTAssertEqual(CallDisplayLoad.normal.spectrumHz, 15)
+        XCTAssertEqual(CallDisplayLoad.reduced.spectrumHz, 5)
+        XCTAssertEqual(CallDisplayLoad.normal.spectrumIntervalNs, 66_666_667)
+        XCTAssertEqual(CallDisplayLoad.reduced.spectrumIntervalNs, 200_000_000)
+    }
+
+    func testASurfaceIsVisibleWhileAViewShowsItAndTheScreenIsNotCovered() {
+        let demand = CallDisplayDemand()
+        XCTAssertFalse(demand.callScreenVisible)
+        XCTAssertFalse(demand.voiceGaugesVisible)
+        demand.appeared(.callScreen)
+        demand.appeared(.voiceGauges)
+        demand.appeared(.voiceGauges)                      // the ribbon and the security sheet
+        XCTAssertTrue(demand.callScreenVisible)
+        XCTAssertTrue(demand.voiceGaugesVisible)
+        demand.disappeared(.voiceGauges)
+        XCTAssertTrue(demand.voiceGaugesVisible, "one view still shows the gauges")
+        demand.screenCovered = true                        // the phone is at the ear
+        XCTAssertFalse(demand.callScreenVisible)
+        XCTAssertFalse(demand.voiceGaugesVisible)
+        demand.screenCovered = false
+        XCTAssertTrue(demand.voiceGaugesVisible)
+        demand.disappeared(.voiceGauges)
+        demand.disappeared(.voiceGauges)                   // an unpaired report
+        XCTAssertFalse(demand.voiceGaugesVisible)
+        demand.appeared(.voiceGauges)
+        XCTAssertTrue(demand.voiceGaugesVisible, "the count did not go below zero")
+        demand.reset()
+        XCTAssertFalse(demand.callScreenVisible)
+        XCTAssertFalse(demand.voiceGaugesVisible)
     }
 }

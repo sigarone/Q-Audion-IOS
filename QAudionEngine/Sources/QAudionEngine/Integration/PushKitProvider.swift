@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 #if canImport(PushKit) && os(iOS)
 import PushKit
 import UIKit
@@ -280,6 +281,17 @@ public final class PushKitProvider {
         return prepared ?? placeholderSpec()
     }
 
+    /// What the delegate reports for a 1:1 push that arrives before the owner exists: a ringing call under the
+    /// uuid the app derives from the call id, with the generic name (the app resolves the name from the local
+    /// address book, which does not exist yet), so the app's own report for the same push (`prepare`) settles it
+    /// without a second ring. The video flag follows the app's own rule: the call is reported with video whatever
+    /// its type, except while a car is connected, where the real type is reported.
+    public static func earlyIncomingSpec(_ payload: ParsedPayload, carConnected: Bool = false) -> ReportSpec {
+        ReportSpec(
+            uuid: payload.callId, callerName: placeholderCallerName,
+            hasVideo: carConnected ? payload.hasVideo : true, endReason: nil)
+    }
+
     /// BLOCK — the reason a blocked caller's push is ended with. CallKit maps `.failed` to
     /// `CXCallEndedReason.failed`, which (unlike `.unanswered`) leaves no missed-call entry in the system
     /// recents.
@@ -365,16 +377,142 @@ public final class PushKitProvider {
         /// STRONG (W-VOIPSYNC): a nil owner still gets its push reported.
         var reporter: VoipCallReporter
         var log: ((String) -> Void)?
+        /// Set while no owner is attached (the registry is created before the app state exists): the token
+        /// and the pushes that arrived meanwhile, handed to the owner by `ownerAttached()`. Main thread only.
+        var pendingToken: Data?
+        var earlyPushes: [EarlyPush] = []
+        /// The rings reported with no owner and the cancel pushes that ended one of them (`EarlyRingLedger`).
+        /// Main thread only.
+        var earlyRings = EarlyRingLedger()
+        /// Whether a car is connected right now (decides the video flag of an early ring), and what builds the
+        /// app state when a push arrives with no owner. Both are given by the app at launch.
+        var carConnected: (() -> Bool)?
+        var bootApp: (() -> Void)?
+        private var bootRequested = false
 
         init(reporter: VoipCallReporter) {
             self.reporter = reporter
+        }
+
+        /// A push that was reported before the owner existed: the report CallKit was given, and its outcome.
+        struct EarlyPush {
+            let event: PushEvent
+            let spec: ReportSpec
+            let outcome: ReportOutcome
+        }
+
+        /// The owner is attached: hand it the token that arrived without one, and settle the pushes that were
+        /// reported without it. Main thread.
+        func ownerAttached() {
+            if let token = pendingToken, owner != nil {
+                pendingToken = nil
+                Task { await self.owner?.onTokenUpdate(token) }
+            }
+            let queued: [EarlyPush] = earlyPushes
+            earlyPushes = []
+            for early in queued { settle(early) }
+        }
+
+        /// The app's own decision for a push the delegate had to report before the owner existed. The report
+        /// already made is provisional: it is kept when the app agrees, ended when the app decides the push
+        /// must not ring, replaced when the app reports another uuid.
+        func settle(_ early: EarlyPush) {
+            guard let owner = self.owner else { earlyPushes.append(early); return }
+            let reporter: VoipCallReporter = self.reporter
+            let log: ((String) -> Void)? = self.log
+            let kind: Int = early.event.kindCode
+            if earlyRings.wasCancelled(early.spec.uuid) {
+                settleCancelled(early, owner: owner)
+                return
+            }
+            earlyRings.settled(early.spec.uuid)
+            let prepared: ReportSpec? = MainActor.assumeIsolated { owner.prepare(early.event) }
+            guard let prepared else {
+                log?(VoipPushDiagnostics.earlyLine(kind: kind, verdict: VoipPushDiagnostics.earlyKept))
+                return
+            }
+            if let reason = prepared.endReason {
+                reporter.reportCallEndedNow(uuid: early.spec.uuid, reason: reason)
+                log?(VoipPushDiagnostics.earlyLine(kind: kind, verdict: VoipPushDiagnostics.earlyEnded))
+                return
+            }
+            if prepared.uuid == early.spec.uuid {
+                if prepared.callerName != early.spec.callerName || prepared.hasVideo != early.spec.hasVideo {
+                    reporter.updateReportedCall(
+                        uuid: prepared.uuid, callerName: prepared.callerName, hasVideo: prepared.hasVideo)
+                }
+                MainActor.assumeIsolated { owner.afterReport(early.event, prepared, early.outcome) }
+                log?(VoipPushDiagnostics.earlyLine(kind: kind, verdict: VoipPushDiagnostics.earlyKept))
+                return
+            }
+            reporter.reportCallEndedNow(uuid: early.spec.uuid, reason: .failed("early-push-superseded"))
+            reporter.reportIncomingCallNow(
+                uuid: prepared.uuid, callerName: prepared.callerName, hasVideo: prepared.hasVideo
+            ) { outcome in
+                PushKitProvider.onMain {
+                    MainActor.assumeIsolated { owner.afterReport(early.event, prepared, outcome) }
+                }
+            }
+            log?(VoipPushDiagnostics.earlyLine(kind: kind, verdict: VoipPushDiagnostics.earlyReplaced))
         }
 
         func pushRegistry(_ registry: PKPushRegistry,
                           didUpdate pushCredentials: PKPushCredentials,
                           for type: PKPushType) {
             guard type == .voIP else { return }
-            Task { await self.owner?.onTokenUpdate(pushCredentials.token) }
+            // Runs on the registry's `.main` queue. Length only: no part of the token is logged.
+            let tokenLength: Int = pushCredentials.token.count
+            let tokenHash: String = VoipPushDiagnostics.tokenHash8(pushCredentials.token)
+            let line: String = MainActor.assumeIsolated {
+                VoipPushDiagnostics.tokenReceivedLine(
+                    length: tokenLength, appState: UIApplication.shared.applicationState.rawValue, hash8: tokenHash)
+            }
+            log?(line)
+            if self.owner != nil {
+                Task { await self.owner?.onTokenUpdate(pushCredentials.token) }
+            } else {
+                pendingToken = pushCredentials.token
+            }
+        }
+
+        func pushRegistry(_ registry: PKPushRegistry, didInvalidatePushTokenFor type: PKPushType) {
+            guard type == .voIP else { return }
+            let line: String = MainActor.assumeIsolated {
+                VoipPushDiagnostics.tokenLostLine(appState: UIApplication.shared.applicationState.rawValue)
+            }
+            log?(line)
+        }
+
+        /// A ring that was reported with no owner and ended by a cancel push before the owner had taken it
+        /// over. The app is given the two pushes in their order, as it would have had them with an owner from the
+        /// start: it registers the call, then takes the cancel for that same call, which releases everything the
+        /// registration set (the call it holds, the ring) and records the call as the cancel of a held call
+        /// does. Nothing rings and nothing new is reported to the system.
+        private func settleCancelled(_ early: EarlyPush, owner: PushKitProvider) {
+            let uuid: UUID = early.spec.uuid
+            earlyRings.settled(uuid)
+            let prepared: ReportSpec? = MainActor.assumeIsolated { owner.prepare(early.event) }
+            if let prepared, prepared.endReason == nil, prepared.uuid == uuid {
+                // The cancel names the call the owner now holds: the spec is the one of a cancel for a held call.
+                let cancelEvent: PushEvent = .cancel(ParsedCancelPayload(callId: uuid))
+                let cancelSpec = ReportSpec(
+                    uuid: uuid, callerName: PushKitProvider.placeholderCallerName, hasVideo: false,
+                    endReason: .remoteEnded)
+                MainActor.assumeIsolated { owner.afterReport(cancelEvent, cancelSpec, early.outcome) }
+            }
+            reporter.reportCallEndedNow(uuid: uuid, reason: .remoteEnded)
+            log?(VoipPushDiagnostics.earlyLine(kind: early.event.kindCode, verdict: VoipPushDiagnostics.earlyEnded))
+        }
+
+        /// A push arrived with no owner: the app state is built now, once, in the next turn of the main queue
+        /// (after this push has been handed to the system), unless something built it meanwhile.
+        private func requestBoot() {
+            guard !bootRequested, let boot = bootApp else { return }
+            bootRequested = true
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.owner == nil else { return }
+                boot()
+            }
         }
 
         // iOS MANDATE (iOS 13+): every VoIP push MUST report a new incoming call to
@@ -407,10 +545,34 @@ public final class PushKitProvider {
                     kind: kind, owner: owner != nil, initCount: PushKitProvider.initCount,
                     appState: appState, id8: event.id8)
                 log?(rxLine)
+                VoipPushDiagnostics.markPushInFlight(kind: kind)
                 guard let owner, !event.isUnparsed else { return nil }
                 return owner.prepare(event)
             }
-            let spec: ReportSpec = PushKitProvider.resolveSpec(event: event, prepared: prepared)
+            // No owner yet (the push arrived before the app state was built): a 1:1 call is reported as the
+            // ringing call the payload describes and settled with the owner once it exists; everything else
+            // is reported and ended as before.
+            var early: Bool = false
+            var spec: ReportSpec = PushKitProvider.resolveSpec(event: event, prepared: prepared)
+            if prepared == nil, owner == nil, case .incoming(let incoming) = event {
+                spec = PushKitProvider.earlyIncomingSpec(incoming, carConnected: self.carConnected?() ?? false)
+                early = true
+                earlyRings.ringReported(spec.uuid)
+            }
+            // A cancel push for a ring this delegate reported and the owner has not taken over yet: that ring
+            // is ended here and marked, so that it is settled as a call that is over. With or without an owner:
+            // an owner that was attached while the system was still answering the early report does not know
+            // the call yet either. The push itself is reported (and ended) by its own spec below. With an owner that
+            // spec already names the same call id, so the live early ring absorbs it as a duplicate and the cancel's
+            // completion ends it: ending it here first would make that report ring a call that is over.
+            if case .cancel(let cancel) = event, earlyRings.cancelArrived(cancel.callId) {
+                if owner == nil {
+                    reporter.reportCallEndedNow(uuid: cancel.callId, reason: .remoteEnded)
+                }
+                log?(VoipPushDiagnostics.earlyLine(kind: kind, verdict: VoipPushDiagnostics.earlyEnded))
+            }
+            let finalSpec: ReportSpec = spec
+            let isEarly: Bool = early
             let late = LateFlag()
             DispatchQueue.main.asyncAfter(
                 deadline: .now() + .milliseconds(VoipPushDiagnostics.lateAfterMs)
@@ -419,27 +581,41 @@ public final class PushKitProvider {
                 log?(VoipPushDiagnostics.lateLine(kind: kind, ms: VoipPushDiagnostics.lateAfterMs))
             }
             reporter.reportIncomingCallNow(
-                uuid: spec.uuid, callerName: spec.callerName, hasVideo: spec.hasVideo
+                uuid: finalSpec.uuid, callerName: finalSpec.callerName, hasVideo: finalSpec.hasVideo
             ) { outcome in
                 PushKitProvider.onMain {
                     late.answered = true
                     let reportMs: Int = PushKitProvider.elapsedMs(since: startNs)
                     log?(VoipPushDiagnostics.reportLine(
                         kind: kind, outcome: outcome, ms: reportMs,
-                        id8: VoipPushDiagnostics.id8(spec.uuid.uuidString)))
-                    if let reason = spec.endReason {
-                        reporter.reportCallEndedNow(uuid: spec.uuid, reason: reason)
+                        id8: VoipPushDiagnostics.id8(finalSpec.uuid.uuidString)))
+                    if let reason = finalSpec.endReason {
+                        reporter.reportCallEndedNow(uuid: finalSpec.uuid, reason: reason)
                     }
                     if prepared != nil, let owner {
                         MainActor.assumeIsolated {
-                            owner.afterReport(event, spec, outcome)
+                            owner.afterReport(event, finalSpec, outcome)
                         }
                     }
                     log?(VoipPushDiagnostics.doneLine(
                         kind: kind, ok: outcome.ok, ms: PushKitProvider.elapsedMs(since: startNs)))
+                    // The report is with CallKit: nothing of this push is left to be interrupted.
+                    VoipPushDiagnostics.clearPushInFlight()
                     completion()
+                    if isEarly {
+                        // A cancel push may have come while the system was answering: the ring is ended now
+                        // that the system knows it.
+                        if self.earlyRings.wasCancelled(finalSpec.uuid) {
+                            reporter.reportCallEndedNow(uuid: finalSpec.uuid, reason: .remoteEnded)
+                        }
+                        // The owner may have been attached while CallKit was answering.
+                        self.settle(EarlyPush(event: event, spec: finalSpec, outcome: outcome))
+                    }
                 }
             }
+            // With no owner nothing of the app can act on this push (answer, decline, the socket): build the
+            // app state, as a launch with no window does.
+            if owner == nil { requestBoot() }
         }
     }
 
@@ -458,6 +634,35 @@ public final class PushKitProvider {
         return now > startNs ? Int((now - startNs) / 1_000_000) : 0
     }
 
+    /// The registry and its delegate, created at the very start of the launch (before any scene or the app
+    /// state exist) with the strongly held reporter: a VoIP push that wakes the process is delivered to a
+    /// delegate that reports it at once. `PushKitProvider.init` later attaches the owner to this same
+    /// registry. Main thread, once per process; a second call changes nothing.
+    ///
+    /// `carConnected` tells whether a car is connected (it decides the video flag of a ring reported with no
+    /// owner); `bootApp` builds the app state when a push arrives with no owner (a launch with no window).
+    public static func installEarlyRegistry(reporter: VoipCallReporter, log: ((String) -> Void)?,
+                                            carConnected: (() -> Bool)? = nil, bootApp: (() -> Void)? = nil) {
+        #if canImport(PushKit) && os(iOS)
+        guard sharedRegistry == nil else { return }
+        let state: Int = MainActor.assumeIsolated { UIApplication.shared.applicationState.rawValue }
+        log?(VoipPushDiagnostics.bootLine(appState: state))
+        if let previous = VoipPushDiagnostics.takePreviousInFlight() {
+            log?(VoipPushDiagnostics.previousLine(kind: previous.kind, ageSec: previous.ageSec))
+        }
+        let delegate = Delegate(reporter: reporter)
+        delegate.log = log
+        delegate.carConnected = carConnected
+        delegate.bootApp = bootApp
+        let registry = PKPushRegistry(queue: .main)
+        sharedDelegate = delegate
+        sharedRegistry = registry
+        registry.delegate = delegate
+        registry.desiredPushTypes = [.voIP]
+        log?(VoipPushDiagnostics.initLine(count: 0, site: VoipPushDiagnostics.siteLaunch))
+        #endif
+    }
+
     public init(reporter: VoipCallReporter,
                 log: ((String) -> Void)?,
                 onTokenUpdate: @escaping TokenHandler,
@@ -473,6 +678,7 @@ public final class PushKitProvider {
             delegate.reporter = reporter
             delegate.log = log
             registry.delegate = delegate
+            delegate.ownerAttached()
         } else {
             let delegate = Delegate(reporter: reporter)
             delegate.owner = self
@@ -485,6 +691,37 @@ public final class PushKitProvider {
             registry.desiredPushTypes = [.voIP]
         }
         log?(VoipPushDiagnostics.initLine(count: PushKitProvider.initCount, site: VoipPushDiagnostics.siteRegistry))
+        PushKitProvider.startTokenStateReports()
+    }
+
+    /// Seconds between two `voip tok present=` lines.
+    fileprivate static let tokenStateIntervalSeconds: TimeInterval = 900
+    private static var tokenStateTimer: Timer?
+
+    /// One line shortly after the registration and then at a fixed interval: whether the device holds a
+    /// VoIP token, and the app and system state that decide whether a push is delivered. Read together with
+    /// `voip rx` it tells a push that never reached the delegate from a line that was never shipped.
+    /// Main thread only; started once per process.
+    private static func startTokenStateReports() {
+        guard tokenStateTimer == nil else { return }
+        let emit: () -> Void = {
+            guard let registry = PushKitProvider.sharedRegistry else { return }
+            let token: Data? = registry.pushToken(for: .voIP)
+            let present: Bool = token != nil
+            let tokenHash: String? = token.map { VoipPushDiagnostics.tokenHash8($0) }
+            let line: String = MainActor.assumeIsolated {
+                let app = UIApplication.shared
+                return VoipPushDiagnostics.tokenStateLine(
+                    present: present, appState: app.applicationState.rawValue,
+                    refreshStatus: app.backgroundRefreshStatus.rawValue,
+                    lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled, hash8: tokenHash)
+            }
+            PushKitProvider.sharedDelegate?.log?(line)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { emit() }
+        tokenStateTimer = Timer.scheduledTimer(withTimeInterval: tokenStateIntervalSeconds, repeats: true) { _ in
+            emit()
+        }
     }
     #endif
 }
@@ -500,6 +737,13 @@ public protocol VoipCallReporter: AnyObject {
                                completion: @escaping (PushKitProvider.ReportOutcome) -> Void)
     /// End a reported call at once (cancel push, placeholder), synchronously.
     func reportCallEndedNow(uuid: UUID, reason: CallEndReason)
+    /// Change the name and video flag of a call that is already reported (a push reported before the app
+    /// could resolve the caller).
+    func updateReportedCall(uuid: UUID, callerName: String, hasVideo: Bool)
+}
+
+extension VoipCallReporter {
+    public func updateReportedCall(uuid: UUID, callerName: String, hasVideo: Bool) {}
 }
 
 /// W-VOIPSYNC (2026-10-08) — the `voip` diagnostic lines (tag "call"). Every shape
@@ -517,6 +761,57 @@ public enum VoipPushDiagnostics {
     /// `site=` of `voip init`: 1 = PushKitProvider.init, 2 = AppState.initialize().
     public static let siteRegistry: Int = 1
     public static let siteAppInitialize: Int = 2
+    /// `site=3` of `voip init`: the registry created at the start of the launch (count 0).
+    public static let siteLaunch: Int = 3
+
+    /// `verdict=` of `voip early`: what the app decided about a push that was reported before it existed.
+    public static let earlyKept: Int = 0
+    public static let earlyEnded: Int = 1
+    public static let earlyReplaced: Int = 2
+
+    /// First line of a launch: the application state it started in (2 = background, a push or a system relaunch).
+    /// A push arrived with no owner and the app state is built for it (a launch with no window).
+    public static let sitePushNoOwner: Int = 4
+    public static func pushBootLine(appState: Int) -> String {
+        "voip boot st=" + String(appState) + " site=" + String(sitePushNoOwner)
+    }
+
+    public static func bootLine(appState: Int) -> String {
+        "voip boot st=" + String(appState) + " site=" + String(siteLaunch)
+    }
+
+    /// The previous process ended while it was handling a push: `kind` as in `voip rx`, `ageSec` the time between
+    /// that push and this launch.
+    public static func previousLine(kind: Int, ageSec: Int) -> String {
+        "voip lost kind=" + String(kind) + " age=" + String(ageSec)
+    }
+
+    /// A push reported before the app state existed was settled with it (see `earlyKept`, `earlyEnded`, `earlyReplaced`).
+    public static func earlyLine(kind: Int, verdict: Int) -> String {
+        "voip pending kind=" + String(kind) + " verdict=" + String(verdict)
+    }
+
+    private static let inFlightKey: String = "qa.voip.inflight"
+
+    /// Written at the start of every push, removed once its report is with CallKit. A process that ends in between
+    /// leaves it, and the next launch reports it (`takePreviousInFlight`).
+    public static func markPushInFlight(kind: Int) {
+        let stamp: Int = Int(Date().timeIntervalSince1970)
+        UserDefaults.standard.set(String(kind) + ":" + String(stamp), forKey: inFlightKey)
+    }
+
+    public static func clearPushInFlight() {
+        UserDefaults.standard.removeObject(forKey: inFlightKey)
+    }
+
+    /// The push the previous process was handling when it ended, if any; removes the mark.
+    public static func takePreviousInFlight(now: Date = Date()) -> (kind: Int, ageSec: Int)? {
+        guard let raw = UserDefaults.standard.string(forKey: inFlightKey) else { return nil }
+        UserDefaults.standard.removeObject(forKey: inFlightKey)
+        let parts: [Substring] = raw.split(separator: ":")
+        guard parts.count == 2, let kind = Int(parts[0]), let stamp = Int(parts[1]) else { return nil }
+        return (kind, max(0, Int(now.timeIntervalSince1970) - stamp))
+    }
 
     /// First line of the PushKit callback. `appState` is
     /// `UIApplication.State.rawValue` (0 active, 1 inactive, 2 background).
@@ -560,6 +855,59 @@ public enum VoipPushDiagnostics {
 
     public static func lateLine(kind: Int, ms: Int) -> String {
         "voip late kind=" + String(kind) + " ms=" + String(ms)
+    }
+
+    /// A VoIP token arrived from PushKit; `length` is its byte count, never its content. `hash8` is the
+    /// short digest of the token (see `tokenHash8`), shipped when known.
+    public static func tokenReceivedLine(length: Int, appState: Int, hash8: String? = nil) -> String {
+        var line: String = "voip tok new len=" + String(length) + " st=" + String(appState)
+        if let hash8 { line += " h8=" + hashWord(hash8) }
+        return line
+    }
+
+    /// PushKit invalidated the VoIP token: the device holds none.
+    public static func tokenLostLine(appState: Int) -> String {
+        "voip tok none st=" + String(appState)
+    }
+
+    /// The device's VoIP token state. `mode` is `UIBackgroundRefreshStatus.rawValue`
+    /// (0 restricted, 1 denied, 2 available); `low` is Low Power Mode.
+    public static func tokenStateLine(present: Bool, appState: Int, refreshStatus: Int, lowPower: Bool,
+                                      hash8: String? = nil) -> String {
+        var line: String = "voip tok present=" + (present ? "1" : "0") + " st=" + String(appState)
+            + " mode=" + String(refreshStatus) + " low=" + (lowPower ? "1" : "0")
+        if let hash8 { line += " h8=" + hashWord(hash8) }
+        return line
+    }
+
+    /// Outcome of posting the VoIP token to the server: `http` is the status code (0 = no response).
+    public static func tokenSentLine(http: Int, hash8: String) -> String {
+        "voip tok sent http=" + String(http) + " h8=" + hashWord(hash8)
+    }
+
+    /// What a line prints for a digest: the digest, or "none" when there is none (a token that was not valid
+    /// hex), so the key never stands with an empty value.
+    static func hashWord(_ hash8: String) -> String {
+        hash8.isEmpty ? "none" : hash8
+    }
+
+    /// First 4 bytes of the SHA-256 of the token, as 8 lower-case hex characters: a short digest by which two
+    /// log lines about the same token can be matched without the token itself.
+    public static func tokenHash8(_ token: Data) -> String {
+        SHA256.hash(data: token).prefix(4).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// `tokenHash8` for a token in hex form; "" when it is not valid hex.
+    public static func tokenHash8(hex: String) -> String {
+        var bytes: [UInt8] = []
+        var index: String.Index = hex.startIndex
+        while index < hex.endIndex {
+            guard let next = hex.index(index, offsetBy: 2, limitedBy: hex.endIndex),
+                  let byte = UInt8(hex[index..<next], radix: 16) else { return "" }
+            bytes.append(byte)
+            index = next
+        }
+        return tokenHash8(Data(bytes))
     }
 
     /// The first 8 characters of an id, lower-cased (the server journal's form),

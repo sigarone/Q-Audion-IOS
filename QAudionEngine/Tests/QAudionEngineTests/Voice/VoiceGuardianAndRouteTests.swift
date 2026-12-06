@@ -24,17 +24,18 @@ final class VoiceGuardianAndRouteTests: XCTestCase {
 
     // MARK: the Guardian index
 
-    func testTheIndexIsTheVoiceFreeCombineOfTheTwoCalibratedSignals() {
+    func testTheIndexIsTheCalibratedGenuineReadingAndNothingElse() {
         func cal(_ raw: Float) -> Float { raw >= 0.20 ? 0.95 + (raw - 0.20) / 0.80 * 0.05 : raw }
-        let grid: [Float] = [0, 0.1, 0.2, 0.5, 0.9, 1]
-        for df in grid {
-            for lv in grid {
-                let want = min(1, max(0, (0.4 * cal(df) + 0.3 * cal(lv)) / 0.7))
-                XCTAssertEqual(ContactVoiceVerifier.guardianIndex(deepfake: df, liveness: lv), want, accuracy: 1e-6, "df=\(df) lv=\(lv)")
-            }
+        func index(_ raw: Float) -> Float { min(1, max(0, (0.4 * cal(min(1, max(0, raw))) + 0.3) / 0.7)) }
+        for df in [0, 0.05, 0.1, 0.15, 0.19, 0.2, 0.25, 0.5, 0.9, 1] as [Float] {
+            XCTAssertEqual(GuardianMode.guardianIndex(deepfake: df), index(df), accuracy: 1e-6, "df=\(df)")
         }
-        XCTAssertEqual(ContactVoiceVerifier.guardianIndex(deepfake: 1, liveness: 1), 1, accuracy: 1e-6)
-        XCTAssertEqual(ContactVoiceVerifier.guardianIndex(deepfake: 0, liveness: 0), 0, accuracy: 1e-6)
+        XCTAssertEqual(GuardianMode.guardianIndex(deepfake: 1), 1, accuracy: 1e-6)
+        XCTAssertEqual(GuardianMode.guardianIndex(deepfake: 0), 0.3 / 0.7, accuracy: 1e-6, "a fake reading keeps the former floor")
+        XCTAssertEqual(GuardianMode.guardianIndex(deepfake: -3), 0.3 / 0.7, accuracy: 1e-6, "clamped")
+        XCTAssertEqual(GuardianMode.guardianIndex(deepfake: 7), 1, accuracy: 1e-6, "clamped")
+        XCTAssertLessThan(GuardianMode.guardianIndex(deepfake: 0.15), GuardianMode.guardianIndex(deepfake: 0.25),
+                          "a low reading stays below a verified one")
     }
 
     /// The re-key period is a function of the index alone: whatever the contact-voice check shows, the same index gives the same
@@ -46,30 +47,29 @@ final class VoiceGuardianAndRouteTests: XCTestCase {
         var periods: Set<Int64> = []
         for _ in states {
             let scheduler = ReKeyScheduler()
-            scheduler.observeConfidence(ContactVoiceVerifier.guardianIndex(deepfake: 0.3, liveness: 0.6))
+            scheduler.observeConfidence(GuardianMode.guardianIndex(deepfake: 0.15))
             periods.insert(scheduler.currentStatus.periodMs)
         }
         XCTAssertEqual(periods.count, 1)
-        let c = ContactVoiceVerifier.guardianIndex(deepfake: 0.3, liveness: 0.6)
+        let c = GuardianMode.guardianIndex(deepfake: 0.15)
         XCTAssertEqual(periods.first, Int64(Float(ReKeyScheduler.basePeriodMs) * max(ReKeyScheduler.cMin, min(ReKeyScheduler.cMax, c))))
     }
 
-    func testNoVoiceStateEntersTheIndexTheTickOrTheTwoConsumersOfTheScore() throws {
-        let verifier = try source("QAudionEngine/Sources/QAudionEngine/Deepfake/ContactVoiceVerifier.swift")
-        let src = code(verifier)
-        XCTAssertFalse(src.contains("wVoiceprint"))
-        XCTAssertFalse(src.contains("calibrate(vp)"))
-        XCTAssertTrue(src.contains("static func guardianIndex(deepfake: Float, liveness: Float) -> Float {"))
-        let index = try slice(src, from: "static func guardianIndex(", to: "private static func calibrate")
-        XCTAssertFalse(index.lowercased().contains("voiceprint"))
-        XCTAssertFalse(index.contains("vp"))
-        // The tick: the voiceprint pass feeds the change monitor only; the gate and the combine take no voiceprint.
-        let tick = try slice(src, from: "let windowRms = Self.rms(window)", to: "private static func calibrate")
-        XCTAssertFalse(tick.contains("vp"), "the gate and the combine do not read the voiceprint")
-        XCTAssertTrue(tick.contains("Self.guardianIndex(deepfake: genuineProb, liveness: liveness)"))
-        XCTAssertTrue(tick.contains("self.onScoreBreakdown?(genuineProb, liveness, combined)"))
-
-        // The re-key feed and the announcement of the confidence read the one score and nothing of the voice check.
+    func testNoVoiceStateAndNoLevelMeterEnterTheIndexOrTheTwoConsumersOfTheScore() throws {
+        let check = try source("QAudionEngine/Sources/QAudionEngine/Deepfake/GuardianMode.swift")
+        let src = code(check)
+        XCTAssertTrue(src.contains("static func guardianIndex(deepfake: Float) -> Float {"))
+        let index = try slice(src, from: "static func guardianIndex(", to: "static func diagnosticLine")
+        for word in ["voiceprint", "liveness", "rms", "dbfs"] {
+            XCTAssertFalse(index.lowercased().contains(word), "the index reads the model's genuine reading only: \(word)")
+        }
+        let run = try slice(src, from: "private func runInference(", to: "static func guardianIndex(")
+        XCTAssertTrue(run.contains("let combined = Self.guardianIndex(deepfake: score.genuine)"))
+        XCTAssertTrue(run.contains("onScoreUpdated?(combined)"))
+        XCTAssertTrue(run.contains("onScoreBreakdown?(score.genuine, combined)"))
+        for word in ["VoiceCheckDisplay", "VoiceProcess.", "VoiceCallWiring", "VoiceTier", "SpeakerVerifier", "liveness"] {
+            XCTAssertFalse(run.contains(word), "the scored window takes no other input: \(word)")
+        }
         let app = code(try source("QAudionApp/AppState.swift"))
         let feed = try slice(app, from: "callService.onContactVoiceScoreUpdated = {", to: "callService.onContactVoiceScoreBreakdown = {")
         XCTAssertTrue(feed.contains("self.reKeyScheduler.observeConfidence(score)"))

@@ -78,6 +78,15 @@ final class WebSocketReconnectPolicyTests: XCTestCase {
         XCTAssertEqual(line, "[BCryptoWS] ws drop kind=1 code=-1005 status=0 age=13s attempts=4")
     }
 
+    func testDropLineCarriesTheKeepaliveGapOnlyWhenGiven() {
+        let line = WebSocketReconnectPolicy.disconnectLine(
+            domain: NSPOSIXErrorDomain, code: 53, closeCode: 0, socketAgeSec: 18.2, attempt: 37, tickGapSec: 13.6)
+        XCTAssertEqual(line, "[BCryptoWS] ws drop kind=2 code=53 status=0 age=18s attempts=37 gap=14")
+        let none = WebSocketReconnectPolicy.disconnectLine(
+            domain: NSPOSIXErrorDomain, code: 53, closeCode: 0, socketAgeSec: 18.2, attempt: 37, tickGapSec: -2)
+        XCTAssertEqual(none, "[BCryptoWS] ws drop kind=2 code=53 status=0 age=18s attempts=37 gap=0")
+    }
+
     func testDropLineWithoutAnErrorUsesZero() {
         let line = WebSocketReconnectPolicy.disconnectLine(domain: nil, code: 0, closeCode: 1006, socketAgeSec: -3, attempt: 1)
         XCTAssertEqual(line, "[BCryptoWS] ws drop kind=0 code=0 status=1006 age=0s attempts=1")

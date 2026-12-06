@@ -154,6 +154,35 @@ final class MeshBtPauseWiringTests: XCTestCase {
         try assertOrder(poweredOn, "evaluateCallPause()", before: "maybeStartScanning()")
     }
 
+    // MARK: - Thermal pressure
+
+    func testTheScanReportsDuplicatesOnlyWhileTheDeviceIsNotUnderThermalPressure() throws {
+        let text = try transport()
+        XCTAssertTrue(text.contains(
+            "let duplicates = MeshScanPolicy.allowsDuplicates(callActive: callActive, thermalThinned: thermalThinned)"))
+        XCTAssertTrue(text.contains("CBCentralManagerScanOptionAllowDuplicatesKey: duplicates"))
+        XCTAssertTrue(text.contains("if callChanged, self.active { self.restartScan() }"))
+        XCTAssertFalse(MeshScanPolicy.allowsDuplicates(callActive: true, thermalThinned: false), "no duplicates during a call")
+        XCTAssertFalse(MeshScanPolicy.allowsDuplicates(callActive: false, thermalThinned: true))
+        XCTAssertFalse(MeshScanPolicy.allowsDuplicates(callActive: true, thermalThinned: true))
+        XCTAssertTrue(MeshScanPolicy.allowsDuplicates(callActive: false, thermalThinned: false))
+        // A scan without duplicates is started again at a slow pace, so the dial rules hear a neighbour again.
+        XCTAssertEqual(MeshScanPolicy.refreshSeconds, 30)
+        let scan = try slice(text, from: "private func maybeStartScanning() {", to: "private func restartScan() {")
+        try assertOrder(scan, "scanRefresh?.cancel()", before: "if !duplicates {")
+        XCTAssertTrue(scan.contains("let work = DispatchWorkItem { [weak self] in self?.restartScan() }"))
+        XCTAssertTrue(scan.contains("bleQueue.asyncAfter(deadline: .now() + MeshScanPolicy.refreshSeconds, execute: work)"))
+        let observe = try slice(text, from: "private func observeThermalPressure() {", to: "private func setThermalThinned(")
+        XCTAssertTrue(observe.contains("let queue = bleQueue"), "the callback uses bleQueue")
+        XCTAssertTrue(observe.contains("queue.async { ref.value?.setThermalThinned(grade != .none) }"), "the callback hops to bleQueue")
+        let thin = try slice(text, from: "private func setThermalThinned(_ value: Bool) {", to: "private func setBackground(")
+        XCTAssertTrue(thin.contains("restartScan()"))
+        let start = try slice(text, from: "private func startLocked(mode: MeshAntennaMode) {", to: "func stop() {")
+        XCTAssertTrue(start.contains("observeThermalPressure()"))
+        let stop = try slice(text, from: "private func stopLocked(reason: String) {", to: "func updateSchedule(")
+        XCTAssertTrue(stop.contains("ThermalPressureFlag.shared.removeChangeObserver(id)"))
+    }
+
     // MARK: - The route is never read on the Bluetooth queue
 
     func testTheTransportNeverReadsTheAudioRouteNorWaitsForTheMainThread() throws {
@@ -166,7 +195,7 @@ final class MeshBtPauseWiringTests: XCTestCase {
         XCTAssertEqual(text.components(separatedBy: "bleQueue.sync").count - 1, 1)
     }
 
-    func testTheRuntimeReadsTheRouteAndTheCallsOnTheMainThreadAndHandsThemOverTogether() throws {
+    func testTheRuntimeReadsTheCallsOnTheMainThreadTheRouteOffItAndHandsThemOverTogether() throws {
         let text = try runtime()
         XCTAssertTrue(text.contains("@MainActor final class MeshRuntime"))
 
@@ -175,9 +204,16 @@ final class MeshBtPauseWiringTests: XCTestCase {
         XCTAssertTrue(set.contains("refreshCallFacts()"))
 
         let refresh = try slice(text, from: "func refreshCallFacts() {", to: "private let readSystemCalls")
-        XCTAssertTrue(refresh.contains("slot.existingTransport?.setCallFacts(callActive: facts.callActive, btRoute: facts.btRoute)"))
+        XCTAssertTrue(refresh.contains("slot.existingTransport?.setCallFacts(callActive: callActive, btRoute: route)"))
         XCTAssertTrue(refresh.contains("MeshCallDefinition.callActive(ownCallConnected: ownCallConnected, systemCalls: readSystemCalls())"))
-        XCTAssertTrue(refresh.contains("btRoute = readBluetoothRoute()"))
+        // The route is read inside the executor's work, never directly in the refresh and never on the main thread.
+        XCTAssertTrue(refresh.contains("routeExecutor {"))
+        XCTAssertTrue(refresh.contains("let route = read()"))
+        XCTAssertFalse(refresh.contains("btRoute = readBluetoothRoute()"))
+        XCTAssertTrue(refresh.contains("guard generation == routeGeneration else { return }"))
+        XCTAssertTrue(text.contains("MeshRuntime.routeQueue.async(execute: work)"))
+        // Nothing calls the reader directly.
+        XCTAssertEqual(text.components(separatedBy: "readBluetoothRoute()").count - 1, 0)
 
         // The route is read through one reader only.
         XCTAssertEqual(text.components(separatedBy: "MeshAudioRoute.currentRouteUsesBluetooth()").count - 1, 1)
@@ -189,6 +225,9 @@ final class MeshBtPauseWiringTests: XCTestCase {
         try assertOrder(setAntenna, "let facts = readCallFacts()", before: "transport.setCallFacts(callActive: facts.callActive, btRoute: facts.btRoute)")
         try assertOrder(setAntenna, "transport.setCallFactsRequest {", before: "transport.start(schedule:")
         try assertOrder(setAntenna, "transport.setCallFacts(callActive: facts.callActive, btRoute: facts.btRoute)", before: "transport.start(schedule:")
+        // The route is read right after the start, off the main thread.
+        let started = try XCTUnwrap(setAntenna.range(of: "transport.start(schedule:"))
+        XCTAssertTrue(setAntenna[started.upperBound...].contains("refreshCallFacts()"))
     }
 
     func testTheDeviceIsObservedOnlyWhileTheAntennaIsOn() throws {

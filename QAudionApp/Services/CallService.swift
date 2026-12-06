@@ -109,7 +109,7 @@ final class CallService: @unchecked Sendable {
     var onContactVoiceScoreUpdated: ((Float) -> Void)?
     /// W-GUARDIAN3SIG (2026-09-11) — pass-through of
     /// `QAudionCallIntegration.onContactVoiceScoreBreakdown`. Diagnostics only.
-    var onContactVoiceScoreBreakdown: ((Float, Float, Float) -> Void)?
+    var onContactVoiceScoreBreakdown: ((Float, Float) -> Void)?
 
     /// W65+W66: Full audio capture + processing pipeline.
     ///
@@ -1473,7 +1473,7 @@ final class CallService: @unchecked Sendable {
     /// failures a real burst (persistent key drift), not an isolated bad
     /// frame — see `noteAudioAeadDecryptFailure()`. Wired by AppState to
     /// `reKeyScheduler.forceReKey(reason:)`, the SAME mid-call PQC
-    /// re-handshake trigger already used for `ContactVoiceVerifier`'s
+    /// re-handshake trigger already used for `GuardianMode`'s
     /// confidence signal. May fire from the RX audio-decode thread or the
     /// WebRTC signalling thread (native SRTP cryptor callback) — the
     /// consumer hops to @MainActor itself, same contract as
@@ -2754,8 +2754,8 @@ final class CallService: @unchecked Sendable {
         integration.onContactVoiceScoreUpdated = { [weak self] score in
             self?.onContactVoiceScoreUpdated?(score)
         }
-        integration.onContactVoiceScoreBreakdown = { [weak self] df, lv, combined in
-            self?.onContactVoiceScoreBreakdown?(df, lv, combined)
+        integration.onContactVoiceScoreBreakdown = { [weak self] df, combined in
+            self?.onContactVoiceScoreBreakdown?(df, combined)
         }
         // W-FECDECODE (2026-08-25) — a single-frame wire gap just got a real
         // reconstruction instead of concealment; play it BEFORE the frame
@@ -3083,8 +3083,8 @@ final class CallService: @unchecked Sendable {
         integration.onContactVoiceScoreUpdated = { [weak self] score in
             self?.onContactVoiceScoreUpdated?(score)
         }
-        integration.onContactVoiceScoreBreakdown = { [weak self] df, lv, combined in
-            self?.onContactVoiceScoreBreakdown?(df, lv, combined)
+        integration.onContactVoiceScoreBreakdown = { [weak self] df, combined in
+            self?.onContactVoiceScoreBreakdown?(df, combined)
         }
         // W-FECDECODE — mirror the outgoing-side wiring 1:1, same reasoning
         // as `onOwnerContinuityStateChanged` above.

@@ -23,14 +23,14 @@ enum MeshAudioRoute {
     }
 
     /// The route right now. Reads `currentRoute`, which does not activate the session and can wait on the audio system:
-    /// call it from the main thread only (`MeshRuntime`), never from the Bluetooth queue of the transport, which gets
-    /// the answer handed over together with the call state.
+    /// call it from `MeshRuntime.routeQueue` only, never from the main thread nor from the Bluetooth queue of the
+    /// transport, which gets the answer handed over together with the call state.
     static func currentRouteUsesBluetooth() -> Bool {
         usesBluetooth(AVAudioSession.sharedInstance().currentRoute)
     }
 
-    /// Runs `handler` on the main thread whenever the audio route changes. The caller reads the route in the handler
-    /// (`currentRouteUsesBluetooth()`) and keeps the returned token for as long as it wants the changes.
+    /// Runs `handler` on the main thread whenever the audio route changes. The handler only starts the read of the route
+    /// (`MeshRuntime.refreshCallFacts`); the caller keeps the returned token for as long as it wants the changes.
     static func observeChanges(_ handler: @escaping @Sendable () -> Void) -> NSObjectProtocol {
         NotificationCenter.default.addObserver(
             forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main

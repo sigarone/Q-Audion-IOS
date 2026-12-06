@@ -41,6 +41,8 @@ public final class ModelManager {
 
     public static let modelSampleRate: Int = 16000
     public static let modelInputLength: Int = 64600
+    /// Threads of one run. Two leaves the rest of the cores to the call.
+    static let intraOpThreads: Int32 = 2
 
     /// RAM threshold in bytes: ≥6 GB → base, otherwise → small
     private static let highEndRamThreshold: UInt64 = 6 * 1024 * 1024 * 1024
@@ -56,6 +58,7 @@ public final class ModelManager {
     #if !targetEnvironment(simulator)
     private var ortEnv: ORTEnv?
     private var session: ORTSession?
+    private let runLock = NSLock()
     #endif
 
     public private(set) var activeTier: ModelTier?
@@ -92,22 +95,14 @@ public final class ModelManager {
         do {
             ortEnv = try ORTEnv(loggingLevel: .warning)
             let options = try ORTSessionOptions()
-            try options.setIntraOpNumThreads(tier == .small ? 2 : 4)
+            // CPU provider only, a small fixed pool: the quantized graph splits into many partitions on any other
+            // provider, and each run would then cross between providers at every partition.
+            try options.setIntraOpNumThreads(Self.intraOpThreads)
             try options.setGraphOptimizationLevel(.all)
-            // CoreML EP: Apple Neural Engine acceleration where available,
-            // auto-fallback to GPU/CPU on older iPhones. Nested do/catch so an
-            // append failure never blocks the CPU path.
-            do {
-                try options.appendCoreMLExecutionProvider(with: ORTCoreMLExecutionProviderOptions())
-            } catch {
-                // CoreML EP unavailable — continue CPU-only.
-            }
-            // force-unwrap safe: ortEnv was just assigned by the `try` two
-            // lines above in this same synchronous do-block — a throw
-            // there jumps straight to `catch`, so reaching this line
-            // guarantees ortEnv is non-nil.
-            // swiftlint:disable:next force_unwrapping
-            session = try ORTSession(env: ortEnv!, modelPath: modelURL.path, sessionOptions: options)
+            let created = try ORTSession(env: ortEnv!, modelPath: modelURL.path, sessionOptions: options)
+            runLock.lock()
+            session = created
+            runLock.unlock()
             activeTier = tier
             state = .loaded
             return true
@@ -134,9 +129,18 @@ public final class ModelManager {
     }
 
     /// Run inference on raw waveform.
+    /// The first output value of one run (the genuine-class logit).
     public func runInference(waveform: [Float]) throws -> Float {
+        try runLogits(waveform: waveform).bonafide
+    }
+
+    /// Both output values of one run: the genuine-class logit and the synthetic-class logit.
+    public func runLogits(waveform: [Float]) throws -> (bonafide: Float, spoof: Float) {
         #if !targetEnvironment(simulator)
-        guard let session = session, ortEnv != nil else {
+        runLock.lock()
+        let live = session
+        runLock.unlock()
+        guard let session = live else {
             throw NSError(domain: "ModelManager", code: 1,
                           userInfo: [NSLocalizedDescriptionKey: "Model not loaded"])
         }
@@ -161,7 +165,15 @@ public final class ModelManager {
         }
 
         let outputData = try outputTensor.tensorData() as Data
-        return outputData.withUnsafeBytes { $0.load(as: Float.self) }
+        let count = outputData.count / MemoryLayout<Float>.size
+        guard count >= 2 else {
+            throw NSError(domain: "ModelManager", code: 4,
+                          userInfo: [NSLocalizedDescriptionKey: "Expected two output values"])
+        }
+        return outputData.withUnsafeBytes { raw in
+            (raw.loadUnaligned(fromByteOffset: 0, as: Float.self),
+             raw.loadUnaligned(fromByteOffset: MemoryLayout<Float>.size, as: Float.self))
+        }
         #else
         throw NSError(domain: "ModelManager", code: 3,
                        userInfo: [NSLocalizedDescriptionKey: "ONNX Runtime not available on Simulator"])
@@ -171,10 +183,13 @@ public final class ModelManager {
     public func getState() -> ModelState { state }
     public func isLoaded() -> Bool { if case .loaded = state { return true }; return false }
 
+    /// Drops the session. A run that is in progress on another thread finishes on the session it already holds.
     public func unloadModel() {
         #if !targetEnvironment(simulator)
+        runLock.lock()
         session = nil
         ortEnv = nil
+        runLock.unlock()
         #endif
         state = .notLoaded
         activeTier = nil

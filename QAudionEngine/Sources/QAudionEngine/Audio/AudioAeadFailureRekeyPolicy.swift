@@ -25,7 +25,7 @@ import Foundation
 ///
 /// The trigger this feeds is not new: `ReKeyScheduler.forceReKey` is the
 /// same confidence-driven mid-call PQC re-handshake mechanism already wired
-/// for `ContactVoiceVerifier`'s suspicion signal (`AppState.
+/// for `GuardianMode`'s suspicion signal (`AppState.
 /// onContactVoiceScoreUpdated` → `reKeyScheduler.observeConfidence`) — see
 /// that scheduler's own doc for the caller-only glare-avoidance guard
 /// already inside `QAudionCallIntegration.performPqcReKey`, which this

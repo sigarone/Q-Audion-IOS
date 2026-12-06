@@ -15,7 +15,7 @@ import Foundation
 /// below is built rather than borrowed, on the one bundled-non-fetched-asset
 /// pattern this package does already have: an SPM `.copy()` resource in
 /// `Sources/QAudionEngine/Resources/` read back through `Bundle.module`,
-/// exactly as `CamPlusSpeakerEmbedder` and `DeepfakeClassifier` load their
+/// exactly as `CamPlusSpeakerEmbedder` and `ModelManager` load their
 /// pinned ONNX models.
 ///
 /// ## The committed asset

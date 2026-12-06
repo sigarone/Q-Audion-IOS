@@ -23,8 +23,11 @@ enum ProcessCpu {
 /// process-wide average gets near half of that limit they run less often, until the load comes down.
 ///
 /// What it does, per decision (one per scheduled tick, asked before the work):
-/// - In the foreground it never acts and never measures: it always says "run". The flag is read at every
-///   decision.
+/// - In the foreground it never measures and says "run", with one exception: while `ThermalPressureFlag` reports
+///   pressure (the device is hot, or the process stays on a high CPU load, during a call) a check runs at most once
+///   per `thermalFloorSeconds` (`thermalDeepFloorSeconds` at the deepest grade, never above 30 s) and is skipped
+///   whole in between. The flag reads `none` while any check reports a suspicious result, so nothing is held back
+///   then. The flag is read at every decision.
 /// - In the background it keeps the (time, process CPU) samples of the current background stretch and
 ///   computes the average CPU, in cores, over the last `horizonSeconds`. It judges only once the stretch has
 ///   `minSpanSeconds` of history, so a single heavy tick at the start of a stretch cannot trip it.
@@ -59,6 +62,10 @@ final class BackgroundCpuGovernor: @unchecked Sendable {
         var floorSeconds: Double
         /// A summary is due after this much background time, besides at every change of state.
         var summarySeconds: Double
+        /// In the foreground while `ThermalPressureFlag` is at the `thinned` grade: a check runs at least this often.
+        var thermalFloorSeconds: Double = ThermalGrade.thinnedFloorSeconds
+        /// The same at the `deep` grade. Both are clamped to `ThermalGrade.maxGapSeconds`.
+        var thermalDeepFloorSeconds: Double = ThermalGrade.deepFloorSeconds
 
         /// 0.50 core is half of the system limit (0.80 core over 60 s), 0.40 core leaves a 0.10 core band for the
         /// hysteresis; 30 s is the window the limit's minute is judged on in practice; 20 s of history before the
@@ -112,6 +119,9 @@ final class BackgroundCpuGovernor: @unchecked Sendable {
     private let flag: AppBackgroundFlag
     private let clock: Clock
     private let cpuSeconds: CpuMeter
+    /// The thermal pressure this governor follows in the foreground. The checks that own a governor report their
+    /// suspicious results to it (`ThermalPressureFlag.setSuspicious`), which suspends the thinning.
+    let pressure: ThermalPressureFlag
     private let lock = NSLock()
 
     private var episodeOpen = false
@@ -124,13 +134,16 @@ final class BackgroundCpuGovernor: @unchecked Sendable {
     private var ran = 0
     private var skipped = 0
     private var allTime = Totals()
+    private var lastThinnedRunAt: Double?
 
     init(
         config: Config = .standard,
         flag: AppBackgroundFlag = .shared,
         clock: @escaping Clock = BackgroundCpuGovernor.uptimeSeconds,
-        cpuSeconds: @escaping CpuMeter = { ProcessCpu.seconds() }
+        cpuSeconds: @escaping CpuMeter = { ProcessCpu.seconds() },
+        pressure: ThermalPressureFlag = .shared
     ) {
+        self.pressure = pressure
         self.config = config
         self.flag = flag
         self.clock = clock
@@ -149,8 +162,29 @@ final class BackgroundCpuGovernor: @unchecked Sendable {
         let entries = flag.backgroundEntryCount
         lock.lock(); defer { lock.unlock() }
 
-        // Never acts in the foreground. A background stretch that just ended is closed with one summary.
-        guard background else { return Decision(run: true, summary: closeEpisodeLocked()) }
+        // In the foreground it acts only under thermal pressure. A background stretch that just ended is closed with
+        // one summary.
+        guard background else {
+            let closing = closeEpisodeLocked()
+            let grade = pressure.grade
+            guard grade != .none else {
+                lastThinnedRunAt = nil
+                return Decision(run: true, summary: closing)
+            }
+            let now = clock()
+            let floor = min(
+                grade == .deep ? config.thermalDeepFloorSeconds : config.thermalFloorSeconds,
+                ThermalGrade.maxGapSeconds)
+            var run = true
+            if let last = lastThinnedRunAt, now >= last, now - last < floor { run = false }
+            if run {
+                lastThinnedRunAt = now
+                allTime.ran += 1
+            } else {
+                allTime.skipped += 1
+            }
+            return Decision(run: run, summary: closing)
+        }
 
         let now = clock()
         if !episodeOpen || entries != episodeEntries { openEpisodeLocked(entries: entries, now: now) }

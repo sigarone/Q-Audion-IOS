@@ -180,6 +180,11 @@ public final class BCryptoWebSocketClient: @unchecked Sendable {
     /// When the current socket authenticated (nil until it does) and when `connect()` opened it.
     private var authenticatedAt: TimeInterval?
     private var socketOpenedAt: TimeInterval?
+    /// When the keepalive tick last ran on this socket (0 = not yet), and the longest time between two
+    /// ticks (or from the last tick to the drop) during its life. The tick is due every few seconds, so a
+    /// long gap means the process did not run: the drop line carries it as `gap=`.
+    private var lastKeepaliveTickAt: TimeInterval = 0
+    private var maxKeepaliveGapSec: TimeInterval = 0
     /// Always-reachable Phase 2: the persistent WS is a FOREGROUND latency
     /// optimization layered on top of the OS push channel (PushKit-VoIP),
     /// which is the real reachability spine. It must therefore retry
@@ -1043,6 +1048,8 @@ public final class BCryptoWebSocketClient: @unchecked Sendable {
         _state = .connecting
         socketOpenedAt = Date().timeIntervalSinceReferenceDate
         authenticatedAt = nil
+        lastKeepaliveTickAt = 0
+        maxKeepaliveGapSec = 0
         // IOS-E5 — any explicit connect() (forceReconnect, willEnterForeground,
         // the un-park call from handlePathUpdate itself) takes ownership away
         // from a park, exactly like it cancels a timer-based backoff retry.
@@ -2568,6 +2575,11 @@ public final class BCryptoWebSocketClient: @unchecked Sendable {
 
     private func tickKeepalive() {
         lock.lock()
+        let tickNow = Date().timeIntervalSinceReferenceDate
+        if lastKeepaliveTickAt > 0 {
+            maxKeepaliveGapSec = max(maxKeepaliveGapSec, tickNow - lastKeepaliveTickAt)
+        }
+        lastKeepaliveTickAt = tickNow
         let lastInbound = lastInboundAt
         let lastPing = pingSentAt
         let isAuthenticated = _state == .authenticated
@@ -2900,9 +2912,13 @@ public final class BCryptoWebSocketClient: @unchecked Sendable {
         let dropNow = Date().timeIntervalSinceReferenceDate
         reconnectAttempt = WebSocketReconnectPolicy.attemptAfterDrop(
             current: reconnectAttempt, authenticatedAt: authenticatedAt, now: dropNow)
+        // Only a socket that authenticated had a keepalive running; for the others there is no gap to report.
+        let tickGapSec: TimeInterval? = authenticatedAt == nil ? nil
+            : max(maxKeepaliveGapSec, lastKeepaliveTickAt > 0 ? dropNow - lastKeepaliveTickAt : 0)
         let dropLine = WebSocketReconnectPolicy.disconnectLine(
             domain: errorDomain, code: errorCode, closeCode: closeCode,
-            socketAgeSec: socketOpenedAt.map { dropNow - $0 } ?? 0, attempt: reconnectAttempt + 1)
+            socketAgeSec: socketOpenedAt.map { dropNow - $0 } ?? 0, attempt: reconnectAttempt + 1,
+            tickGapSec: tickGapSec)
         authenticatedAt = nil
         // The socket that negotiated binary is dead. Clearing here (and not
         // only in the connect() that follows) closes the window between the

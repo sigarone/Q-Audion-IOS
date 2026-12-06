@@ -56,6 +56,11 @@ struct InCallScreen: View {
     /// the animated mini-spectrum + crypto-engine comet freeze to a single
     /// representative frame instead of continuously redrawing.
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The load of the device and whether the screen is off at the ear (`CallDisplayLoadModel`).
+    @ObservedObject private var displayLoad = CallDisplayLoadModel.shared
+    /// True while the animations that carry no information stand still: Reduce Motion, a device under load (thermal
+    /// state serious or critical, Low Power Mode) or a screen that is off at the ear. Every element stays on screen.
+    private var animationsPaused: Bool { reduceMotion || displayLoad.animationsPaused }
     /// With Reduce Transparency on, the translucent cards of this screen are drawn opaque.
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
@@ -284,6 +289,9 @@ struct InCallScreen: View {
     /// fake. nil ⇒ no decoded frame yet / between calls ⇒ the bars decay
     /// to rest rather than animating fabricated motion.
     let voiceSpectrum: [Float]?
+    /// Where a live call's spectrum is read from, at each frame of the bars (`CallSpectrumFeed`). nil for a screen
+    /// that shows the fixed `voiceSpectrum` (previews, screenshots).
+    let voiceSpectrumFeed: CallSpectrumFeed?
     /// The frozen opening spectrum of the remote voice in THIS call (same 40
     /// bands as `voiceSpectrum`: the average of the first ~4 s, then fixed), or
     /// nil until it exists (the opening seconds, and between calls). The voice
@@ -439,7 +447,7 @@ struct InCallScreen: View {
     /// shield falls back to showing just the static `peerVoiceKeyEnrolled`
     /// fact (see the merged shield in `trustBar`). Matches Android's
     /// `GuardianRibbon.peerOwnerContinuityLevel` exactly — this is NOT this
-    /// device's own local self-check (see `ContactVoiceVerifier`'s sibling
+    /// device's own local self-check (see `GuardianMode`'s sibling
     /// engine class `OwnerContinuityMonitor`, which drives the OUTBOUND
     /// half of this signal from `AppState`, never a trust-bar shield of its
     /// own — Android doesn't show one either).
@@ -481,6 +489,7 @@ struct InCallScreen: View {
          peerShortNumber: String? = nil,
          voiceBiometrics: VoiceBiometrics? = nil,
          voiceSpectrum: [Float]? = nil,
+         voiceSpectrumFeed: CallSpectrumFeed? = nil,
          voiceReference: [Float]? = nil,
          keyEpoch: Int? = nil,
          cryptoOpsPerSec: Int = 0,
@@ -546,6 +555,7 @@ struct InCallScreen: View {
         self.peerShortNumber = peerShortNumber
         self.voiceBiometrics = voiceBiometrics
         self.voiceSpectrum = voiceSpectrum
+        self.voiceSpectrumFeed = voiceSpectrumFeed
         self.voiceReference = voiceReference
         self.keyEpoch = keyEpoch
         self.cryptoOpsPerSec = cryptoOpsPerSec
@@ -1090,6 +1100,7 @@ struct InCallScreen: View {
                 Spacer().frame(height: 8)
 
                 guardianRibbon.padding(.horizontal, 20)
+                    .reportsCallSurface(.voiceGauges)
 
                 // The contact-voice check: its own card, drawn only while the check runs (nothing while it is off).
                 VoiceCheckCard(contactName: peerDisplayName, onCompareCode: { showSecuritySheet = true })
@@ -1915,6 +1926,8 @@ struct InCallScreen: View {
     /// rules: the draw is the only thing that runs per display frame).
     private final class SpectrumDisplayHolder {
         var levels = [Float](repeating: 0, count: 40)
+        /// When the levels were last advanced (nil before the first frame).
+        var lastAdvance: Date?
     }
     @State private var spectrumDisplay = SpectrumDisplayHolder()
 
@@ -1931,18 +1944,16 @@ struct InCallScreen: View {
     /// strobing histogram. When `voiceSpectrum` is nil (pre-first-frame /
     /// between calls) the bars decay to the idle floor and rest.
     ///
-    /// Frame source: the existing `TimelineView(.animation(paused:
-    /// reduceMotion))` — one Canvas redraw per display frame, zero
-    /// recomposition. Under Reduce Motion the timeline pauses and the bars
-    /// simply snap to each ≤15 Hz spectrum update without the decay tween.
+    /// Frame source: a periodic timeline, thirty frames a second, five while the animations are paused
+    /// (`CallSpectrumSchedule`). Each frame is one Canvas redraw that reads the latest spectrum from the feed, with
+    /// no recomposition of the screen. The fall of the bars is computed over the time between two frames, so it
+    /// looks the same at either rate.
     private var miniSpectrum: some View {
-        TimelineView(.animation(paused: reduceMotion)) { timeline in
+        let interval = animationsPaused ? CallSpectrumSchedule.pausedInterval : CallSpectrumSchedule.normalInterval
+        // A fixed anchor: the schedule keeps its phase when the screen around it is rebuilt.
+        return TimelineView(.periodic(from: Date(timeIntervalSinceReferenceDate: 0), by: interval)) { timeline in
             Canvas { ctx, size in
-                // Explicitly read the timeline date so each tick is a real
-                // dependency of this draw — the decay smoothing advances per
-                // display frame even though the value itself is unused.
-                _ = timeline.date
-                drawMiniSpectrum(ctx: &ctx, size: size)
+                drawMiniSpectrum(ctx: &ctx, size: size, at: timeline.date)
             }
         }
     }
@@ -1951,21 +1962,25 @@ struct InCallScreen: View {
     /// body stays shallow (SWIFT6_PATTERNS §5/§6); mirrors Android's
     /// `MiniSpectrum` Canvas block 1:1 (instant-rise / 0.78-decay smoothing
     /// INSIDE the draw, 40 bars, per-bar active/idle brush).
-    private func drawMiniSpectrum(ctx: inout GraphicsContext, size: CGSize) {
+    private func drawMiniSpectrum(ctx: inout GraphicsContext, size: CGSize, at date: Date) {
         // Advance the per-band display levels (mutating the class holder —
         // never triggers a view update; see SpectrumDisplayHolder).
         let holder = spectrumDisplay
-        if let bands = voiceSpectrum {
+        let elapsed = holder.lastAdvance.map { date.timeIntervalSince($0) } ?? (1.0 / 60.0)
+        holder.lastAdvance = date
+        if let bands = voiceSpectrumFeed?.bands ?? voiceSpectrum {
+            let keep = CallSpectrumSchedule.keep(over: elapsed)
             let n = min(holder.levels.count, bands.count)
             for i in 0..<n {
                 let target = bands[i]
                 // Instant rise to a louder band, gentle fall — analyser feel.
                 holder.levels[i] = target > holder.levels[i]
                     ? target
-                    : holder.levels[i] * 0.78 + target * 0.22
+                    : holder.levels[i] * keep + target * (1 - keep)
             }
         } else {
-            for i in holder.levels.indices { holder.levels[i] *= 0.85 }
+            let keep = CallSpectrumSchedule.keep(over: elapsed, perFrame: 0.85)
+            for i in holder.levels.indices { holder.levels[i] *= keep }
         }
 
         let speaking = voiceBiometrics?.voiceWord == .voice
@@ -2146,8 +2161,8 @@ struct InCallScreen: View {
                 // Particle lanes — cheap ambient motion either side of the
                 // seal, sharing ONE TimelineView tick (paused under Reduce
                 // Motion, same convention as drawCipherTube/drawMiniSpectrum).
-                TimelineView(.animation(paused: reduceMotion)) { timeline in
-                    let t = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate
+                TimelineView(.animation(paused: animationsPaused)) { timeline in
+                    let t = animationsPaused ? 0 : timeline.date.timeIntervalSinceReferenceDate
                     Canvas { ctx, _ in
                         drawVoiceParticleLane(ctx: &ctx, rect: CGRect(x: 0, y: laneY - 12, width: w * 0.40, height: 24),
                                               t: t, cipher: false, tint: envColor)
@@ -2223,8 +2238,8 @@ struct InCallScreen: View {
     /// TimelineView tick the particle lanes already subscribe to (no extra
     /// timer): a `sin` breathing curve derived from the shared time base.
     private func sealCore(envColor: Color) -> some View {
-        TimelineView(.animation(paused: reduceMotion)) { timeline in
-            let t = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate
+        TimelineView(.animation(paused: animationsPaused)) { timeline in
+            let t = animationsPaused ? 0 : timeline.date.timeIntervalSinceReferenceDate
             let breath = (sin(t * 1.35) + 1) / 2   // 0...1
             VStack(spacing: 7) {
                 ZStack {
@@ -2233,7 +2248,7 @@ struct InCallScreen: View {
                         .stroke(envColor, lineWidth: 1)
                         .frame(width: 64, height: 64)
                         .scaleEffect(1 + breath * 0.22)
-                        .opacity(reduceMotion ? 0.35 : (1 - breath) * 0.5)
+                        .opacity(animationsPaused ? 0.35 : (1 - breath) * 0.5)
                     // core box
                     RoundedRectangle(cornerRadius: 20, style: .continuous)
                         .fill(
@@ -2437,10 +2452,10 @@ struct InCallScreen: View {
             Text("ENGINE")
                 .qaudionScaledFont(size: 7, weight: .semibold, design: .monospaced, family: .label, maxSize: .xLarge)
                 .foregroundStyle(scheme.onSurfaceVariant)
-            TimelineView(.animation(paused: reduceMotion || cryptoOpsPerSec == 0)) { timeline in
+            TimelineView(.animation(paused: animationsPaused || cryptoOpsPerSec == 0)) { timeline in
                 Canvas { ctx, size in
                     // t == 0 ⇒ paused/idle ⇒ walls only (static tube).
-                    let animate = !reduceMotion && cryptoOpsPerSec > 0
+                    let animate = !animationsPaused && cryptoOpsPerSec > 0
                     let t = animate ? timeline.date.timeIntervalSinceReferenceDate : 0
                     drawCipherTube(ctx: &ctx, size: size, t: t)
                 }
@@ -2639,6 +2654,7 @@ struct InCallScreen: View {
 
                     securitySection(title: voiceSectionTitle, isLast: true) {
                         VoiceBiometricsSection(biometrics: voiceBiometrics)
+                            .reportsCallSurface(.voiceGauges)
                     }
                 }
                 .padding(.vertical, 4)

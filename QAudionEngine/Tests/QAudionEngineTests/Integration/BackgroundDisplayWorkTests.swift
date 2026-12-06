@@ -123,9 +123,18 @@ final class BackgroundDisplayWorkTests: XCTestCase {
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
     }
 
+    /// A demand in which a call screen with its voice gauges is on screen.
+    private func screenUp() -> CallDisplayDemand {
+        let demand = CallDisplayDemand()
+        demand.appeared(.callScreen)
+        demand.appeared(.voiceGauges)
+        return demand
+    }
+
     func testRibbonAnalysisAndSpectrumRunInTheForeground() {
         let integration = QAudionCallIntegration()
         integration.backgroundFlag = AppBackgroundFlag()
+        integration.displayDemand = screenUp()
         let analysis = Counter()
         let spectrum = Counter()
         integration.getVoiceAnalysis().onResult = { _ in analysis.bump() }
@@ -141,6 +150,7 @@ final class BackgroundDisplayWorkTests: XCTestCase {
         let integration = QAudionCallIntegration()
         let flag = AppBackgroundFlag()
         integration.backgroundFlag = flag
+        integration.displayDemand = screenUp()
         let analysis = Counter()
         let spectrum = Counter()
         integration.getVoiceAnalysis().onResult = { _ in analysis.bump() }
@@ -155,6 +165,64 @@ final class BackgroundDisplayWorkTests: XCTestCase {
         feedFrames(integration, frames: 100)
         XCTAssertGreaterThan(analysis.value, 0, "voice analysis resumes in the foreground")
         XCTAssertGreaterThan(spectrum.value, 0, "spectrum resumes in the foreground")
+    }
+
+    /// The gauges are analysed only while a view shows them and the spectrum only while a call screen is up; with the
+    /// phone at the ear neither runs, and both resume when the screen is back.
+    func testRibbonAnalysisAndSpectrumFollowWhatIsOnScreen() {
+        let integration = QAudionCallIntegration()
+        integration.backgroundFlag = AppBackgroundFlag()
+        let demand = CallDisplayDemand()
+        integration.displayDemand = demand
+        let analysis = Counter()
+        let spectrum = Counter()
+        integration.getVoiceAnalysis().onResult = { _ in analysis.bump() }
+        integration.onVoiceSpectrum = { _ in spectrum.bump() }
+
+        feedFrames(integration, frames: 100)
+        XCTAssertEqual(analysis.value, 0, "no view shows the gauges")
+        XCTAssertEqual(spectrum.value, 0, "no call screen is up")
+
+        demand.appeared(.callScreen)
+        feedFrames(integration, frames: 100)
+        XCTAssertEqual(analysis.value, 0, "the call screen alone does not ask for the gauges")
+        XCTAssertGreaterThan(spectrum.value, 0)
+
+        demand.appeared(.voiceGauges)
+        feedFrames(integration, frames: 100)
+        XCTAssertGreaterThan(analysis.value, 0)
+
+        demand.screenCovered = true
+        let analysisAtEar = analysis.value
+        let spectrumAtEar = spectrum.value
+        feedFrames(integration, frames: 100)
+        XCTAssertEqual(analysis.value, analysisAtEar, "nothing is analysed for a screen that is off")
+        XCTAssertEqual(spectrum.value, spectrumAtEar)
+
+        demand.screenCovered = false
+        feedFrames(integration, frames: 100)
+        XCTAssertGreaterThan(analysis.value, analysisAtEar)
+        XCTAssertGreaterThan(spectrum.value, spectrumAtEar)
+    }
+
+    /// Under load the spectrum is computed five times a second instead of fifteen.
+    func testSpectrumRateUnderLoad() {
+        var gate = DisplayWorkGate(minIntervalNs: 66_000_000)
+        var normal = 0
+        var reduced = 0
+        var now: UInt64 = 1_000_000_000
+        for _ in 0..<100 {                                  // 2 s of 20 ms frames
+            if gate.shouldRun(nowNs: now, isInBackground: false) { normal += 1 }
+            now += 20_000_000
+        }
+        for _ in 0..<100 {
+            if gate.shouldRun(nowNs: now, isInBackground: false, minIntervalNs: CallDisplayLoad.reduced.spectrumIntervalNs) {
+                reduced += 1
+            }
+            now += 20_000_000
+        }
+        XCTAssertEqual(normal, 25, "every fourth 20 ms frame: 12.5 a second on this frame grid")
+        XCTAssertEqual(reduced, 10, "five a second")
     }
 
     // MARK: - App-layer wiring (source invariants: AppState needs a live app to run)

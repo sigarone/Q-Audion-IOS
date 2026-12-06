@@ -100,6 +100,39 @@ public enum CallsGate {
     public static var callKitFreeMode: Bool { readBool(keyCallKitFree, default: false) }
     public static func setCallKitFreeMode(_ value: Bool) {
         UserDefaults.standard.set(value, forKey: keyCallKitFree)
+        writeLaunchCopy(value)
+    }
+
+    // MARK: - The copy of `callKitFreeMode` that is readable at any time
+
+    /// The setting above lives in storage that cannot be read between a restart of the phone and its first
+    /// unlock, and a launch in that time would read "off" whatever was stored. One byte with the value is
+    /// therefore kept in a file with no data protection, for the one decision that is taken at the very start
+    /// of a launch (`earlyRegistryAllowed`).
+    private static var launchCopyURL: URL? {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("calls-launch-mode", isDirectory: false)
+    }
+
+    private static func readLaunchCopy() -> Bool? {
+        guard let url = launchCopyURL, let data = try? Data(contentsOf: url), let byte = data.first else { return nil }
+        return byte == 1
+    }
+
+    private static func writeLaunchCopy(_ value: Bool) {
+        guard let url = launchCopyURL else { return }
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? Data([value ? 1 : 0]).write(to: url, options: [.atomic, .noFileProtection])
+    }
+
+    /// Whether the VoIP push registry may be created at the very start of this launch (`EarlyRegistryGate`).
+    /// While the protected storage is readable its value decides, and the copy is brought in line with it;
+    /// before the first unlock the copy decides; with neither, the answer is no.
+    public static func earlyRegistryAllowed(protectedDataAvailable: Bool) -> Bool {
+        let copy: Bool? = readLaunchCopy()
+        let stored: Bool? = protectedDataAvailable ? callKitFreeMode : nil
+        if let stored, stored != copy { writeLaunchCopy(stored) }
+        return EarlyRegistryGate.mayInstall(copy: copy, stored: stored)
     }
 
     // MARK: - R-4 (vkey-v1) sovereign-only video policy

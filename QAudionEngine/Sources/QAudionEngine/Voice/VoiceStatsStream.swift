@@ -36,6 +36,10 @@ struct VoiceChunkFlags {
 /// a settled snapshot (a later request with `req + late_ms` below its arrival), or would make the kept brackets start
 /// earlier than their predecessor's in request order. Dropping a delivery is always safe: the next interval spans it.
 ///
+/// Decided frames of the local signal (`addTxFrames`) are not one of the kinds above: they have no place in the order, move neither
+/// the clock nor the release, and are fed by the caller in the order it has them, ahead of the RX blocks of the same pass. A chunk
+/// is judged by the frames that were fed when its flags are released.
+///
 /// Late and lost inputs: an input whose time and kind are below those of the latest input fed (the order above) is LATE and
 /// moves nothing, the clock included.
 /// - A late delivery is dropped.
@@ -159,6 +163,10 @@ final class VoiceStatsStream {
 
     private var pending: [PendingChunk] = []
     private var lastChunkEndNs: Int64?
+    /// The end of the last decided frame of the local signal that was kept, and what ev=txs says: decided frames and active ones.
+    private var lastTxFrameEndNs: Int64?
+    private var txFrameDecided = 0
+    private var txFrameActive = 0
     private var ready: [VoiceChunkFlags] = []
 
     // Counters, for the engine and the tests.
@@ -167,6 +175,7 @@ final class VoiceStatsStream {
     private(set) var lateDeliveryCount = 0
     private(set) var lostMuteCount = 0
     private(set) var capDroppedCount = 0
+    private(set) var lateTxFrameCount = 0
 
     // The largest sizes of the retained state, for the tests of the bound.
     private(set) var peakKept = 0
@@ -272,6 +281,28 @@ final class VoiceStatsStream {
         advance()
         release()
     }
+
+    /// Decided frames of the local signal, in time order. They are not an input of the clock: they move neither the clock nor the order
+    /// of the inputs above, and nothing is released by them. A chunk is judged by the frames that were fed before its flags were
+    /// released (a chunk released earlier is not revised); a stretch that no frame covers keeps the rule of the stats intervals.
+    /// A frame that starts before the end of the last one kept is late and dropped.
+    func addTxFrames(_ frames: [VoiceTxFrame]) {
+        if ended { return }
+        for f in frames {
+            if f.endNs <= f.startNs { continue }
+            if let last = lastTxFrameEndNs, f.startNs < last {
+                lateTxFrameCount += 1
+                continue
+            }
+            lastTxFrameEndNs = f.endNs
+            track.txFrames.append(f)
+            txFrameDecided += 1
+            if f.active { txFrameActive += 1 }
+        }
+    }
+
+    /// Decided frames fed so far and the active ones among them (ev=txs).
+    var txFrameStats: (decided: Int, active: Int) { (txFrameDecided, txFrameActive) }
 
     /// A completed chunk waiting for its flags (in index order).
     func addChunk(index: Int, t0Ns: Int64, t1Ns: Int64) {
@@ -783,6 +814,9 @@ final class VoiceStatsStream {
             let theta = r - max(preCapNs, widenNs)
             pruneNs = pruneNs.map { max($0, theta) } ?? theta
             track.intervals.removeAll { $0.endNs <= theta }
+            if !track.txFrames.isEmpty {
+                track.txFrames.removeAll { $0.endNs <= theta }
+            }
         }
         if let h = horizon() {
             var j = -1

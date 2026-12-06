@@ -112,11 +112,12 @@ final class ConfidenceBadgeWiringTests: XCTestCase {
             "self.confidenceLevel=GuardianDisplayConfidence.level(of:self.contactVoiceConfidenceEma)"))
     }
 
-    /// The per-call reset puts the EMA back to Android's per-call seed and the badge to "no score yet".
+    /// The per-call reset puts the average back to "no reading" and the badge to "no score yet".
     func testEndOfCallResetsTheEmaToTheSeed() throws {
         let code = try appCode()
-        XCTAssertTrue(code.contains("contactVoiceConfidenceEma = 1 confidenceScore = -1 confidenceLevel = \"green\""))
-        XCTAssertEqual(GuardianDisplayConfidence.seed, 1)
+        XCTAssertTrue(code.contains(
+            "contactVoiceConfidenceEma = GuardianDisplayConfidence.noReading confidenceScore = -1 confidenceLevel = \"green\""))
+        XCTAssertEqual(GuardianDisplayConfidence.noReading, -1)
     }
 
     /// W-CONFNEUTRAL (2026-10-07) — every view that still colours the C= value goes through

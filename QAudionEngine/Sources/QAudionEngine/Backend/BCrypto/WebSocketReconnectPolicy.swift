@@ -52,16 +52,21 @@ enum WebSocketReconnectPolicy {
     }
 
     /// One line per drop: error domain number and code, close frame status (0 when none arrived),
-    /// seconds the socket was open, and the attempt count in force. The keys are ones the log shipper
-    /// already knows, with numbers only, so the line is kept as it is.
+    /// seconds the socket was open, the attempt count in force and, for a socket that authenticated, the
+    /// longest time its keepalive tick did not run (`gap=`; the tick is due every few seconds, so a long
+    /// gap means the process was not running). The keys are ones the log shipper knows, with numbers only,
+    /// so the line is kept as it is.
     static func disconnectLine(domain: String?,
                                code: Int,
                                closeCode: Int,
                                socketAgeSec: TimeInterval,
-                               attempt: Int) -> String {
+                               attempt: Int,
+                               tickGapSec: TimeInterval? = nil) -> String {
         let kind = domain.map(domainKind) ?? 0
         let age = max(0, Int(socketAgeSec.rounded()))
-        return "[BCryptoWS] ws drop kind=\(kind) code=\(code) status=\(closeCode) age=\(age)s attempts=\(attempt)"
+        var line = "[BCryptoWS] ws drop kind=\(kind) code=\(code) status=\(closeCode) age=\(age)s attempts=\(attempt)"
+        if let tickGapSec { line += " gap=\(max(0, Int(tickGapSec.rounded())))" }
+        return line
     }
 }
 

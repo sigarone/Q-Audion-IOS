@@ -343,6 +343,7 @@ public final class RuntimeLogSink: ObservableObject {
         // Repeated native output (a line the audio engine prints dozens of times a second) is cut to one line per
         // window plus a summary: same single-queue rule as the assembler.
         // Its pending summaries are also flushed by a timer on this same queue when no later line arrives.
+        // The window is wider while the device is under thermal pressure: the same lines, counted over a longer window.
         let limiter = StdoutTeeLines.RateLimiter(queue: queue) { lines in
             let flushedAt = Date()
             for out in lines {
@@ -351,6 +352,10 @@ public final class RuntimeLogSink: ObservableObject {
                 RuntimeLogSink.recordFromAnyThread(
                     level: .info, tag: "stdout", out, at: flushedAt, mirrorToOSLog: false)
             }
+        }
+        limiter.window = {
+            ThermalPressureFlag.shared.isThinned
+                ? StdoutTeeLines.RateLimiter.thinnedWindowSeconds : StdoutTeeLines.RateLimiter.windowSeconds
         }
         source.setEventHandler { [weak self] in
             guard let self = self else { return }
@@ -366,7 +371,17 @@ public final class RuntimeLogSink: ObservableObject {
                 //    network); the parsed lines below are scrubbed by `redact` and `record`.
                 _ = write(self.origStdoutFd, buf, n)
                 // 2) Parse + record into the ring buffer.
-                for line in assembler.lines(from: buf[0..<n]) {
+                let lines = assembler.lines(from: buf[0..<n])
+                CallWorkMeter.shared.count(.outputLines, lines.count)
+                for var line in lines {
+                    // The media library's own stderr copies carry no severity and include its INFO lines: they
+                    // are dropped here, by shape, before any other work. Its warnings and errors arrive again
+                    // behind a mark (see `NativeLogLines`), which is removed; the line then goes on as usual.
+                    if let original = NativeLogLines.forwarded(line) {
+                        line = original
+                    } else if NativeLogLines.isDirectCopy(line) {
+                        continue
+                    }
                     // The sink never re-captures its own writes: the console echo of its OSLog mirror
                     // (a process run with OS_ACTIVITY_DT_MODE echoes every Logger line to stderr, i.e. into this
                     // pipe) is dropped here, on the RAW line, before any redaction rewrites its prefix.
@@ -477,6 +492,8 @@ enum StdoutTeeLines {
     /// that reads as a warning or an error (`LogSeverity`), and always passes. Used by ONE serial queue only.
     final class RateLimiter: @unchecked Sendable {
         static let windowSeconds: TimeInterval = 1.0
+        /// The window while the device is under thermal pressure.
+        static let thinnedWindowSeconds: TimeInterval = 5.0
         static let maxKeys = 64
         static let maxKeyLength = 200
 
@@ -492,6 +509,8 @@ enum StdoutTeeLines {
         private let queue: DispatchQueue?
         private let onFlush: (([String]) -> Void)?
         private var timer: DispatchSourceTimer?
+        /// The length of a window, asked at every use; set once before the first line, from the owning queue's setup.
+        var window: @Sendable () -> TimeInterval = { RateLimiter.windowSeconds }
 
         /// Number of keys currently tracked (never above `maxKeys`).
         var trackedKeyCount: Int { slots.count }
@@ -518,7 +537,7 @@ enum StdoutTeeLines {
                 return out
             }
             let key = Self.normalizedKey(line)
-            if var slot = slots[key], now - slot.windowStart < Self.windowSeconds {
+            if var slot = slots[key], now - slot.windowStart < window() {
                 slot.suppressed += 1
                 if let n = Self.lastNumber(in: line) {
                     slot.lastNumber = n
@@ -542,7 +561,7 @@ enum StdoutTeeLines {
         private func armTimer(now: TimeInterval) {
             guard let queue = queue, onFlush != nil, timer == nil else { return }
             let due = slots.values.filter { $0.suppressed > 0 }.map { $0.windowStart }.min() ?? now
-            let delay = max(0.0, due + Self.windowSeconds - now) + 0.02
+            let delay = max(0.0, due + window() - now) + 0.02
             let t = DispatchSource.makeTimerSource(queue: queue)
             t.schedule(deadline: .now() + delay)
             t.setEventHandler { [weak self] in
@@ -563,7 +582,7 @@ enum StdoutTeeLines {
             var out: [String] = []
             // Summaries that end together go out in the order their windows started.
             let expired = slots.sorted { $0.value.windowStart < $1.value.windowStart }
-                .filter { now - $0.value.windowStart >= Self.windowSeconds }
+                .filter { now - $0.value.windowStart >= window() }
             for (key, slot) in expired {
                 if slot.suppressed > 0 {
                     var summary = "[repeated x\(slot.suppressed)]"

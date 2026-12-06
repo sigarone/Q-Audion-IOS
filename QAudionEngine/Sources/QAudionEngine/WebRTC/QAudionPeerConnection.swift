@@ -347,14 +347,17 @@ public final class QAudionPeerConnection: NSObject, @unchecked Sendable {
     /// Sibling of ``nativeVideoCryptor`` — see ``NativeAudioFrameCryptor``.
     public private(set) var nativeAudioCryptor: NativeAudioFrameCryptor?
     /// PCM-TAP PARITY (IOS-C4b) — renderer taps feeding the same
-    /// Guardian/VoiceAnalysis/ContactVoiceVerifier/
+    /// Guardian/VoiceAnalysis/
     /// OwnerContinuity consumers the sealed-DataChannel decode path already
     /// feeds. See ``NativeAudioPcmTap``'s own doc for why this exists.
     private var audioRxTap: NativeAudioPcmTap?
     /// The producer of the contact-voice check, set while a check runs (nil otherwise). Applied to the RX tap that exists now
     /// and to any tap created later.
     private let voiceTapLock = NSLock()
+    /// The audio receiver and sender the stats poll of the contact-voice check asks (see `pollOnce`).
+    let voicePollEndpoints = KeptLookup<(RTCRtpReceiver, RTCRtpSender)>()
     private var voiceRxTap: VoiceRxTap?
+    private var voiceTxTap: VoiceTxTap?
     /// W-AUDIORXTAPCARRYOVER (2026-08-29) — the track ``audioRxTap`` is
     /// currently attached to. Needed because a renderer is registered ON A
     /// TRACK, so moving the tap after a post-negotiation receiver rebind
@@ -1527,6 +1530,10 @@ public final class QAudionPeerConnection: NSObject, @unchecked Sendable {
         // tap is then a documented no-op, not a crash.
         if audioTxTap == nil, localAudioSrtpTrack != nil, let apm = audioProcessingModule {
             let tap = NativeAudioCaptureTap(sink: txSink)
+            voiceTapLock.lock()
+            let voiceTx = voiceTxTap
+            voiceTapLock.unlock()
+            tap.setVoiceTap(voiceTx)
             apm.capturePostProcessingDelegate = tap
             audioTxTap = tap
         }
@@ -1631,6 +1638,14 @@ public final class QAudionPeerConnection: NSObject, @unchecked Sendable {
         audioRxTap?.setVoiceTap(voice)
     }
 
+    /// Installs (or, with nil, removes) the producer of the contact-voice check on the capture tap of this connection.
+    func setVoiceTxTap(_ voice: VoiceTxTap?) {
+        voiceTapLock.lock()
+        voiceTxTap = voice
+        voiceTapLock.unlock()
+        audioTxTap?.setVoiceTap(voice)
+    }
+
     /// Mute/unmute the native-RTP audio track for this call. No-op (beyond
     /// latching ``pendingAudioSrtpMuted``) when the track has not been
     /// created yet — ``activateNativeAudioSrtp(key:participantId:txSink:)``
@@ -1705,7 +1720,7 @@ public final class QAudionPeerConnection: NSObject, @unchecked Sendable {
         // fine in both directions — the cryptor was on the right receiver
         // and libwebrtc renders the new track itself — while every
         // consumer fed by the tap (VoiceAnalysisEngine's live waveform,
-        // GuardianMode liveness, ContactVoiceVerifier)
+        // GuardianMode)
         // saw zero frames for the whole call. Live report 2026-08-29,
         // iOS<->Android: "audio fine both ways, no voice curve, no liveness
         // analysis on iOS". Move the tap onto the current track whenever it
@@ -2370,6 +2385,7 @@ public final class QAudionPeerConnection: NSObject, @unchecked Sendable {
                 reason: NativeAudioUnitGateDecisions.ChangeReason.peerConnectionClose.rawValue)
         }
         statsGate.close()
+        voicePollEndpoints.invalidate()
         peerConnection?.close()
         peerConnection = nil
         if armedToken != 0 {
@@ -2566,6 +2582,7 @@ public final class QAudionPeerConnection: NSObject, @unchecked Sendable {
 
 extension QAudionPeerConnection: RTCPeerConnectionDelegate {
     public func peerConnection(_ peerConnection: RTCPeerConnection, didChange stateChanged: RTCSignalingState) {
+        voicePollEndpoints.invalidate()
         delegate?.peerConnection(self, didChangeSignalingState: stateChanged)
     }
 
@@ -2668,6 +2685,7 @@ extension QAudionPeerConnection: RTCPeerConnectionDelegate {
 
     // Unified-plan track callback.
     public func peerConnection(_ peerConnection: RTCPeerConnection, didAdd rtpReceiver: RTCRtpReceiver, streams mediaStreams: [RTCMediaStream]) {
+        voicePollEndpoints.invalidate()
         if let audio = rtpReceiver.track as? RTCAudioTrack {
             // IOS-C4b (2026-08-26): when both peers negotiated
             // CallCapabilities.audioSrtpV1, THIS is the real call audio —
@@ -2851,26 +2869,36 @@ extension QAudionPeerConnection: RTCDataChannelDelegate {
     }
 }
 /// The 1 s stats poll of the contact-voice check: two selector calls, one for the live audio receiver and one for its sender, both
-/// through the gate of this connection. The receiver and the sender are looked up again at every poll, from the transceivers that
-/// were negotiated (a transceiver that the remote offer did not reuse has no mid and is never used), and the objects are not kept.
+/// through the gate of this connection.
+///
+/// The receiver and the sender come from the transceivers that were negotiated (a transceiver that the remote offer did not reuse
+/// has no mid and is never used). Listing the transceivers builds a new set of wrapper objects each time, so the pair is looked up
+/// once and kept until the negotiation can have changed it: every change of the signaling state, a receiver that is added, a
+/// receiver report that comes back without its inbound row, and the close of the connection all drop it, and the next poll looks
+/// it up again.
 extension QAudionPeerConnection: VoiceStatsSource {
     func pollOnce(_ deliver: @escaping (VoicePollResult) -> Void) {
         guard let pc = peerConnection else {
             deliver(.unavailable)
             return
         }
-        let audio = pc.transceivers.filter { $0.mediaType == .audio }
-        guard let live = audio.first(where: { !$0.mid.isEmpty }) else {
+        guard let pair = voicePollEndpoints.pair(lookUp: {
+            let audio = pc.transceivers.filter { $0.mediaType == .audio }
+            guard let live = audio.first(where: { !$0.mid.isEmpty }) else { return nil }
+            return (live.receiver, live.sender)
+        }) else {
             deliver(.unavailable)
             return
         }
         let join = VoicePollJoin(deliver: deliver)
-        let receiver = live.receiver
-        let sender = live.sender
-        statsGate.statistics(of: pc, for: receiver, stamped: { report, stamp in
-            join.receiverArrived((VoiceStatsReader.rows(of: report), stamp, VoiceStatsReader.reportNs(of: report)))
+        let endpoints = voicePollEndpoints
+        statsGate.statistics(of: pc, for: pair.0, stamped: { report, stamp in
+            let rows = VoiceStatsReader.rows(of: report)
+            // A receiver that no longer has an inbound row is not the live one any more.
+            if !rows.contains(where: { $0.type == "inbound-rtp" }) { endpoints.invalidate() }
+            join.receiverArrived((rows, stamp, VoiceStatsReader.reportNs(of: report)))
         })
-        statsGate.statistics(of: pc, for: sender, stamped: { report, stamp in
+        statsGate.statistics(of: pc, for: pair.1, stamped: { report, stamp in
             join.senderArrived((VoiceStatsReader.rows(of: report), stamp, VoiceStatsReader.reportNs(of: report)))
         })
     }

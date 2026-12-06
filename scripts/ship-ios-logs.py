@@ -776,7 +776,8 @@ BARE_NUM_PLAIN_DIGITS = 2
 IDENT_KEY_MAX_DIGITS = 3  # digits of a number under an identity key (peer=3)
 
 APP_VOCAB = frozenset("""
-    abs accept accepted activated activation active add aead aec aes agc age
+    abs accept accepted activated activation active add aead aec aes agc age esc gov thermal
+    mem main aud ort rtc vce lines ui peak models g1 g2 at start gap
     allocation already android annullato answer answered apns appeared
     appstate aprof apt armed arrival as atomic audio audiobeacon audioio
     audionack audiosrtp audiovp aunit available average background base
@@ -879,7 +880,11 @@ APP_VOCAB = frozenset("""
     callhold
 
     canvas hosted capcover
+
+    exit bg fg normal memory pressure abnormal illegal access locked bgtask
 """.split())
+# MetricKit app exit counters (tag "call"): "[MetricKit] exit bg normal=<n> memory=<n> cpu=<n> pressure=<n> access=<n>
+# abnormal=<n> illegal=<n> watchdog=<n> locked=<n> bgtask=<n>" (fg for the foreground counters): cumulative counts only.
 # SECURE CANVAS (2026-11-10) -- "canvas hosted capcover": tag "privacy" lines of the screen protection:
 #   canvas hosted=<0|1> [why=1]        capcover shown=1
 #   canvas hosted=<0|1> own=<0|1|2> display=<0|1>   (the screen protection is lifted while this device shares its own screen:

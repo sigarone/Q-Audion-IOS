@@ -1,88 +1,96 @@
 import XCTest
 @testable import QAudionEngine
 
-/// W-CONFBADGE1SRC (2026-10-07) — the in-call "C=" badge value against Android's display path.
-///
-/// Reference: Android `DeepfakeMonitor` (EMA alpha 0.15 of the 3-signal combine, seeded at 1.0 per call,
-/// clamped) and the CONFIDENCE colour of Android's `InCallScreen` (>= 0.72 green, >= 0.40 amber, red
-/// below). The vectors are the Tier 2 `combined` values iOS logged in two real calls of 2026-10-07
-/// (`guardian3sig ... combined=0.99` on every tick), and the expected EMAs are written out by hand from
-/// Android's formula (closed form for a constant combine c: c + (1 - c) * 0.85^n), not recomputed with
-/// the code under test.
+/// The value behind the in-call confidence badge: a moving average that starts at the first reading of the call,
+/// with its levels on the scale of the index the readings are on. The expected numbers are written out by hand.
 final class GuardianDisplayConfidenceTests: XCTestCase {
 
-    private func run(_ combines: [Float], from seed: Float = GuardianDisplayConfidence.seed) -> [Float] {
-        var ema = seed
+    private func run(_ combines: [Float]) -> [Float] {
+        var ema = GuardianDisplayConfidence.noReading
         return combines.map { c in
             ema = GuardianDisplayConfidence.next(ema: ema, combined: c)
             return ema
         }
     }
 
-    /// The constants are Android's, not iOS-local tuning.
-    func testConstantsAreAndroidDeepfakeMonitorAndInCallScreen() {
+    func testTheLevelsAreThoseOfTheIndex() {
         XCTAssertEqual(GuardianDisplayConfidence.emaAlpha, 0.15)
-        XCTAssertEqual(GuardianDisplayConfidence.seed, 1.0)
-        XCTAssertEqual(GuardianDisplayConfidence.greenFloor, 0.72)
-        XCTAssertEqual(GuardianDisplayConfidence.amberFloor, 0.40)
+        XCTAssertEqual(GuardianDisplayConfidence.noReading, -1)
+        // Index of a raw reading df: (0.4 df' + 0.3) / 0.7, df' = df below 0.2 and 0.95 + (df - 0.2) / 16 from it.
+        XCTAssertEqual(GuardianDisplayConfidence.amberFloor, 0.5, accuracy: 1e-6)            // df = 0.125
+        XCTAssertEqual(GuardianDisplayConfidence.greenFloor, 0.68 / 0.7, accuracy: 1e-6)     // df = 0.2
+        XCTAssertEqual(GuardianDisplayConfidence.amberFloor, GuardianMode.guardianIndex(deepfake: 0.125))
+        XCTAssertEqual(GuardianDisplayConfidence.greenFloor, GuardianMode.guardianIndex(deepfake: 0.2))
     }
 
-    /// A genuine caller, as logged on 2026-10-07 (a one-minute call, eleven Tier 2 ticks, all 0.99): the
-    /// badge must read ~0.99 and be green from the first tick, as it does on Android. Before the fix
-    /// the iOS badge showed 0.50 amber for that whole call.
-    func testLoggedGenuineCallMatchesAndroidVectorAndIsGreen() {
-        let emas = run(Array(repeating: 0.99, count: 11))
-        // Android: 0.15 * 0.99 + 0.85 * 1.0 = 0.9985; then 0.15 * 0.99 + 0.85 * 0.9985 = 0.997225.
-        XCTAssertEqual(emas[0], 0.9985, accuracy: 1e-5)
-        XCTAssertEqual(emas[1], 0.997225, accuracy: 1e-5)
-        // 0.99 + 0.01 * 0.85^11 = 0.99 + 0.01 * 0.1673432 = 0.9916734.
-        XCTAssertEqual(emas[10], 0.9916734, accuracy: 1e-5)
-        for e in emas {
-            XCTAssertEqual(GuardianDisplayConfidence.level(of: e), "green")
+    /// The first reading of a call is the value: nothing is assumed before it.
+    func testTheAverageStartsAtTheFirstReading() {
+        XCTAssertEqual(run([0.99]), [0.99])
+        XCTAssertEqual(run([0.43])[0], 0.43)
+        XCTAssertEqual(GuardianDisplayConfidence.next(ema: .nan, combined: 0.6), 0.6)
+        // Then the moving average: 0.15 * 0.5 + 0.85 * 0.99 = 0.9165.
+        XCTAssertEqual(run([0.99, 0.5])[1], 0.9165, accuracy: 1e-6)
+    }
+
+    /// A stream that reads fully synthetic is red from its first window, and stays red.
+    func testASyntheticCallIsRedFromItsFirstWindow() {
+        let synthetic = GuardianMode.guardianIndex(deepfake: 0)
+        XCTAssertEqual(synthetic, 0.3 / 0.7, accuracy: 1e-6)
+        for value in run(Array(repeating: synthetic, count: 12)) {
+            XCTAssertEqual(GuardianDisplayConfidence.level(of: value), "red")
         }
     }
 
-    /// The number the owner saw: Tier 1's `ConfidenceIndex` before its first inference reads exactly its
-    /// 0.5 seed, which is amber on both platforms' bands. It is not a reading of the caller, which is why
-    /// it must never be the badge (see `ConfidenceBadgeWiringTests`).
-    func testTier1SeedIsTheAmberHalfTheBadgeUsedToShow() {
-        let tier1 = ConfidenceIndex()
-        XCTAssertEqual(tier1.currentScore, 0.5)
-        XCTAssertEqual(GuardianDisplayConfidence.level(of: tier1.currentScore), "yellow")
-        // One genuine Tier 2 tick is already green.
-        XCTAssertEqual(GuardianDisplayConfidence.level(of: run([0.99])[0]), "green")
+    /// A genuine caller is green from the first window, for every reading the calibration calls genuine, and an
+    /// average of readings that sit exactly on the floor does not fall under it by rounding.
+    func testAGenuineCallIsGreenFromItsFirstWindow() {
+        for df in [0.2, 0.3, 0.46, 0.9, 1.0] as [Float] {
+            let c = GuardianMode.guardianIndex(deepfake: df)
+            for value in run(Array(repeating: c, count: 50)) {
+                XCTAssertEqual(GuardianDisplayConfidence.level(of: value), "green", "df=\(df)")
+            }
+        }
     }
 
-    /// Band edges are Android's `>=` comparisons.
     func testBandEdges() {
         XCTAssertEqual(GuardianDisplayConfidence.level(of: 1.0), "green")
-        XCTAssertEqual(GuardianDisplayConfidence.level(of: 0.72), "green")
-        XCTAssertEqual(GuardianDisplayConfidence.level(of: 0.7199), "yellow")
-        XCTAssertEqual(GuardianDisplayConfidence.level(of: 0.40), "yellow")
-        XCTAssertEqual(GuardianDisplayConfidence.level(of: 0.3999), "red")
+        XCTAssertEqual(GuardianDisplayConfidence.level(of: GuardianDisplayConfidence.greenFloor), "green")
+        XCTAssertEqual(GuardianDisplayConfidence.level(of: 0.96), "yellow")
+        XCTAssertEqual(GuardianDisplayConfidence.level(of: 0.72), "yellow", "below the index of a genuine reading")
+        XCTAssertEqual(GuardianDisplayConfidence.level(of: 0.5), "yellow")
+        XCTAssertEqual(GuardianDisplayConfidence.level(of: 0.499), "red")
+        XCTAssertEqual(GuardianDisplayConfidence.level(of: GuardianMode.guardianIndex(deepfake: 0.1)), "red")
         XCTAssertEqual(GuardianDisplayConfidence.level(of: 0.0), "red")
+        XCTAssertEqual(GuardianDisplayConfidence.level(of: GuardianDisplayConfidence.noReading), "green",
+                       "no reading keeps the level a call starts at; the badge paints no colour for it")
     }
 
-    /// A sustained synthetic-looking combine still reaches red, at Android's pace:
-    /// 0.2 + 0.8 * 0.85^n crosses 0.72 at n = 3 (0.6913) and 0.40 at n = 9 (0.3853).
-    func testSustainedLowCombineFallsThroughTheBandsAtAndroidPace() {
-        let emas = run(Array(repeating: 0.2, count: 20))
-        XCTAssertEqual(emas[1], 0.778, accuracy: 1e-4)     // n = 2: 0.2 + 0.8 * 0.7225
-        XCTAssertEqual(GuardianDisplayConfidence.level(of: emas[1]), "green")
-        XCTAssertEqual(emas[2], 0.6913, accuracy: 1e-4)    // n = 3
-        XCTAssertEqual(GuardianDisplayConfidence.level(of: emas[2]), "yellow")
-        XCTAssertEqual(GuardianDisplayConfidence.level(of: emas[7]), "yellow")   // n = 8: 0.4180
-        XCTAssertEqual(emas[8], 0.3853, accuracy: 1e-4)    // n = 9
-        XCTAssertEqual(GuardianDisplayConfidence.level(of: emas[8]), "red")
-        XCTAssertEqual(emas[19], 0.2310, accuracy: 1e-4)   // n = 20
+    /// A genuine call that turns synthetic: amber at the first synthetic window, red at the tenth.
+    /// 0.4286 + (1 - 0.4286) * 0.85^n: n = 1 gives 0.9143, n = 9 gives 0.5609, n = 10 gives 0.5411, n = 13 gives 0.4977.
+    func testAGenuineCallThatTurnsSyntheticFallsThroughTheLevels() {
+        let synthetic = GuardianMode.guardianIndex(deepfake: 0)
+        let values = run([1.0] + Array(repeating: synthetic, count: 20))
+        XCTAssertEqual(GuardianDisplayConfidence.level(of: values[0]), "green")
+        XCTAssertEqual(values[1], 0.9143, accuracy: 1e-4)
+        XCTAssertEqual(GuardianDisplayConfidence.level(of: values[1]), "yellow")
+        XCTAssertEqual(GuardianDisplayConfidence.level(of: values[12]), "yellow")   // n = 12: 0.5099
+        XCTAssertEqual(values[13], 0.4977, accuracy: 1e-4)
+        XCTAssertEqual(GuardianDisplayConfidence.level(of: values[13]), "red")
     }
 
-    /// Clamping as Android's `coerceIn(0f, 1f)`; a non-finite combine is ignored, not treated as 0.
+    /// The moving average inside the check starts at 0.5 before any reading; that number is not a reading of the
+    /// caller and is never the badge (see `ConfidenceBadgeWiringTests`).
+    func testTheAlarmAverageBeforeAnyReadingIsNotABadgeValue() {
+        XCTAssertEqual(ConfidenceIndex().currentScore, 0.5)
+    }
+
     func testClampAndNonFiniteInput() {
         XCTAssertEqual(GuardianDisplayConfidence.next(ema: 1, combined: 2), 1)
         XCTAssertEqual(GuardianDisplayConfidence.next(ema: 0, combined: -1), 0)
         XCTAssertEqual(GuardianDisplayConfidence.next(ema: 0.9, combined: .nan), 0.9)
         XCTAssertEqual(GuardianDisplayConfidence.next(ema: 0.9, combined: .infinity), 0.9)
-        XCTAssertEqual(GuardianDisplayConfidence.next(ema: .nan, combined: 0.5), GuardianDisplayConfidence.seed)
+        XCTAssertEqual(GuardianDisplayConfidence.next(ema: GuardianDisplayConfidence.noReading, combined: .nan),
+                       GuardianDisplayConfidence.noReading, "a value that is not a reading does not start the average")
+        XCTAssertEqual(GuardianDisplayConfidence.next(ema: GuardianDisplayConfidence.noReading, combined: 7), 1)
     }
 }

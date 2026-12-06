@@ -697,7 +697,7 @@ final class AppState: ObservableObject {
             minimized: callScreenMinimized, event: .barTapped, canMinimize: false)
     }
 
-    /// Numeric diagnostics of a call: one line ("[Call] cpu=42 st=0 lock=0 therm=0 low=0") when a call becomes
+    /// Numeric diagnostics of a call: one line ("[Call] cpu=42 st=0 lock=0 therm=0 low=0 gov=0") when a call becomes
     /// active, every 15 s while it lasts and when it ends. It reads and logs, nothing more. Driven from
     /// `callState`'s didSet below, the one place every call path passes through.
     private let callResourceLogger = CallResourceLogger(readDevice: { deliver in AppState.readCallResourceDevice(deliver) })
@@ -711,11 +711,15 @@ final class AppState: ObservableObject {
         Task { @MainActor in
             let app = UIApplication.shared
             let info = ProcessInfo.processInfo
+            // The main thread names itself for the per-thread CPU split of the line.
+            CallThreadReader.noteMainThread()
             deliver(CallResourceLine.Device(
                 applicationState: app.applicationState.rawValue,
                 locked: !app.isProtectedDataAvailable,
                 thermalState: info.thermalState.rawValue,
-                lowPowerMode: info.isLowPowerModeEnabled))
+                lowPowerMode: info.isLowPowerModeEnabled,
+                governor: ThermalPressureFlag.shared.grade.rawValue,
+                callScreenVisible: app.applicationState == .active && CallDisplayDemand.shared.callScreenVisible))
         }
     }
 
@@ -735,6 +739,8 @@ final class AppState: ObservableObject {
             updateProximityMonitoring()
             updateMeshCallState()
             callResourceLogger.update(callActive: callState == .active || callState == .encrypted)
+            // The diagnostic uploads follow a slower cadence while a call is up (`CallUploadCadence`).
+            CallActiveFlag.shared.set(callState == .active || callState == .encrypted)
             // Narrowband Bluetooth notice: watch the route for as long as a call is up.
             updateNarrowbandBluetoothMonitor()
             // W-ACCEPTLATCH — an early `call_answer` held while the caller was
@@ -2277,10 +2283,6 @@ final class AppState: ObservableObject {
     private var teardownLatch = CallTeardownLatch()
     /// A teardown of the CURRENT call is in flight (see `teardownLatch`).
     private var isEndingCall: Bool { teardownLatch.inFlight }
-    /// M-32 — set true the first time the deepfake classifier runs for
-    /// a call so endCall() only releases the ONNX model when it was
-    /// actually loaded.
-    var deepfakeClassifierUsed = false
     /// M-14 — token for the CallSessionKeyBroker.sasReadyNotification
     /// observer registered by wireSasReadyToController(). Held so
     /// logout() can remove it; nil until first registration.
@@ -2329,7 +2331,7 @@ final class AppState: ObservableObject {
     /// `EMA_ALPHA = 0.15` as Android's `DeepfakeMonitor`. `-1` sentinel
     /// unused here (this EMA only starts once the first real tick
     /// arrives, same "no score yet" contract `confidenceScore` already has).
-    private var contactVoiceConfidenceEma: Float = 1
+    private var contactVoiceConfidenceEma: Float = GuardianDisplayConfidence.noReading
 
     /// Actual media transport in use for the current call.
     /// "p2p"    — WebRTC ICE direct (host or srflx candidate pair)
@@ -2432,7 +2434,7 @@ final class AppState: ObservableObject {
     // `onContactVoiceScoreUpdated` responder branch for how these are used.
     //
     // Send-side fields (`vcaLowStreak`/`vcaLastSentAtMs`/`vcaSendSeq`) are
-    // touched ONLY from `ContactVoiceVerifier.onScoreUpdated`'s closure,
+    // touched ONLY from `GuardianMode.onScoreUpdated`'s closure,
     // which always fires serialized on that class's own `scoreQueue` — safe
     // as plain vars, single writer. Receive-side fields
     // (`vcaLastSeenPeerSeq`/`vcaLastEffectAtMs`/`vcaPeerDropsCount`) are
@@ -3688,16 +3690,17 @@ final class AppState: ObservableObject {
     /// user wait a second for the ribbon to come alive.
     var voiceAnalysisLastPublishAt: TimeInterval = 0
 
-    /// Unified call UI — REAL remote-voice spectrum: 40 log-spaced bands
-    /// (0..1), the actual FFT magnitude of the decoded RX PCM computed by
-    /// `SpectrumExtractor` inside `QAudionCallIntegration
-    /// .processIncomingAudio` (66 ms source throttle ⇒ ≤15 Hz `@Published`
-    /// writes — never a per-audio-frame publish). Drives the Guardian ribbon
-    /// MiniSpectrum: no synthetic shimmer, no formant fake. nil before the
-    /// first decoded frame / between calls (bars rest). Wired for BOTH
-    /// outgoing and incoming calls, same as `voiceAnalysis` above.
-    /// Reset in endCall().
-    @Published var voiceSpectrum: [Float]?
+    /// The spectrum of the received voice for the bars of the call screen: 40 log-spaced bands (0..1) computed from
+    /// the decoded audio, fifteen a second (five under load), nil before the first frame and between calls.
+    ///
+    /// Not a published property: the bars are drawn by a timeline that reads `callSpectrumFeed` at each of its
+    /// frames, so a new spectrum never invalidates the views that observe this object. Reset in endCall().
+    var voiceSpectrum: [Float]? {
+        get { callSpectrumFeed.bands }
+        set { callSpectrumFeed.bands = newValue }
+    }
+    /// Where the call screen reads the spectrum from (see `voiceSpectrum`).
+    let callSpectrumFeed = CallSpectrumFeed()
 
     /// The frozen opening spectrum of the remote voice in THIS call: the
     /// per-band average of the first ~60 spectrum frames (about 4 s at 15 Hz),
@@ -4135,7 +4138,7 @@ final class AppState: ObservableObject {
     #if canImport(CallKit) && os(iOS)
     /// CallKit adapter. Nil only when CallKit is unavailable (macOS Catalyst, Simulator quirks).
     private(set) var callKit: CallKitManaging? = {
-        let provider = CallKitProvider()
+        let provider = CallKitProvider.shared
         // Forward the provider's diagnostics into the remote log. The engine
         // cannot reach RTLog itself, and the existing W-CALLDIAG line is a
         // print() — which never leaves the device, so every CallKit rejection
@@ -5511,28 +5514,8 @@ final class AppState: ObservableObject {
             }
         }
 
-        callService.onDeepfakeScore = { [weak self] _, _ in
-            Task { @MainActor in
-                guard let self else { return }
-                // M-32: a score arrived ⇒ the ONNX model was loaded
-                // and run on this call; mark it so endCall() releases it.
-                // W-GUARDIAN3SIG (2026-09-11) — `confidenceScore`/
-                // `confidenceLevel` (the visible "C=" badge) moved OFF this
-                // Tier-1, single-signal (deepfake-only, uncalibrated at the
-                // badge layer until today) pipeline and onto Tier-2's
-                // calibrated 3-signal combine — see the
-                // `onContactVoiceScoreBreakdown` wiring below. This closure
-                // now only keeps the M-32 cleanup bookkeeping; `deepfakeAlert`
-                // (the separate sustained-red ALARM, wired just above) is
-                // untouched — that is a genuinely different signal
-                // (GuardianMode's own 5s-sustained-red trigger), not the
-                // numeric badge.
-                self.deepfakeClassifierUsed = true
-            }
-        }
-
         // Unified call UI — Guardian ribbon contact voice. Mirrors the
-        // onDeepfakeScore subscription immediately above: hop to MainActor,
+        // onDeepfakeAlert subscription immediately above: hop to MainActor,
         // publish the result. This does NOT touch/invert deepfakeAlert —
         // it is a separate @Published field driven by a separate closure.
         // W-VOICEUISMOOTH (2026-08-29) — publish ONE value per second instead
@@ -5650,11 +5633,10 @@ final class AppState: ObservableObject {
         // the only way to verify it live instead of inferring it from
         // re-key timing. `RTLog.info` (not `print`) because plain stdout
         // never reaches the shipped Loki pipeline.
-        callService.onContactVoiceScoreBreakdown = { [weak self] df, lv, combined in
+        callService.onContactVoiceScoreBreakdown = { [weak self] df, combined in
             RTLog.info(
                 "rekey",
                 "guardian3sig df=" + String(format: "%.2f", df) +
-                    " lv=" + String(format: "%.2f", lv) +
                     " combined=" + String(format: "%.2f", combined)
             )
             // W-GUARDIAN3SIG (2026-09-11) — this is now what drives the
@@ -6124,6 +6106,10 @@ final class AppState: ObservableObject {
             // registering PushKit without one would get every VoIP push killed.
             RTLog.error("call", VoipPushDiagnostics.initNoReporterLine())
         }  // W-NOCALLKIT — end `if !callKitFreeMode` PushKit registration guard
+        // The handlers of the system call screen are wired (above) and the owner of the push registry has settled
+        // the calls that were reported before it existed: what the user answered or declined meanwhile is
+        // performed now, in order. Nothing waits in an ordinary launch.
+        (callKit as? CallKitProvider)?.replayQueuedActions()
         #endif
 
         if let token = authService.loadToken() {
@@ -7859,10 +7845,12 @@ final class AppState: ObservableObject {
         // Cert-pinned session for push token registration.
         // Capture the lazy session once; avoids per-call URLSession allocation.
         let session = voipPushSession
+        let hash8: String = VoipPushDiagnostics.tokenHash8(hex: hex)
         Task { [weak self, hex, session] in
             do {
                 let (_, resp) = try await session.data(for: req)
                 if let http = resp as? HTTPURLResponse {
+                    RTLog.info("call", VoipPushDiagnostics.tokenSentLine(http: http.statusCode, hash8: hash8))
                     if (200..<300).contains(http.statusCode) {
                         // C-10: token registered OK — do NOT log any
                         // portion of the token material.
@@ -7900,6 +7888,7 @@ final class AppState: ObservableObject {
                     }
                 }
             } catch {
+                RTLog.info("call", VoipPushDiagnostics.tokenSentLine(http: 0, hash8: hash8))
                 print("[AppState] PushKit register error: \(error.localizedDescription)")
                 await MainActor.run {
                     if self?.voipRegisterInFlightHex == hex { self?.voipRegisterInFlightHex = nil }
@@ -19302,8 +19291,29 @@ final class AppState: ObservableObject {
     /// `onAppear`, which normally runs `initialize()`, never fires; this runs it once, and does nothing when something
     /// already did.
     func initializeForCarPlayLaunch() {
+        initializeForWindowlessLaunch(door: .carPlay)
+    }
+
+    /// What started the app with no phone window.
+    enum WindowlessDoor {
+        case carPlay
+        case push
+    }
+
+    /// True while nothing has run `initialize()` in this process. Reads the gate, changes nothing.
+    func windowlessLaunchNeedsInitialize() -> Bool {
+        Self.initializeGate.runs == 0
+    }
+
+    /// The way into the app of a launch with no phone window (the CarPlay scene, or a VoIP push that arrived
+    /// with no scene at all): runs `initialize()` once, and does nothing when something already did. The phone
+    /// window, when it appears, skips the one run this did.
+    func initializeForWindowlessLaunch(door: WindowlessDoor) {
         guard Self.initializeGate.carPlayNeedsInitialize() else { return }
-        RTLog.info("call", "carplay: initialize() from the CarPlay scene")
+        switch door {
+        case .carPlay: RTLog.info("call", "carplay: initialize() from the CarPlay scene")
+        case .push: break       // `voip boot ... site=4` was written by the caller
+        }
         initialize()
     }
 
@@ -24136,7 +24146,10 @@ extension AppState {
                 guard let self else { return }
                 let integration = self.callService.callIntegration ?? self.responderCallIntegration
                 let index = integration?.getGuardianMode().getConfidenceIndex()
-                self.voiceConfidenceHistory = index?.scoreHistory ?? []
+                // Published only when it changed (one new value per scored window): an unchanged
+                // history must not invalidate the views five times a second.
+                let history = index?.scoreHistory ?? []
+                if history != self.voiceConfidenceHistory { self.voiceConfidenceHistory = history }
                 // W-CONFBADGE1SRC (2026-10-07) — this tick no longer writes
                 // `confidenceScore`/`confidenceLevel`. It used to (W-CONFIDENCELIVE,
                 // from before Tier 2 drove the badge) and, at 5 Hz, it overwrote
@@ -24677,6 +24690,8 @@ extension AppState {
         // scheduler's background timer alongside the other call-scoped
         // controllers below. UNVERIFIED, see `ReKeyScheduler` kdoc.
         reKeyScheduler.stop()
+        // The next call starts with no observed confidence of its own (a re-key inside a call keeps it).
+        reKeyScheduler.resetConfidence()
         reKeyInFlightCallId = nil
         // W398: stop ABR loop before video pipeline teardown so the
         // controller doesn't try to set bitrate on a freed encoder.
@@ -24732,6 +24747,8 @@ extension AppState {
         // Unified call UI — drop the last spectrum frame too, so the ribbon
         // bars decay to rest between calls (mirrors the reset above).
         voiceSpectrum = nil
+        // Nothing of the call is on screen any more for the display-only work.
+        CallDisplayDemand.shared.reset()
         // The reference of the voice check wave belongs to the call that just
         // ended: drop it, and the frames averaged towards it, so the next call
         // builds its own from its own opening seconds.
@@ -24844,7 +24861,7 @@ extension AppState {
         // W-GUARDIAN3SIG — same reasoning: a stale EMA from the last call
         // must not seed the next call's "C=" badge (would show a confident
         // 90%+ read before this call's own first real tick arrives).
-        contactVoiceConfidenceEma = 1
+        contactVoiceConfidenceEma = GuardianDisplayConfidence.noReading
         confidenceScore = -1
         confidenceLevel = "green"
         // Same reasoning as callPqcSessionKey above, extended to the PSK
@@ -24975,12 +24992,10 @@ extension AppState {
         resetRemoteVideoRenderGate()
         // VIDEODIAG — cancel the per-call self-heal watchdog + counters.
         stopVideoDiagWatchdog(reason: "endCall")
-        // M-32: free the ≈150 MB ONNX deepfake model if it was used on
-        // this call so it isn't held resident between calls.
-        if deepfakeClassifierUsed {
-            DeepfakeClassifier.shared.releaseModel()
-            deepfakeClassifierUsed = false
-        }
+        // The model of the received-speech check is not kept in memory between calls. The call integration
+        // releases it when its call ends; this covers an integration that was dropped without that step.
+        // Off the main thread: the release waits for a load of the model that is still in progress.
+        DispatchQueue.global(qos: .utility).async { VoiceprintAnalyzer.shared.release() }
         txWaveformSamples = []
         rxWaveformSamples = []
         cipherWaveformSamples = []
@@ -25525,6 +25540,9 @@ extension AppState {
             return false
         }()
         MeshRuntime.shared.setCallActive(oneToOneConnected || groupConnected)
+        // The thermal and CPU pressure is measured for as long as a connected call lasts (it holds back optional
+        // periodic work, see `ThermalPressureFlag`).
+        ThermalPressureFlag.shared.setMonitoring(oneToOneConnected || groupConnected)
     }
 
     /// Narrowband Bluetooth notice (2026-10-22) -- tells `NarrowbandBluetoothBannerModel` which call is up, which is when

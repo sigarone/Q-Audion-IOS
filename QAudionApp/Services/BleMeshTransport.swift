@@ -85,7 +85,9 @@ final class BleMeshTransport: NSObject, MeshTransport {
     let localNodeId: MeshNodeId
     weak var delegate: MeshTransportDelegate?
 
-    private let bleQueue = DispatchQueue(label: "com.qaudion.mesh.ble", qos: .utility)
+    /// `.userInitiated`: the main thread can wait on this queue (`stop()`, and the system when the app changes state), so it
+    /// must not be scheduled behind unrelated work when the CPU is saturated or the device is thermally throttled.
+    private let bleQueue = DispatchQueue(label: "com.qaudion.mesh.ble", qos: .userInitiated)
     private let queueKey = DispatchSpecificKey<Bool>()
     private var central: CBCentralManager?
     private var peripheralManager: CBPeripheralManager?
@@ -98,6 +100,12 @@ final class BleMeshTransport: NSObject, MeshTransport {
     private var mode: MeshAntennaMode = .fullMesh
     private var inBackground = false
     private var lifecycleObservers: [NSObjectProtocol] = []
+    /// True while the device is under thermal pressure (`ThermalPressureFlag`): the scan then stops reporting every
+    /// advertisement of a peer already heard.
+    private var thermalThinned = false
+    /// The pending restart of a scan that runs without duplicates (see `maybeStartScanning`). `bleQueue` only.
+    private var scanRefresh: DispatchWorkItem?
+    private var thermalObserverId: UUID?
 
     private var outgoing: [UUID: Link] = [:]
     private var incoming: [UUID: Link] = [:]
@@ -234,6 +242,12 @@ final class BleMeshTransport: NSObject, MeshTransport {
         var elapsedMs = 0
     }
 
+    /// A weak reference that a `@Sendable` observer can hold; the transport itself is only touched on `bleQueue`.
+    private final class WeakTransportRef: @unchecked Sendable {
+        weak var value: BleMeshTransport?
+        init(_ value: BleMeshTransport) { self.value = value }
+    }
+
     private final class Counter: @unchecked Sendable {
         private let lock = NSLock()
         private var outgoingValue = 0
@@ -305,6 +319,7 @@ final class BleMeshTransport: NSObject, MeshTransport {
         active = true
         self.mode = mode
         observeLifecycle()
+        observeThermalPressure()
         log(.radio, [("state", "starting"), ("mode", modeToken()), ("reason", "start")])
         if central == nil {
             let options: [String: Any] = [CBCentralManagerOptionRestoreIdentifierKey: Self.centralRestoreIdentifier]
@@ -351,12 +366,18 @@ final class BleMeshTransport: NSObject, MeshTransport {
     private func stopLocked(reason: String) {
         let wasActive = active
         active = false
+        if let id = thermalObserverId {
+            ThermalPressureFlag.shared.removeChangeObserver(id)
+            thermalObserverId = nil
+        }
         announceScheduled = false
         sweepScheduled = false
         redialMemory = MeshRedialMemory()
         evictionMemory = MeshEvictionMemory()
         inboundRefusals = MeshRefusalTable()
         central?.stopScan()
+        scanRefresh?.cancel()
+        scanRefresh = nil
         peripheralManager?.stopAdvertising()
         for link in allLinks() {
             tearDown(link, reason: "stop", cancelConnection: true)
@@ -420,6 +441,26 @@ final class BleMeshTransport: NSObject, MeshTransport {
         }
     }
 
+    /// Follows `ThermalPressureFlag`: the state is read once here and then on every change of grade. The scan is
+    /// restarted when the reporting of duplicates changes.
+    private func observeThermalPressure() {
+        guard thermalObserverId == nil else { return }
+        let flag = ThermalPressureFlag.shared
+        let queue = bleQueue
+        let ref = WeakTransportRef(self)
+        thermalObserverId = flag.addChangeObserver { grade in
+            queue.async { ref.value?.setThermalThinned(grade != .none) }
+        }
+        thermalThinned = flag.isThinned
+    }
+
+    private func setThermalThinned(_ value: Bool) {
+        guard thermalThinned != value else { return }
+        thermalThinned = value
+        guard active else { return }
+        restartScan()
+    }
+
     private func setBackground(_ value: Bool) {
         guard inBackground != value else { return }
         inBackground = value
@@ -452,9 +493,12 @@ final class BleMeshTransport: NSObject, MeshTransport {
     func setCallFacts(callActive: Bool, btRoute: Bool) {
         bleQueue.async { [weak self] in
             guard let self else { return }
+            let callChanged = self.callActive != callActive
             self.callActive = callActive
             self.btRoute = btRoute
             self.evaluateCallPause()
+            // The scan options depend on the call (`MeshScanPolicy`): a scan that is running takes the new ones.
+            if callChanged, self.active { self.restartScan() }
         }
     }
 
@@ -503,6 +547,8 @@ final class BleMeshTransport: NSObject, MeshTransport {
     private func applyPause() {
         log(.radioPause, [("reason", MeshBtCallPause.pauseReason)])
         central?.stopScan()
+        scanRefresh?.cancel()
+        scanRefresh = nil
         peripheralManager?.stopAdvertising()
         // A connection that is still being opened is a new outgoing link: cancel it (not a failure, so no backoff).
         // One that is already connected and setting up is let finish.
@@ -620,8 +666,22 @@ final class BleMeshTransport: NSObject, MeshTransport {
 
     private func maybeStartScanning() {
         guard active, !discoveryPaused, mode.connectsOut, let central, central.state == .poweredOn else { return }
-        let options: [String: Any] = [CBCentralManagerScanOptionAllowDuplicatesKey: true]
+        // Every advertisement of a peer already heard is a callback on `bleQueue`; they are reported only while no
+        // call is up and the device is not under thermal pressure (a new peer is reported either way).
+        let duplicates = MeshScanPolicy.allowsDuplicates(callActive: callActive, thermalThinned: thermalThinned)
+        let options: [String: Any] = [CBCentralManagerScanOptionAllowDuplicatesKey: duplicates]
         central.scanForPeripherals(withServices: [Self.serviceUUID], options: options)
+        // Without duplicates a neighbour is reported once per scan. The dial rules wait on a later advertisement
+        // (a backoff that expires, a spacing between two dials), so the scan is started again at a slow, fixed
+        // pace: each neighbour is then heard again every `MeshScanPolicy.refreshSeconds` instead of several
+        // times a second.
+        scanRefresh?.cancel()
+        scanRefresh = nil
+        if !duplicates {
+            let work = DispatchWorkItem { [weak self] in self?.restartScan() }
+            scanRefresh = work
+            bleQueue.asyncAfter(deadline: .now() + MeshScanPolicy.refreshSeconds, execute: work)
+        }
     }
 
     private func restartScan() {

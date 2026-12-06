@@ -14,7 +14,7 @@ import Foundation
 /// publishes `ReKeyTick` events for a caller to act on.
 ///
 /// The next re-key deadline is a function of the live Confidence Index C
-/// emitted by `ContactVoiceVerifier` (via `onScoreUpdated`, relayed through
+/// emitted by `GuardianMode` (via `onScoreUpdated`, relayed through
 /// `QAudionCallIntegration`/`CallService`/`AppState`). C is the voice-free
 /// Guardian index c_ex = (0.4 df' + 0.3 lv') / 0.7: no voice state of the
 /// contact-voice check enters it, so none can change a re-key decision:
@@ -62,7 +62,7 @@ public final class ReKeyScheduler: @unchecked Sendable {
 
     /// Fires on a private background queue — hop to your own thread/actor
     /// before touching UI or `@MainActor` state, same cross-thread contract
-    /// as `ContactVoiceVerifier.onScoreUpdated`.
+    /// as `GuardianMode.onScoreUpdated`.
     public var onStatusChanged: ((Status) -> Void)?
     /// See the UNVERIFIED note above — currently only ever logged, not
     /// acted on, by every wired consumer in this app.
@@ -183,6 +183,15 @@ public final class ReKeyScheduler: @unchecked Sendable {
             deadlineMs = now + newPeriod
             armedPeriodMs = newPeriod
         }
+        lock.unlock()
+    }
+
+    /// The call is over: the confidence observed in it is not carried into the next call, which starts with no
+    /// reading of its own. Not part of `start()`, which also runs at every re-key inside a call and must keep
+    /// what the call has observed.
+    public func resetConfidence() {
+        lock.lock()
+        lastConfidence = Self.cMax
         lock.unlock()
     }
 

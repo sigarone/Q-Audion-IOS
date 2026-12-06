@@ -32,6 +32,7 @@ final class MeshOutboxDrain {
     private let store: ConversationStore
     private var timer: Timer?
     private var inFlight: Set<String> = []
+    private var outboxLogGate = MeshOutboxLogGate()
     private var lastReachable: Set<String> = []
 
     /// How often the outbox is looked at. An entry is retried once its own 20 s have passed
@@ -232,16 +233,20 @@ final class MeshOutboxDrain {
         }
         let gaveUp = sweepExpired(nowMs: nowMs)
         let pending = outbox.pendingCount()
-        if pending > 0 || gaveUp > 0 {
+        // One line when the pass did something or the number waiting changed, not one per pass (`MeshOutboxLogGate`).
+        if outboxLogGate.shouldLog(pending: pending, retried: retried, gaveUp: gaveUp) {
             MeshLog.emit(.outbox, [("pending", String(pending)), ("retried", String(retried)), ("gaveUp", String(gaveUp))])
         }
     }
 
     private func sweepExpired(nowMs: Int64) -> Int {
         let expired = outbox.expired(nowMs: nowMs)
+        // Counts the entries this pass gave up. A parked entry is past its limit at every pass and is not one of them.
+        var gaveUp = 0
         for entry in expired {
             // A Bluetooth-only message is parked with a persistent state at the limit, never handed over or failed.
             if entry.kind == .message, entry.bluetoothOnly == true { continue }
+            gaveUp += 1
             if entry.kind == .message {
                 // Normally already handed over by `handOverDue`; a message is never failed here.
                 handOver(entry, reason: .giveup)
@@ -250,7 +255,7 @@ final class MeshOutboxDrain {
                 logApp(entry, state: "failed", attempt: entry.attempts)
             }
         }
-        return expired.count
+        return gaveUp
     }
 
     private func attempt(_ entry: MeshOutboxEntry) {

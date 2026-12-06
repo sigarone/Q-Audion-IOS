@@ -1,44 +1,47 @@
 import Foundation
 
-/// The value behind the in-call "C=" badge (`AppState.confidenceScore` / `confidenceLevel`).
+/// The value behind the in-call confidence badge (`AppState.confidenceScore` / `confidenceLevel`).
 ///
-/// It is an EMA of Tier 2's 3-signal combine (`ContactVoiceVerifier.onScoreBreakdown`'s `combined`, i.e.
-/// 0.4 deepfake + 0.3 liveness + 0.3 voiceprint, each calibrated) and nothing else. Same display path as
-/// Android: `DeepfakeMonitor.smoothedValue` (alpha 0.15, seeded at 1.0 at every call start, clamped to
-/// [0, 1]) with the bands of Android's `InCallScreen` CONFIDENCE colour (green >= 0.72, amber >= 0.40,
-/// red below).
+/// It is a moving average of the confidence value of each relayed window of received speech
+/// (`GuardianMode.onScoreBreakdown`'s `combined`) and nothing else. Before the first reading of a call there is no
+/// value (`noReading`); the first reading is the value, so a stream that reads low is shown low from its first
+/// window instead of starting from an assumed good value. One reading arrives per 4.04 s of received speech.
 ///
-/// W-CONFBADGE1SRC (2026-10-07). Tier 1 (`GuardianMode` -> `ConfidenceIndex`) is a DIFFERENT quantity: a
-/// single AASIST score whose own EMA is seeded at 0.5 and only moves once its ~4 s window has filled.
-/// The 5 Hz wave sampler in `AppState` used to copy that Tier 1 EMA into the badge every 200 ms, so it
-/// overwrote this value about fifteen times for each Tier 2 tick. On the native SRTP path Tier 1 is fed
-/// one 10 ms chunk per 100 ms and never reaches its first inference in an ordinary call, so the badge
-/// read its 0.50 seed, in amber, for whole calls (logs of 2026-10-07: `conf_poll scorex100=50` for the
-/// entire call while `guardian3sig ... combined=0.99` every 3 s). Tier 1 keeps the sustained-red alarm
-/// and the confidence wave; the badge has this one source, as on Android.
+/// The levels are those of the index the readings are on (`GuardianMode.guardianIndex`): red below the index of a
+/// raw genuine reading of 0.125, green from the index of 0.2 (where the calibration places a genuine voice),
+/// amber in between. A stream that reads fully synthetic has index 0.3 / 0.7 = 0.43 and is red.
+///
+/// The moving average inside `GuardianMode` (`ConfidenceIndex`) is a different quantity, on the other reading of the
+/// same model run: it drives the sustained-low alarm and the confidence wave, never this badge.
 public enum GuardianDisplayConfidence {
 
-    /// Android `DeepfakeMonitor.EMA_ALPHA`.
     public static let emaAlpha: Float = 0.15
-    /// Android `DeepfakeMonitor.start()` resets its EMA to 1.0: no reading yet is not a bad reading.
-    public static let seed: Float = 1
-    /// Android `InCallScreen` CONFIDENCE colour: `confidence >= 0.72f -> success`.
-    public static let greenFloor: Float = 0.72
-    /// Android `InCallScreen` CONFIDENCE colour: `confidence >= 0.40f -> warning`, red below.
-    public static let amberFloor: Float = 0.40
+    /// No reading yet in this call.
+    public static let noReading: Float = -1
+    /// Green from this value: the index of a raw genuine reading at the calibration floor.
+    public static let greenFloor: Float = GuardianMode.guardianIndex(deepfake: 0.2)
+    /// Amber from this value, red below: the index of a raw genuine reading of 0.125.
+    public static let amberFloor: Float = GuardianMode.guardianIndex(deepfake: 0.125)
+    /// Slack of the comparisons, so that an average of readings that sit exactly on a floor is not thrown under
+    /// it by rounding.
+    private static let slack: Float = 1e-4
 
-    /// The EMA after folding in one Tier 2 combine. A non-finite combine is not a reading: the EMA is
-    /// returned unchanged rather than dragged to an end of the range.
+    /// The average after one more reading. With no reading before (`noReading`, or a value that is not finite) the
+    /// reading itself is the average. A reading that is not finite is not a reading: the average is returned as
+    /// it was.
     public static func next(ema: Float, combined: Float) -> Float {
-        guard combined.isFinite, ema.isFinite else { return ema.isFinite ? ema : seed }
+        guard combined.isFinite else { return ema.isFinite ? ema : noReading }
         let c = min(1, max(0, combined))
+        guard ema.isFinite, ema >= 0 else { return c }
         return min(1, max(0, emaAlpha * c + (1 - emaAlpha) * ema))
     }
 
-    /// "green" / "yellow" / "red", the strings `AppState.confidenceLevel` carries.
+    /// "green" / "yellow" / "red", the strings `AppState.confidenceLevel` carries. A value below zero (no reading)
+    /// is "green", the level a call starts at; the badge paints no colour for it.
     public static func level(of value: Float) -> String {
-        if value >= greenFloor { return "green" }
-        if value >= amberFloor { return "yellow" }
+        guard value.isFinite, value >= 0 else { return "green" }
+        if value >= greenFloor - slack { return "green" }
+        if value >= amberFloor - slack { return "yellow" }
         return "red"
     }
 }

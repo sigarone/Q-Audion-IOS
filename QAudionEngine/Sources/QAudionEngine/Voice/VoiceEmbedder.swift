@@ -98,18 +98,30 @@ final class OrtCamPlusEmbedder: VoiceEmbedder, @unchecked Sendable {
         guard fbank.count == VoiceEmbedderShape.frames * VoiceEmbedderShape.mel else {
             throw VoiceEmbedderError.badInputLength(fbank.count)
         }
+        guard let raw = run(features: fbank, frames: VoiceEmbedderShape.frames) else { return nil }
+        return VoiceMath.rawEmbedding(raw)
+    }
+
+    /// One model run over `frames` rows of `VoiceEmbedderShape.mel` features (row-major). Nil when the model is
+    /// closed, the input does not have that shape, or the runtime fails: never a made-up vector.
+    ///
+    /// The session is read under the lock and the run happens outside it, so runs from different threads do not
+    /// wait for each other and a `close()` during a run lets that run finish on the session it holds.
+    func run(features: [Float], frames: Int) -> [Float]? {
+        guard frames > 0, features.count == frames * VoiceEmbedderShape.mel else { return nil }
         lock.lock()
-        defer { lock.unlock() }
-        guard let session = session else { return nil }
+        let live = session
+        lock.unlock()
+        guard let session = live else { return nil }
         do {
-            let byteCount = fbank.count * MemoryLayout<Float>.size
+            let byteCount = features.count * MemoryLayout<Float>.size
             guard let data = NSMutableData(length: byteCount) else { return nil }
-            fbank.withUnsafeBytes { src in
+            features.withUnsafeBytes { src in
                 if let base = src.baseAddress {
                     memcpy(data.mutableBytes, base, byteCount)
                 }
             }
-            let shape: [NSNumber] = [1, NSNumber(value: VoiceEmbedderShape.frames), NSNumber(value: VoiceEmbedderShape.mel)]
+            let shape: [NSNumber] = [1, NSNumber(value: frames), NSNumber(value: VoiceEmbedderShape.mel)]
             let input = try ORTValue(tensorData: data, elementType: .float, shape: shape)
             let result = try session.run(
                 withInputs: [Self.inputName: input],
@@ -119,20 +131,17 @@ final class OrtCamPlusEmbedder: VoiceEmbedder, @unchecked Sendable {
             guard let output = result[Self.outputName] else { return nil }
             let out = try output.tensorData() as Data
             guard out.count == VoiceEmbedderShape.dim * MemoryLayout<Float>.size else { return nil }
-            let raw: [Float] = out.withUnsafeBytes { buffer in
+            return out.withUnsafeBytes { buffer in
                 (0..<VoiceEmbedderShape.dim).map {
                     buffer.loadUnaligned(fromByteOffset: $0 * MemoryLayout<Float>.size, as: Float.self)
                 }
             }
-            return VoiceMath.rawEmbedding(raw)
         } catch {
             // A runtime error: no window, never a made-up vector.
             return nil
         }
     }
 
-    /// Takes the run lock: a close never frees the session under a run that is still inside `embed`. Afterwards `embed`
-    /// returns nil.
     func close() {
         lock.lock()
         session = nil
@@ -142,6 +151,40 @@ final class OrtCamPlusEmbedder: VoiceEmbedder, @unchecked Sendable {
 }
 
 /// Vector helpers shared by the embedder, the scorer and the tests; pure.
+/// The speaker model of the process: one session, shared by the contact-voice engine and by the monitor of the local
+/// microphone. Each holds a lease while a call may need the model; the session is opened by the first window that
+/// is actually embedded and closed with the last lease (`SharedModel`).
+enum SpeakerModel {
+    static let assetName = "campplus_sv_voxceleb_16k"
+    static let shared = SharedModel<OrtCamPlusEmbedder>(close: { $0.close() })
+
+    /// The shared session, opened from the bundled model file if it is not open. Nil when the file is missing, its
+    /// hash is not `expectedSha256`, or the session cannot be created.
+    static func embedder(expectedSha256: String, in store: SharedModel<OrtCamPlusEmbedder> = shared) -> OrtCamPlusEmbedder? {
+        store.get {
+            guard let url = Bundle.module.url(forResource: assetName, withExtension: "onnx") else {
+                throw VoiceBundleError.missingFile(assetName)
+            }
+            return try OrtCamPlusEmbedder.load(modelURL: url, expectedSha256: expectedSha256)
+        }
+    }
+}
+
+/// `VoiceEmbedder` on the shared speaker model, opened at the first window that is embedded.
+final class SharedSpeakerEmbedder: VoiceEmbedder, @unchecked Sendable {
+    private let expectedSha256: String
+    private let provider: (String) -> VoiceEmbedder?
+
+    init(expectedSha256: String, provider: @escaping (String) -> VoiceEmbedder? = { SpeakerModel.embedder(expectedSha256: $0) }) {
+        self.expectedSha256 = expectedSha256
+        self.provider = provider
+    }
+
+    func embed(fbank: [Float]) throws -> RawEmbedding? {
+        try provider(expectedSha256)?.embed(fbank: fbank)
+    }
+}
+
 enum VoiceMath {
     /// The raw vector and its float64 Euclidean norm, or nil when a value is not finite or the norm is not above zero.
     static func rawEmbedding(_ raw: [Float]) -> RawEmbedding? {

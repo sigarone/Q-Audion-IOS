@@ -19,6 +19,16 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         MainActor.assumeIsolated {
+            // First, before anything that can take time: the VoIP push registry and its delegate, so a push that
+            // wakes the process is reported to CallKit at once (see `PushKitProvider.installEarlyRegistry`).
+            // Never while the app runs without the system call screen, and not when that cannot be known yet
+            // (a launch before the first unlock with no readable copy of the setting): `CallsGate`.
+            if CallsGate.earlyRegistryAllowed(protectedDataAvailable: application.isProtectedDataAvailable) {
+                PushKitProvider.installEarlyRegistry(
+                    reporter: CallKitProvider.shared, log: { line in RTLog.info("call", line) },
+                    carConnected: { CarPlayLink.read().connected },
+                    bootApp: { MainActor.assumeIsolated { QAudionApp.startForPushLaunch() } })
+            }
             MeshBoot.bootIdentityAndRadio()
             // CarPlay can start the app with only its own scene (the phone has no window): the root view's `onAppear`
             // never runs then, so the way into the app is wired here, before any scene exists. Nothing happens
@@ -521,10 +531,27 @@ struct QAudionApp: App {
     /// appears and the user passes the prompt.
     @MainActor
     static func startForCarPlayLaunch() {
+        startWindowless(door: .carPlay)
+    }
+
+    /// The same window-less start-up for a launch in which a VoIP push arrived and nothing has built the app state
+    /// (the system relaunched the process with no scene): without it the call the push reported could be neither
+    /// answered nor declined. Does nothing when the app state exists already.
+    @MainActor
+    static func startForPushLaunch() {
+        RTLog.info("call", VoipPushDiagnostics.pushBootLine(appState: UIApplication.shared.applicationState.rawValue))
+        startWindowless(door: .push)
+    }
+
+    @MainActor
+    private static func startWindowless(door: AppState.WindowlessDoor) {
+        // Checked first: the steps around `initialize()` (and the lock set below) are for a process in which
+        // nothing ran yet.
+        guard AppState.shared.windowlessLaunchNeedsInitialize() else { return }
         startServicesBeforeInitialize()
         AppState.shared.isAppLocked = { AppLockService.shared.isLocked }
         AppLockService.shared.lockWithoutPrompt()
-        AppState.shared.initializeForCarPlayLaunch()
+        AppState.shared.initializeForWindowlessLaunch(door: door)
         startServicesAfterInitialize()
     }
 

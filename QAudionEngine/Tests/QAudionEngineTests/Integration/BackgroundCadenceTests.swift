@@ -61,9 +61,9 @@ private final class FakeArm: @unchecked Sendable {
     }
 }
 
-/// The contact-voice check keeps running in the background but less often (10 s instead of 3 s), and the period
-/// follows the app's state at the moment it changes: going to the background does not leave foreground-rate
-/// fires behind, and coming back does not wait out the long period.
+/// A timer with one period in the foreground and a longer one in the background follows the app's state at the
+/// moment it changes: going to the background does not leave foreground-rate fires behind, and coming back does
+/// not wait out the long period.
 final class BackgroundCadenceTests: XCTestCase {
 
     private let queue = DispatchQueue(label: "test.background-cadence")
@@ -81,7 +81,7 @@ final class BackgroundCadenceTests: XCTestCase {
             backgroundSeconds: 10,
             arm: fake.arm,
             onCadence: { background, every in
-                sink.add(ContactVoiceVerifier.cadenceLine(background: background, everySeconds: every))
+                sink.add("[Voice] bg=\(background ? 1 : 0) every=\(Int(every.rounded()))")
             },
             handler: { ticks.bump() }
         )
@@ -240,79 +240,5 @@ final class BackgroundCadenceTests: XCTestCase {
         let afterCancel = ticks.value
         Thread.sleep(forTimeInterval: 0.15)
         XCTAssertEqual(ticks.value, afterCancel, "a cancelled timer must not fire again")
-    }
-
-    // MARK: - ContactVoiceVerifier
-
-    func testThePeriodsOfTheVerifier() {
-        XCTAssertEqual(ContactVoiceVerifier.scoreIntervalSeconds, 3, "foreground: unchanged")
-        XCTAssertGreaterThanOrEqual(ContactVoiceVerifier.backgroundScoreIntervalSeconds, 9)
-        XCTAssertLessThanOrEqual(ContactVoiceVerifier.backgroundScoreIntervalSeconds, 12)
-    }
-
-    private func makeVerifier(flag: AppBackgroundFlag, fake: FakeArm) -> ContactVoiceVerifier {
-        ContactVoiceVerifier(
-            backgroundFlag: flag,
-            foregroundIntervalSeconds: ContactVoiceVerifier.scoreIntervalSeconds,
-            backgroundIntervalSeconds: ContactVoiceVerifier.backgroundScoreIntervalSeconds,
-            armTimer: fake.arm
-        )
-    }
-
-    func testTheVerifierFollowsTheFlagWhileACallIsActive() {
-        let flag = AppBackgroundFlag()
-        let fake = FakeArm()
-        let verifier = makeVerifier(flag: flag, fake: fake)
-        let fg = ContactVoiceVerifier.scoreIntervalSeconds
-        let bg = ContactVoiceVerifier.backgroundScoreIntervalSeconds
-
-        XCTAssertTrue(fake.armed.isEmpty, "nothing runs without an active contact")
-        verifier.setActiveContact("alice")
-        XCTAssertEqual(fake.armed, [FakeArm.Armed(firstDelay: fg, interval: fg)])
-
-        flag.set(isInBackground: true)
-        XCTAssertEqual(fake.armed.last, FakeArm.Armed(firstDelay: bg, interval: bg))
-        flag.set(isInBackground: false)
-        XCTAssertEqual(fake.armed.last, FakeArm.Armed(firstDelay: fg, interval: fg))
-        XCTAssertEqual(fake.liveCount, 1)
-
-        // The fire reaches the scoring pass without trouble (no audio yet: it ends at once).
-        fake.fireLive()
-        verifier.deactivate()
-    }
-
-    func testTheVerifierStopsFollowingTheFlagWhenTheCallEnds() {
-        let flag = AppBackgroundFlag()
-        let fake = FakeArm()
-        let verifier = makeVerifier(flag: flag, fake: fake)
-        verifier.setActiveContact("alice")
-        verifier.deactivate()
-        XCTAssertEqual(fake.liveCount, 0)
-        let armedBefore = fake.armed.count
-        flag.set(isInBackground: true)
-        XCTAssertEqual(fake.armed.count, armedBefore, "an ended call must not be re-armed by the flag")
-    }
-
-    func testTheVerifierStartedInTheBackgroundUsesTheLongPeriodFromTheStart() {
-        let flag = AppBackgroundFlag()
-        flag.set(isInBackground: true)
-        let fake = FakeArm()
-        let verifier = makeVerifier(flag: flag, fake: fake)
-        verifier.setActiveContact("bob")
-        let bg = ContactVoiceVerifier.backgroundScoreIntervalSeconds
-        XCTAssertEqual(fake.armed, [FakeArm.Armed(firstDelay: bg, interval: bg)])
-        verifier.deactivate()
-    }
-
-    func testSwitchingContactReArmsAndLeavesOneLiveTimer() {
-        let flag = AppBackgroundFlag()
-        let fake = FakeArm()
-        let verifier = makeVerifier(flag: flag, fake: fake)
-        verifier.setActiveContact("alice")
-        verifier.setActiveContact("bob")
-        XCTAssertEqual(fake.liveCount, 1)
-        flag.set(isInBackground: true)
-        XCTAssertEqual(fake.liveCount, 1, "the first contact's timer must not be left following the flag")
-        verifier.deactivate()
     }
 }

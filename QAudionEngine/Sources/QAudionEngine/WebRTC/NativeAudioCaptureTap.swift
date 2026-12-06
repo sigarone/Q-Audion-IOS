@@ -56,6 +56,17 @@ public final class NativeAudioCaptureTap: NSObject, RTCAudioCustomProcessingDele
     /// see `RTCAudioCustomProcessingAdapter.mm`). The pre-init default is a
     /// defensive fallback only, never exercised on a real call.
     private var processingSampleRate: Double
+    /// The producer of the contact-voice check (see `VoiceTxTap`), nil while the check is off. It has its own lock, never waited for
+    /// by the audio-processing thread: when the setter holds it, the buffer is not offered to the check.
+    private let voiceLock = NSLock()
+    private var voiceTap: VoiceTxTap?
+
+    /// Installs (or, with nil, removes) the producer of the contact-voice check.
+    func setVoiceTap(_ tap: VoiceTxTap?) {
+        voiceLock.lock()
+        voiceTap = tap
+        voiceLock.unlock()
+    }
 
     /// - Parameters:
     ///   - targetSampleRate: output sample rate, matching
@@ -107,6 +118,11 @@ public final class NativeAudioCaptureTap: NSObject, RTCAudioCustomProcessingDele
                                                         converterInputFormat: &converterInputFormat,
                                                         consecutiveEmptyConversions: &consecutiveEmptyConversions,
                                                         lock: lock) else { return }
+        if voiceLock.try() {
+            let voice = voiceTap
+            voiceLock.unlock()
+            voice?.ingest(littleEndian: data)
+        }
         sink(data)
     }
 
