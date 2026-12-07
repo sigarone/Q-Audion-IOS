@@ -203,24 +203,48 @@ final class MeshRuntime: ObservableObject {
         refreshCallFacts()
     }
 
-    /// Reads the call state and the audio route on the main thread (never on the transport's queue, where reading the
-    /// route could wait on the audio system) and sends both to the transport in one piece. Run when the own call
-    /// changes, when a call of the device changes, when the route changes, and when the transport asks (the process
-    /// was suspended or Bluetooth came back, and the notifications may have been missed).
+    /// Reads the call state on the main thread and the audio route on `routeQueue` (reading the route can wait on the
+    /// audio system, so neither the main thread nor the transport's queue does it), and sends both to the transport
+    /// in one piece once the route is known. Run when the own call changes, when a call of the device changes, when
+    /// the route changes, and when the transport asks (the process was suspended or Bluetooth came back, and the
+    /// notifications may have been missed). A read that a newer one has overtaken is dropped.
     func refreshCallFacts() {
-        let facts = readCallFacts()
-        slot.existingTransport?.setCallFacts(callActive: facts.callActive, btRoute: facts.btRoute)
+        callActive = MeshCallDefinition.callActive(ownCallConnected: ownCallConnected, systemCalls: readSystemCalls())
+        routeGeneration &+= 1
+        let generation = routeGeneration
+        let read = readBluetoothRoute
+        routeExecutor { [weak self] in
+            let route = read()
+            if Thread.isMainThread {
+                MainActor.assumeIsolated { self?.applyRoute(route, generation: generation) }
+            } else {
+                Task { @MainActor in self?.applyRoute(route, generation: generation) }
+            }
+        }
     }
 
+    /// The route read of generation `generation` has arrived: it is taken unless a newer read was started.
+    private func applyRoute(_ route: Bool, generation: Int) {
+        guard generation == routeGeneration else { return }
+        btRoute = route
+        slot.existingTransport?.setCallFacts(callActive: callActive, btRoute: route)
+    }
+
+    /// The call state now and the route as last read (false until the first read arrives).
     private func readCallFacts() -> (callActive: Bool, btRoute: Bool) {
         callActive = MeshCallDefinition.callActive(ownCallConnected: ownCallConnected, systemCalls: readSystemCalls())
-        btRoute = readBluetoothRoute()
         return (callActive, btRoute)
     }
 
-    /// Where the device facts come from: the device in the app, replaced in tests. Both run on the main thread.
+    /// The queue the audio route is read on: serial, and neither the main thread nor the transport's queue.
+    nonisolated static let routeQueue = DispatchQueue(label: "com.qaudion.mesh.route", qos: .userInitiated)
+    private var routeGeneration = 0
+    private let routeExecutor: @Sendable (@escaping @Sendable () -> Void) -> Void
+
+    /// Where the device facts come from: the device in the app, replaced in tests. The calls are read on the main
+    /// thread, the route through `routeExecutor`.
     private let readSystemCalls: @MainActor () -> [MeshCallDefinition.SystemCall]
-    private let readBluetoothRoute: @MainActor () -> Bool
+    private let readBluetoothRoute: @Sendable () -> Bool
     /// Observes the calls of the device while the antenna is on; nil in a runtime built for tests, which observes
     /// nothing.
     private var systemCalls: MeshSystemCalls?
@@ -264,6 +288,7 @@ final class MeshRuntime: ObservableObject {
         systemCalls = calls
         readSystemCalls = { calls.snapshot() }
         readBluetoothRoute = { MeshAudioRoute.currentRouteUsesBluetooth() }
+        routeExecutor = { work in MeshRuntime.routeQueue.async(execute: work) }
         calls.onChange = { [weak self] in self?.refreshCallFacts() }
         observeFlagRefresh()
     }
@@ -274,12 +299,14 @@ final class MeshRuntime: ObservableObject {
     init(
         forTesting consent: MeshConsent,
         systemCalls: @escaping @MainActor () -> [MeshCallDefinition.SystemCall] = { [] },
-        bluetoothRoute: @escaping @MainActor () -> Bool = { false }
+        bluetoothRoute: @escaping @Sendable () -> Bool = { false },
+        routeExecutor: @escaping @Sendable (@escaping @Sendable () -> Void) -> Void = { $0() }
     ) {
         self.consent = consent
         slot = Self.makeSlot()
         readSystemCalls = systemCalls
         readBluetoothRoute = bluetoothRoute
+        self.routeExecutor = routeExecutor
     }
 
     /// Arms the observers of the two device facts, the calls (CallKit) and the audio route, for as long as the antenna
@@ -506,9 +533,10 @@ final class MeshRuntime: ObservableObject {
     /// run when a pairing hold ends.
     private func startRadio(_ transport: BleMeshTransport, mode: MeshAntennaMode) {
         transport.delegate = self
-        // Before start(): all of it goes through the transport's queue in order, so a radio that comes up during a call
-        // on a Bluetooth route starts paused. The facts are read here, on the main thread, and the transport asks for
-        // them again (`refreshCallFacts`) when the app wakes up or Bluetooth comes back.
+        // Before start(): all of it goes through the transport's queue in order. The call state is read here, on the main
+        // thread; the route is the one last read (the read itself is off the main thread, see `refreshCallFacts`, and
+        // follows right after start()). The transport asks for the facts again (`refreshCallFacts`) when the app wakes
+        // up or Bluetooth comes back.
         startObservingCallFacts()
         let facts = readCallFacts()
         transport.setCallFactsRequest { [weak self] in
@@ -518,6 +546,8 @@ final class MeshRuntime: ObservableObject {
         }
         transport.setCallFacts(callActive: facts.callActive, btRoute: facts.btRoute)
         transport.start(schedule: MeshRadioSchedule.backgroundIdle, mode: mode)
+        // The route is read off the main thread: the transport hears it as soon as it is known.
+        refreshCallFacts()
         MeshOutboxDrain.shared.start()
     }
 

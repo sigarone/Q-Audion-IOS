@@ -92,6 +92,8 @@ public final class TelemetryService {
     /// until the server confirms them. Mutations on MainActor only. W-RETRYAFTER: also owns
     /// the pump's pause (`Retry-After`) and the drop counter.
     private var queue = RetryBatchBuffer<Data>(capacity: 256)
+    /// When the last flush started (monotonic seconds), for the in-call cadence.
+    private var lastFlushStartedAt: TimeInterval = -Double.infinity
 
     /// Periodic flush timer. Started on first event AND on enable().
     private var flushTimer: Timer?
@@ -307,6 +309,16 @@ public final class TelemetryService {
         guard started else { return }
         if flushInFlight { return }
         if queue.isEmpty { return }
+        // During a call the periodic flush goes out every `CallUploadCadence.telemetryInCallSeconds`; a flush that
+        // was asked for by name (not the timer) is never held. The events wait in the queue meanwhile.
+        let nowForCadence: TimeInterval = Self.monotonicNow()
+        let due: Bool = CallUploadCadence.uploadDue(
+            inCall: CallActiveFlag.shared.isActive,
+            urgent: reason != "periodic",
+            secondsSinceLast: nowForCadence - lastFlushStartedAt,
+            inCallSeconds: CallUploadCadence.telemetryInCallSeconds)
+        guard due else { return }
+        lastFlushStartedAt = nowForCadence
         // W-RETRYAFTER: an uploader the server told to wait, waits. Nothing is built, sealed or
         // sent (not even the pubkey fetch) before the pause has passed; the 5 s timer just
         // finds the gate shut.

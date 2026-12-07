@@ -121,6 +121,137 @@ final class VoipPushSyncReportTests: XCTestCase {
             "voip report kind=1 ok=0 code=3 dup=1 ms=5")
         XCTAssertEqual(D.doneLine(kind: 1, ok: true, ms: 75), "voip done kind=1 ok=1 ms=75")
         XCTAssertEqual(D.lateLine(kind: 0, ms: D.lateAfterMs), "voip late kind=0 ms=2000")
+        XCTAssertEqual(D.tokenReceivedLine(length: 32, appState: 2), "voip tok new len=32 st=2")
+        XCTAssertEqual(D.tokenLostLine(appState: 0), "voip tok none st=0")
+        XCTAssertEqual(D.tokenStateLine(present: true, appState: 2, refreshStatus: 2, lowPower: false),
+                       "voip tok present=1 st=2 mode=2 low=0")
+        XCTAssertEqual(D.tokenStateLine(present: false, appState: 1, refreshStatus: 1, lowPower: true),
+                       "voip tok present=0 st=1 mode=1 low=1")
+        XCTAssertEqual(D.tokenReceivedLine(length: 32, appState: 2, hash8: "630dcd29"),
+                       "voip tok new len=32 st=2 h8=630dcd29")
+        XCTAssertEqual(D.tokenStateLine(present: true, appState: 0, refreshStatus: 2, lowPower: false, hash8: "630dcd29"),
+                       "voip tok present=1 st=0 mode=2 low=0 h8=630dcd29")
+        XCTAssertEqual(D.tokenSentLine(http: 200, hash8: "630dcd29"), "voip tok sent http=200 h8=630dcd29")
+        XCTAssertEqual(D.tokenSentLine(http: 0, hash8: "66687aad"), "voip tok sent http=0 h8=66687aad")
+        // A token that could not be digested prints the word, never an empty value.
+        XCTAssertEqual(D.tokenSentLine(http: 200, hash8: ""), "voip tok sent http=200 h8=none")
+        XCTAssertEqual(D.tokenReceivedLine(length: 32, appState: 2, hash8: ""), "voip tok new len=32 st=2 h8=none")
+        XCTAssertEqual(D.tokenStateLine(present: true, appState: 0, refreshStatus: 2, lowPower: false, hash8: ""),
+                       "voip tok present=1 st=0 mode=2 low=0 h8=none")
+    }
+
+    func testTheLaunchLinesKeepTheirShape() {
+        typealias D = VoipPushDiagnostics
+        XCTAssertEqual(D.bootLine(appState: 2), "voip boot st=2 site=3")
+        XCTAssertEqual(D.previousLine(kind: 1, ageSec: 45), "voip lost kind=1 age=45")
+        XCTAssertEqual(D.earlyLine(kind: 1, verdict: D.earlyReplaced), "voip pending kind=1 verdict=2")
+        XCTAssertEqual(D.initLine(count: 0, site: D.siteLaunch), "voip init count=0 site=3")
+    }
+
+    func testAnEarlyIncomingPushRingsTheCallThePayloadDescribes() {
+        let callId = UUID()
+        let payload = PushKitProvider.ParsedPayload(callId: callId, callerId: "c", callerName: "Marco", hasVideo: false)
+        let spec = PushKitProvider.earlyIncomingSpec(payload)
+        XCTAssertEqual(spec.uuid, callId, "the uuid the app derives from the call id")
+        XCTAssertEqual(spec.callerName, PushKitProvider.placeholderCallerName, "the name is resolved locally, later")
+        XCTAssertNil(spec.endReason, "it rings until the app decides otherwise")
+    }
+
+    /// The video flag of an early ring follows the app's own rule: video whatever the type, except while a car is
+    /// connected, where the real type is reported.
+    func testAnEarlyRingDoesNotForceVideoWhileACarIsConnected() {
+        let audio = PushKitProvider.ParsedPayload(callId: UUID(), callerId: "c", callerName: "Marco", hasVideo: false)
+        let video = PushKitProvider.ParsedPayload(callId: UUID(), callerId: "c", callerName: "Marco", hasVideo: true)
+        XCTAssertTrue(PushKitProvider.earlyIncomingSpec(audio, carConnected: false).hasVideo)
+        XCTAssertFalse(PushKitProvider.earlyIncomingSpec(audio, carConnected: true).hasVideo)
+        XCTAssertTrue(PushKitProvider.earlyIncomingSpec(video, carConnected: true).hasVideo)
+        XCTAssertTrue(PushKitProvider.earlyIncomingSpec(audio).hasVideo, "no car known: as with no car")
+    }
+
+    /// A push with no owner builds the app state, the delegate ends an early ring when its cancel push comes with
+    /// no owner, and what the user answered or declined before the handlers existed is performed after the owner
+    /// has settled the early calls. Source invariants: neither PushKit nor CallKit can be driven here.
+    func testAPushWithNoOwnerIsFollowedThrough() throws {
+        let src = try pushKitCode()
+        let callback = try slice(src, from: "didReceiveIncomingPushWith payload: PKPushPayload,", to: "fileprivate static func onMain(")
+        XCTAssertTrue(callback.contains(
+            "spec = PushKitProvider.earlyIncomingSpec(incoming, carConnected: self.carConnected?() ?? false)"))
+        XCTAssertTrue(callback.contains("earlyRings.ringReported(spec.uuid)"))
+        assertOrder(callback, "if case .cancel(let cancel) = event, earlyRings.cancelArrived(cancel.callId) {",
+                    before: "reporter.reportCallEndedNow(uuid: cancel.callId, reason: .remoteEnded)",
+                    "the early ring of a cancelled call is ended")
+        XCTAssertFalse(callback.contains("owner == nil, case .cancel"),
+                       "with an owner too: one attached while the early report was still with the system does not know the call")
+        let cancelled = try slice(src, from: "private func settleCancelled(", to: "private func requestBoot() {")
+        assertOrder(cancelled, "owner.prepare(early.event)", before: "owner.afterReport(cancelEvent, cancelSpec, early.outcome)",
+                    "the call is registered, then released by its cancel")
+        XCTAssertTrue(cancelled.contains("let cancelEvent: PushEvent = .cancel(ParsedCancelPayload(callId: uuid))"))
+        XCTAssertTrue(cancelled.contains("uuid: uuid, callerName: PushKitProvider.placeholderCallerName, hasVideo: false, endReason: .remoteEnded)"),
+                      "the spec names the held call, so the owner's cancel path releases it")
+        assertOrder(callback, "reporter.reportIncomingCallNow(", before: "if owner == nil { requestBoot() }",
+                    "the report is handed over first, then the app state is built")
+        let boot = try slice(src, from: "private func requestBoot() {", to: "func pushRegistry(")
+        XCTAssertTrue(boot.contains("guard !bootRequested, let boot = bootApp else { return }"))
+        XCTAssertTrue(boot.contains("guard let self, self.owner == nil else { return }"), "not when something built it meanwhile")
+        let settle = try slice(src, from: "func settle(_ early: EarlyPush) {", to: "private func settleCancelled(")
+        assertOrder(settle, "if earlyRings.wasCancelled(early.spec.uuid) {", before: "owner.prepare(early.event)",
+                    "a ring that was cancelled is not settled as a ring")
+
+        let callKit = try code("QAudionEngine/Sources/QAudionEngine/Integration/CallKitProvider.swift")
+        XCTAssertTrue(callKit.contains("guard onAnswerCall != nil else { hold(.answer, action) return }"))
+        XCTAssertTrue(callKit.contains("guard onEndCall != nil else { hold(.end, action) return }"))
+        XCTAssertTrue(callKit.contains("case .answer: entry.action.fail() case .end: entry.action.fulfill()"),
+                      "an answer that waited too long fails: nothing is behind it")
+
+        let app = try code("QAudionApp/AppState.swift")
+        assertOrder(app, "provider.onAnswerCall = {", before: "self.pushKit = PushKitProvider(", "handlers first")
+        assertOrder(app, "self.pushKit = PushKitProvider(", before: "(callKit as? CallKitProvider)?.replayQueuedActions()",
+                    "the owner settles the early calls, then the queued actions run")
+
+        let launch = try code("QAudionApp/QAudionApp.swift")
+        XCTAssertTrue(launch.contains(
+            "if CallsGate.earlyRegistryAllowed(protectedDataAvailable: application.isProtectedDataAvailable) {"
+                + " PushKitProvider.installEarlyRegistry("))
+        XCTAssertTrue(launch.contains("carConnected: { CarPlayLink.read().connected },"))
+        XCTAssertTrue(launch.contains("bootApp: { MainActor.assumeIsolated { QAudionApp.startForPushLaunch() } })"))
+        XCTAssertFalse(launch.contains("if !CallsGate.callKitFreeMode { PushKitProvider.installEarlyRegistry("),
+                       "the setting cannot be read before the first unlock")
+        assertOrder(launch, "guard AppState.shared.windowlessLaunchNeedsInitialize() else { return }",
+                    before: "AppLockService.shared.lockWithoutPrompt()", "an app that is already up is not locked")
+    }
+
+    func testThePushBootLine() {
+        XCTAssertEqual(VoipPushDiagnostics.pushBootLine(appState: 2), "voip boot st=2 site=4")
+        XCTAssertEqual(VoipPushDiagnostics.bootLine(appState: 2), "voip boot st=2 site=3")
+    }
+
+    func testThePushInFlightMarkSurvivesOnlyAnInterruptedPush() {
+        UserDefaults.standard.removeObject(forKey: "qa.voip.inflight")
+        XCTAssertNil(VoipPushDiagnostics.takePreviousInFlight(), "no mark, no line")
+        VoipPushDiagnostics.markPushInFlight(kind: 1)
+        let previous = VoipPushDiagnostics.takePreviousInFlight(now: Date().addingTimeInterval(30))
+        XCTAssertEqual(previous?.kind, 1)
+        XCTAssertGreaterThanOrEqual(previous?.ageSec ?? 0, 30)
+        XCTAssertNil(VoipPushDiagnostics.takePreviousInFlight(), "reported once")
+        VoipPushDiagnostics.markPushInFlight(kind: 4)
+        VoipPushDiagnostics.clearPushInFlight()
+        XCTAssertNil(VoipPushDiagnostics.takePreviousInFlight(), "a push whose report reached CallKit leaves nothing")
+    }
+
+    func testTheRegistryIsCreatedBeforeAnythingElseOfTheLaunch() throws {
+        let src = try code("QAudionApp/QAudionApp.swift")
+        let launch = try slice(src, from: "didFinishLaunchingWithOptions launchOptions:", to: "return true")
+        assertOrder(launch, "PushKitProvider.installEarlyRegistry(", before: "MeshBoot.bootIdentityAndRadio()",
+                    "the registry comes first")
+    }
+
+    func testTokenHashIsTheSha256PrefixAndTheHexFormAgrees() {
+        let token = Data((0..<32).map { UInt8($0) })
+        XCTAssertEqual(VoipPushDiagnostics.tokenHash8(token), "630dcd29")
+        let hex = token.map { String(format: "%02x", $0) }.joined()
+        XCTAssertEqual(VoipPushDiagnostics.tokenHash8(hex: hex), "630dcd29")
+        XCTAssertEqual(VoipPushDiagnostics.tokenHash8(hex: String(repeating: "0", count: 64)), "66687aad")
+        XCTAssertEqual(VoipPushDiagnostics.tokenHash8(hex: "zz"), "")
     }
 
     func testTheExtremeValuesKeepTheShape() {
@@ -240,10 +371,10 @@ final class VoipPushSyncReportTests: XCTestCase {
         XCTAssertEqual(count("completion()", in: callback), 2, "the non-VoIP guard and the CallKit completion")
         let afterGuard = try slice(callback, from: "guard type == .voIP else { completion(); return }", to: reportCall)
         XCTAssertEqual(count("completion()", in: afterGuard), 1, "only the guard's own, before the report")
-        let afterReport = try slice(callback, from: reportCall, to: "completion() }")
-        assertOrder(afterReport, "reporter.reportCallEndedNow(uuid: spec.uuid, reason: reason)",
+        let afterReport = try slice(callback, from: reportCall, to: "completion() if isEarly {")
+        assertOrder(afterReport, "reporter.reportCallEndedNow(uuid: finalSpec.uuid, reason: reason)",
                     before: "log?(VoipPushDiagnostics.doneLine(", "a cancel / placeholder is ended before completion")
-        assertOrder(afterReport, "owner.afterReport(event, spec, outcome)",
+        assertOrder(afterReport, "owner.afterReport(event, finalSpec, outcome)",
                     before: "log?(VoipPushDiagnostics.doneLine(", "the app's follow-up runs before completion")
         XCTAssertTrue(afterReport.contains("log?(VoipPushDiagnostics.reportLine("))
     }
@@ -251,7 +382,7 @@ final class VoipPushSyncReportTests: XCTestCase {
     func testEveryPushIsReportedEvenWithoutOwnerOrHandler() throws {
         let callback = try slice(try pushKitCode(), from: callbackStart, to: callbackEnd)
         XCTAssertTrue(callback.contains(
-            "let spec: ReportSpec = PushKitProvider.resolveSpec(event: event, prepared: prepared)"))
+            "var spec: ReportSpec = PushKitProvider.resolveSpec(event: event, prepared: prepared)"))
         XCTAssertEqual(count(reportCall, in: callback), 1, "one report per push, unconditional")
         XCTAssertFalse(callback.contains("guard let reporter"), "the report never depends on an optional")
     }
@@ -269,7 +400,13 @@ final class VoipPushSyncReportTests: XCTestCase {
 
     func testThereIsOneRegistryPerProcess() throws {
         let src = try pushKitCode()
-        XCTAssertEqual(count("PKPushRegistry(queue: .main)", in: src), 1)
+        XCTAssertEqual(count("PKPushRegistry(queue: .main)", in: src), 2,
+                       "the early registry and the one `init` creates when none exists")
+        let early = try slice(src, from: "public static func installEarlyRegistry(", to: "public init(reporter: VoipCallReporter,")
+        assertOrder(early, "guard sharedRegistry == nil", before: "PKPushRegistry(queue: .main)",
+                    "an existing registry is never replaced")
+        assertOrder(early, "registry.delegate = delegate registry.desiredPushTypes = [.voIP]",
+                    before: "VoipPushDiagnostics.initLine(", "delegate first, push types second")
         let initBody = try slice(src, from: "public init(reporter: VoipCallReporter,", to: "#endif")
         assertOrder(initBody, "if let registry = PushKitProvider.sharedRegistry", before: "PKPushRegistry(queue: .main)",
                     "an existing registry is reused, never replaced")

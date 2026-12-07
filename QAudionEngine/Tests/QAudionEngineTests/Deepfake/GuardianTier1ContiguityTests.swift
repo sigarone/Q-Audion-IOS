@@ -1,17 +1,9 @@
 import XCTest
 @testable import QAudionEngine
 
-/// W-GUARDIAN1CONTIG (2026-10-07) — Tier 1 (`GuardianMode`) gets every voiced chunk, contiguous, at any chunk
-/// length, builds non-overlapping 4.04 s windows, scores at most one window per 8 s of voiced audio
-/// (`minVoicedMsBetweenInferences`) with one inference in flight and no backlog, and keeps the alarm semantics
-/// (5 s of sustained red, 30 s cooldown, no score invented, silence ignored).
-///
-/// Deterministic: the scorer, the executor and the clock are injected; no model, no queue, no device. The
-/// expected numbers are worked out in the comments, not recomputed with the code under test.
-///
-/// On the previous main these could not pass: `GuardianMode` forwarded ONE chunk per 100 ms of audio to
-/// `VoiceprintAnalyzer` (600 of 6 000 chunks of 10 ms), whose window kept 50% overlap, so a 10 ms chunk stream
-/// needed ~40 s of voiced audio for the first score; the model and the clock could not be injected at all.
+/// The check of the received speech: every non-silent sample reaches a window, whole and in order; the windows are
+/// back to back and each is offered to one inference job (one in flight, no backlog); the alarm counts red windows
+/// in a row; a window without speech is not a reading; a slow run makes the stream rest.
 final class GuardianTier1ContiguityTests: XCTestCase {
 
     // MARK: - fixtures
@@ -179,12 +171,8 @@ final class GuardianTier1ContiguityTests: XCTestCase {
         XCTAssertEqual(guardian.tier1Stats.inferences, 1)
     }
 
-    /// 60 s of voiced 10 ms audio completes 14 windows (see the cadence test). The interval is 8 000 ms =
-    /// 384 000 samples; windows end every 193 800 samples, so after a scored window the next one (193 800 later)
-    /// is skipped and the one after (387 600 later, 8.075 s) is scored: windows 1, 3, 5, 7, 9, 11, 13, i.e. 7
-    /// inferences and 7 skipped. Each scored window starts at sample (k - 1) * 193 800.
-    func testInferencesAreAtLeastEightSecondsOfVoicedAudioApart() {
-        XCTAssertEqual(GuardianMode.minVoicedMsBetweenInferences, 8_000)
+    /// Every window is scored: one run per 4.04 s of non-silent audio, back to back, none skipped.
+    func testEveryWindowIsScoredBackToBack() {
         let probe = ScorerProbe()
         let guardian = makeGuardian(probe: probe)
         var g = 0
@@ -194,10 +182,10 @@ final class GuardianTier1ContiguityTests: XCTestCase {
         }
         let s = guardian.tier1Stats
         XCTAssertEqual(s.windowsReady, 14)
-        XCTAssertEqual(s.inferences, 7)
-        XCTAssertEqual(s.windowsSkipped, 7)
+        XCTAssertEqual(s.inferences, 14)
+        XCTAssertEqual(s.windowsSkipped, 0)
         XCTAssertEqual(s.windowsDropped, 0)
-        XCTAssertEqual(probe.firstSamples, [1, 3, 5, 7, 9, 11, 13].map { expected(($0 - 1) * window) })
+        XCTAssertEqual(probe.firstSamples, (0..<14).map { expected($0 * window) }, "no gap and no overlap between windows")
     }
 
     /// The first inference is still running when window 3 (the next eligible one) completes: it is dropped,
@@ -216,8 +204,8 @@ final class GuardianTier1ContiguityTests: XCTestCase {
         XCTAssertEqual(executor.maxPending, 1)
         var s = guardian.tier1Stats
         XCTAssertEqual(s.windowsReady, 3)
-        XCTAssertEqual(s.windowsSkipped, 1)
-        XCTAssertEqual(s.windowsDropped, 1)
+        XCTAssertEqual(s.windowsSkipped, 0)
+        XCTAssertEqual(s.windowsDropped, 2, "windows that complete during a run are dropped, never queued")
         XCTAssertTrue(s.inferenceInFlight)
 
         executor.runNext()
@@ -274,7 +262,7 @@ final class GuardianTier1ContiguityTests: XCTestCase {
     /// t = 6 * 8075 = 48 450). The next red, n = 8 at t = 56 525, is 8 075 ms in, >= 5 s: it closes the run and
     /// the alarm fires there. Next alert needs 30 s since that one (t >= 86 525): n = 11 is t = 80 750 (no),
     /// n = 12 is t = 88 825 (alert). So alerts at n = 8, 12, 16, 20.
-    func testSustainedRedAlarmFiresOnTheSecondRedScoreEightSecondsLaterThenCooldown() {
+    func testSustainedRedAlarmFiresOnTheSecondRedWindowInARowThenCooldown() {
         let probe = ScorerProbe()
         probe.next = 0.0
         let clock = TestClock()
@@ -299,7 +287,7 @@ final class GuardianTier1ContiguityTests: XCTestCase {
     /// inference per 8 075 ms. EMA: red at n = 7 (0.2391), yellow at 8 (0.2652), red at 9 (0.2387), yellow at 10
     /// (0.2648), and so on to n = 16 (0.2641): never two red scores in a row, no alert. If a yellow update did
     /// NOT restart the run, the run opened at n = 7 would be 16 150 ms old at n = 9 and alert there.
-    func testNonRedUpdateRestartsTheFiveSecondRun() {
+    func testAWindowThatIsNotRedRestartsTheRunOfRedWindows() {
         let probe = ScorerProbe()
         let clock = TestClock()
         let guardian = makeGuardian(probe: probe, clock: clock)
@@ -319,6 +307,399 @@ final class GuardianTier1ContiguityTests: XCTestCase {
     }
 
     // MARK: - no model, diagnostic line
+
+    // MARK: the cadence of the alarm, in windows
+
+    private func feedWindows(_ guardian: GuardianMode, _ n: Int, from g: inout Int) {
+        for _ in 0..<n {
+            guardian.processFrame(chunk(from: g, samples: window))
+            g += window
+        }
+    }
+
+    /// From a settled genuine level a stream that reads 0 fires at its 15th window (60.6 s of received speech); from
+    /// the level a call starts at, at its 8th (32.3 s). The clock does not matter: the run is counted in windows.
+    func testWorstCaseWindowsToTheAlarm() {
+        XCTAssertEqual(GuardianMode.sustainedRedWindows, 2)
+        let probe = ScorerProbe()
+        let guardian = makeGuardian(probe: probe)
+        var firstAlertAt: Int?
+        guardian.onAlert = { _, _ in if firstAlertAt == nil { firstAlertAt = probe.lengths.count } }
+        var g = 0
+        probe.next = 1.0
+        feedWindows(guardian, 200, from: &g)
+        XCTAssertEqual(guardian.getConfidenceIndex().currentScore, 1.0, accuracy: 1e-3)
+        XCTAssertNil(firstAlertAt)
+        probe.next = 0.0
+        feedWindows(guardian, 20, from: &g)
+        XCTAssertEqual(firstAlertAt, 200 + 15)
+
+        let fresh = ScorerProbe()
+        fresh.next = 0.0
+        let second = makeGuardian(probe: fresh)
+        var freshAlertAt: Int?
+        second.onAlert = { _, _ in if freshAlertAt == nil { freshAlertAt = fresh.lengths.count } }
+        var h = 0
+        feedWindows(second, 12, from: &h)
+        XCTAssertEqual(freshAlertAt, 8)
+    }
+
+    /// The speech gate: a window without enough speech is not scored and changes nothing, and it does not end a run
+    /// of red windows either (it is not a reading).
+    func testAWindowWithoutSpeechIsNotAReading() {
+        final class Script: @unchecked Sendable { var results: [GuardianMode.WindowResult] = []; var asked = 0 }
+        let script = Script()
+        let red = GuardianMode.WindowResult.scored(GuardianMode.WindowScore(alarm: 0, genuine: 0))
+        script.results = Array(repeating: red, count: 7) + [.noSpeech(speechMs: 0), .noSpeech(speechMs: 0), red]
+        let guardian = GuardianMode(
+            windowScorer: { _, _ in
+                defer { script.asked += 1 }
+                return script.results[script.asked]
+            },
+            executor: { job in job() }, nowMs: { 0 })
+        var alerts = 0
+        var relayed = 0
+        guardian.onAlert = { _, _ in alerts += 1 }
+        guardian.onScoreUpdated = { _ in relayed += 1 }
+        var g = 0
+        feedWindows(guardian, 7, from: &g)
+        let levelAfterSeven = guardian.getConfidenceIndex().currentScore
+        XCTAssertEqual(guardian.getConfidenceIndex().currentLevel, .red)
+        XCTAssertEqual(alerts, 0, "one red window is not a run")
+        feedWindows(guardian, 2, from: &g)
+        XCTAssertEqual(guardian.getConfidenceIndex().currentScore, levelAfterSeven)
+        XCTAssertEqual(guardian.tier1Stats.windowsSkipped, 2)
+        XCTAssertEqual(guardian.tier1Stats.inferences, 7)
+        XCTAssertEqual(relayed, 7)
+        XCTAssertEqual(alerts, 0)
+        feedWindows(guardian, 1, from: &g)
+        XCTAssertEqual(alerts, 1, "the second red reading completes the run across the windows without speech")
+    }
+
+    /// Both readings of one run are used: the alarm reading drives the level, the genuine reading the relayed value.
+    func testOneRunFeedsTheAlarmAndTheConfidenceValue() {
+        let guardian = GuardianMode(
+            windowScorer: { _, _ in .scored(GuardianMode.WindowScore(alarm: 0.9, genuine: 0.1)) },
+            executor: { job in job() }, nowMs: { 0 })
+        var updated: [Float] = []
+        var breakdown: [(Float, Float)] = []
+        guardian.onScoreUpdated = { updated.append($0) }
+        guardian.onScoreBreakdown = { breakdown.append(($0, $1)) }
+        var g = 0
+        feedWindows(guardian, 1, from: &g)
+        XCTAssertEqual(guardian.getConfidenceIndex().scoreHistory, [0.9])
+        let expected = GuardianMode.guardianIndex(deepfake: 0.1)
+        XCTAssertEqual(expected, (0.4 * 0.1 + 0.3) / 0.7, accuracy: 1e-6, "below the calibration floor the reading enters as it is")
+        XCTAssertEqual(updated, [expected])
+        XCTAssertEqual(breakdown.first?.0, 0.1)
+        XCTAssertEqual(breakdown.first?.1, expected)
+    }
+
+    // MARK: forced runs
+
+    private final class GateScript: @unchecked Sendable {
+        /// What the gate says of each window, in order: nil = enough speech (scored), a number = held with that
+        /// much speech.
+        var gate: [Int?] = []
+        var normal = GuardianMode.WindowScore(alarm: 0, genuine: 0)
+        var forcedScore = GuardianMode.WindowScore(alarm: 0, genuine: 0)
+        var window = 0
+        var forcedAt: [Int] = []
+        var scoredAt: [Int] = []
+
+        func score(force: Bool) -> GuardianMode.WindowResult {
+            if force {
+                forcedAt.append(window)
+                return .scored(forcedScore)
+            }
+            window += 1
+            let held = window - 1 < gate.count ? gate[window - 1] : nil
+            if let held { return .noSpeech(speechMs: held) }
+            scoredAt.append(window)
+            return .scored(normal)
+        }
+    }
+
+    private func makeGated(_ script: GateScript) -> GuardianMode {
+        GuardianMode(windowScorer: { _, force in script.score(force: force) }, executor: { job in job() }, nowMs: { 0 })
+    }
+
+    /// A stream with about 30% speech: every window stays under the gate. It is scored at every third window all
+    /// the same, and a stream that reads 0 reaches the alarm at its eighth run.
+    func testSparseSpeechIsScoredAtBoundedIntervalsAndReachesTheAlarm() {
+        XCTAssertEqual(GuardianMode.forcedAfterGatedWindows, 3)
+        XCTAssertEqual(GuardianMode.forcedSpeechMs, 4037)
+        let script = GateScript()
+        script.gate = Array(repeating: 1_200, count: 30)
+        let guardian = makeGated(script)
+        var alertAt: Int?
+        var relays: [Float] = []
+        guardian.onAlert = { _, _ in if alertAt == nil { alertAt = script.window } }
+        guardian.onScoreUpdated = { relays.append($0) }
+        var g = 0
+        feedWindows(guardian, 30, from: &g)
+        XCTAssertEqual(script.forcedAt, [3, 6, 9, 12, 15, 18, 21, 24, 27, 30], "one run per three gated windows")
+        XCTAssertEqual(guardian.tier1Stats.forcedRuns, 10)
+        XCTAssertEqual(guardian.tier1Stats.inferences, 10)
+        XCTAssertEqual(guardian.tier1Stats.windowsSkipped, 20)
+        // 0.5 * 0.9^7 = 0.239 is the first red level, the eighth run completes the run of two.
+        XCTAssertEqual(alertAt, 24)
+        XCTAssertEqual(guardian.tier1Stats.forcedIgnored, 0, "each reading is below the moving average: each counts")
+        XCTAssertEqual(relays.count, 10, "a forced reading that counts is relayed like any other")
+        XCTAssertEqual(relays.first, GuardianMode.guardianIndex(deepfake: 0))
+    }
+
+    /// The speech of the gated windows adds up: two windows that together hold a whole window of speech force a run.
+    func testAWholeWindowOfGatedSpeechForcesARun() {
+        let script = GateScript()
+        script.gate = [2_100, 2_100, 2_100, 2_100]
+        let guardian = makeGated(script)
+        var g = 0
+        feedWindows(guardian, 4, from: &g)
+        XCTAssertEqual(script.forcedAt, [2, 4])
+    }
+
+    /// Windows with no speech at all are never forced and do not count towards a forced run.
+    func testSilenceIsNeverForced() {
+        let script = GateScript()
+        script.gate = Array(repeating: 0, count: 50)
+        let guardian = makeGated(script)
+        var g = 0
+        feedWindows(guardian, 50, from: &g)
+        XCTAssertTrue(script.forcedAt.isEmpty)
+        XCTAssertEqual(guardian.tier1Stats.inferences, 0)
+        XCTAssertEqual(guardian.getConfidenceIndex().currentScore, 0.5)
+
+        let mixed = GateScript()
+        mixed.gate = [1_200, 0, 0, 1_200, 0, 1_200, 0]
+        let second = makeGated(mixed)
+        var h = 0
+        feedWindows(second, 7, from: &h)
+        XCTAssertEqual(mixed.forcedAt, [6], "the third window with speech, whatever silence lies between")
+    }
+
+    /// An ordinary run starts the count of gated windows again.
+    func testAnOrdinaryRunRestartsTheCountOfGatedSpeech() {
+        let script = GateScript()
+        script.gate = [1_200, 1_200, nil, 1_200, 1_200, nil, 1_200, 1_200, 1_200]
+        script.normal = GuardianMode.WindowScore(alarm: 1, genuine: 1)
+        let guardian = makeGated(script)
+        var g = 0
+        feedWindows(guardian, 9, from: &g)
+        XCTAssertEqual(script.scoredAt, [3, 6])
+        XCTAssertEqual(script.forcedAt, [9])
+    }
+
+    /// Ordinary windows that read red, with forced windows that read genuine in between: a forced reading that
+    /// is not worse than what the check holds is no evidence and is skipped, so the run of red windows goes on
+    /// and the alarm comes.
+    func testForcedGenuineReadingsDoNotHideARedStream() {
+        let script = GateScript()
+        // Seven red windows bring the level to red (a run of one), then three gated windows whose forced run
+        // reads fully genuine, then one more red window.
+        script.gate = Array(repeating: nil, count: 7) + [1_200, 1_200, 1_200] + [nil]
+        script.normal = GuardianMode.WindowScore(alarm: 0, genuine: 0)
+        script.forcedScore = GuardianMode.WindowScore(alarm: 1, genuine: 1)
+        let guardian = makeGated(script)
+        var alerts = 0
+        var relays = 0
+        guardian.onAlert = { _, _ in alerts += 1 }
+        guardian.onScoreUpdated = { _ in relays += 1 }
+        var g = 0
+        feedWindows(guardian, 7, from: &g)
+        let levelBefore = guardian.getConfidenceIndex().currentScore
+        let historyBefore = guardian.getConfidenceIndex().scoreHistory
+        XCTAssertEqual(guardian.getConfidenceIndex().currentLevel, .red)
+        XCTAssertEqual(alerts, 0)
+
+        feedWindows(guardian, 3, from: &g)
+        XCTAssertEqual(script.forcedAt, [10])
+        XCTAssertEqual(guardian.tier1Stats.forcedIgnored, 1)
+        XCTAssertEqual(guardian.getConfidenceIndex().currentScore, levelBefore)
+        XCTAssertEqual(guardian.getConfidenceIndex().scoreHistory, historyBefore)
+        XCTAssertEqual(relays, 7, "nothing is relayed for it")
+        XCTAssertEqual(alerts, 0)
+
+        feedWindows(guardian, 1, from: &g)
+        XCTAssertEqual(alerts, 1, "the run of red windows went on across the skipped reading")
+    }
+
+    /// One ordinary window reads red by mistake, then the caller speaks little and every run is a forced one that
+    /// reads genuine: none of them is worse than what the check holds, so nothing is relayed again, the one low
+    /// value is not repeated and no alarm comes. The next ordinary genuine window lets the caller recover.
+    func testAFalseRedFollowedBySparseGenuineSpeechNeitherAlarmsNorRepeatsTheLowValue() {
+        let script = GateScript()
+        script.gate = [nil] + Array(repeating: 1_200, count: 9) + [nil]
+        script.normal = GuardianMode.WindowScore(alarm: 0, genuine: 0)
+        script.forcedScore = GuardianMode.WindowScore(alarm: 1, genuine: 1)
+        let guardian = makeGated(script)
+        var alerts = 0
+        var relays: [Float] = []
+        guardian.onAlert = { _, _ in alerts += 1 }
+        guardian.onScoreUpdated = { relays.append($0) }
+        var g = 0
+        feedWindows(guardian, 1, from: &g)
+        XCTAssertEqual(relays, [GuardianMode.guardianIndex(deepfake: 0)])
+        let afterTheFalseRed = guardian.getConfidenceIndex().currentScore
+        XCTAssertEqual(afterTheFalseRed, 0.45, accuracy: 1e-6)
+
+        feedWindows(guardian, 9, from: &g)
+        XCTAssertEqual(script.forcedAt, [4, 7, 10], "three forced runs")
+        XCTAssertEqual(guardian.tier1Stats.forcedIgnored, 3)
+        XCTAssertEqual(relays.count, 1, "the low value is not relayed again")
+        XCTAssertEqual(guardian.getConfidenceIndex().currentScore, afterTheFalseRed)
+        XCTAssertEqual(alerts, 0)
+
+        script.normal = GuardianMode.WindowScore(alarm: 1, genuine: 1)
+        feedWindows(guardian, 1, from: &g)
+        XCTAssertEqual(relays.count, 2)
+        XCTAssertEqual(relays.last, 1)
+        XCTAssertGreaterThan(guardian.getConfidenceIndex().currentScore, afterTheFalseRed, "an ordinary reading lets the level recover")
+        XCTAssertEqual(alerts, 0)
+    }
+
+    /// A forced reading is no new evidence only when it is above both moving averages; lower or equal on either
+    /// counts, and so does the first reading of a call.
+    func testWhenAForcedReadingIsNewEvidence() {
+        let none = GuardianDisplayConfidence.noReading
+        XCTAssertTrue(GuardianMode.forcedCounts(alarm: 1, combined: 1, alarmAverage: 0.5, relayedAverage: none), "the first reading of a call")
+        XCTAssertFalse(GuardianMode.forcedCounts(alarm: 0.9, combined: 0.99, alarmAverage: 0.5, relayedAverage: 0.98), "better on both")
+        XCTAssertTrue(GuardianMode.forcedCounts(alarm: 0.5, combined: 0.99, alarmAverage: 0.5, relayedAverage: 0.98), "equal counts")
+        XCTAssertTrue(GuardianMode.forcedCounts(alarm: 0.9, combined: 0.98, alarmAverage: 0.5, relayedAverage: 0.98), "equal counts")
+        XCTAssertTrue(GuardianMode.forcedCounts(alarm: 0.49, combined: 0.99, alarmAverage: 0.5, relayedAverage: 0.98))
+        XCTAssertTrue(GuardianMode.forcedCounts(alarm: 0.9, combined: 0.5, alarmAverage: 0.5, relayedAverage: 0.98))
+    }
+
+    /// A sparse stream whose forced readings are all the same low value, equal to what was relayed before: every
+    /// one of them counts (equal is not better), and the alarm comes within the bound of eight runs.
+    func testASparseStreamThatKeepsReadingTheSameLowValueReachesTheAlarm() {
+        let script = GateScript()
+        script.gate = Array(repeating: 1_300, count: 30)
+        // The alarm reading sits exactly on the average it has reached; the confidence value never changes.
+        script.forcedScore = GuardianMode.WindowScore(alarm: 0, genuine: 0.05)
+        let guardian = makeGated(script)
+        var alertAt: Int?
+        var relays: [Float] = []
+        guardian.onAlert = { _, _ in if alertAt == nil { alertAt = script.window } }
+        guardian.onScoreUpdated = { relays.append($0) }
+        var g = 0
+        feedWindows(guardian, 30, from: &g)
+        XCTAssertEqual(guardian.tier1Stats.forcedRuns, 10)
+        XCTAssertEqual(guardian.tier1Stats.forcedIgnored, 0, "equal is not better: none is dropped")
+        XCTAssertEqual(Set(relays).count, 1, "the same value every time")
+        XCTAssertEqual(relays.count, 10)
+        XCTAssertEqual(alertAt, 24, "the eighth run, 24 windows of 4.04 s")
+    }
+
+    /// A run that ends after its call ended touches nothing: not the moving average, not the suspicious flag.
+    func testARunOfAnEndedCallDoesNotSetTheSuspiciousFlag() {
+        let pressure = ThermalPressureFlag(
+            config: .standard, clock: { 0 }, cpuMeter: { nil }, thermalReader: { 0 }, emit: { _ in })
+        let governor = BackgroundCpuGovernor(flag: AppBackgroundFlag(), pressure: pressure)
+        let executor = ManualExecutor()
+        let guardian = GuardianMode(
+            scorer: { _ in 0.0 },
+            executor: { job in executor.submit(job) }, nowMs: { 0 }, governor: governor)
+        var relayed = 0
+        guardian.onScoreUpdated = { _ in relayed += 1 }
+        var g = 0
+        feedWindows(guardian, 1, from: &g)
+        XCTAssertEqual(executor.jobs.count, 1)
+        guardian.endCall()
+        while !executor.jobs.isEmpty { executor.runNext() }
+        XCTAssertFalse(pressure.isEscalated, "the run belonged to the call that is over")
+        XCTAssertEqual(relayed, 0)
+        XCTAssertTrue(guardian.getConfidenceIndex().scoreHistory.isEmpty)
+
+        // The same reading in a live call does set it, and the end of that call clears it.
+        guardian.beginCall()
+        while !executor.jobs.isEmpty { executor.runNext() }
+        feedWindows(guardian, 1, from: &g)
+        while !executor.jobs.isEmpty { executor.runNext() }
+        XCTAssertTrue(pressure.isEscalated)
+        guardian.endCall()
+        XCTAssertFalse(pressure.isEscalated)
+    }
+
+    /// A new call starts clean, and a run that was in flight when the call ended leaves no trace in the next one.
+    func testBeginCallStartsCleanAndALateResultIsDiscarded() {
+        let probe = ScorerProbe()
+        probe.next = 0.0
+        let executor = ManualExecutor()
+        let guardian = makeGuardian(probe: probe, executor: executor)
+        var relayed = 0
+        guardian.onScoreUpdated = { _ in relayed += 1 }
+        var g = 0
+        feedWindows(guardian, 1, from: &g)
+        guardian.processFrame(chunk(from: g, samples: 4800))
+        XCTAssertEqual(executor.jobs.count, 1)
+        XCTAssertEqual(guardian.tier1Stats.pendingSamples, 4800)
+        guardian.endCall()
+        XCTAssertEqual(guardian.tier1Stats.pendingSamples, 0, "no audio of the call is kept")
+        while !executor.jobs.isEmpty { executor.runNext() }
+        XCTAssertEqual(relayed, 0)
+        XCTAssertTrue(guardian.getConfidenceIndex().scoreHistory.isEmpty)
+        XCTAssertEqual(guardian.getConfidenceIndex().currentScore, 0.5)
+        XCTAssertFalse(guardian.tier1Stats.inferenceInFlight)
+
+        guardian.beginCall()
+        while !executor.jobs.isEmpty { executor.runNext() }
+        feedWindows(guardian, 1, from: &g)
+        while !executor.jobs.isEmpty { executor.runNext() }
+        XCTAssertEqual(relayed, 1)
+        XCTAssertEqual(guardian.getConfidenceIndex().scoreHistory.count, 1)
+    }
+
+    // MARK: the duty gate
+
+    func testTheDutyGateRestsThreeTimesTheLengthOfARunAndAtMostTheLongestGap() {
+        var gate = InferenceDutyGate()
+        XCTAssertTrue(gate.allows(nowNs: 0))
+        gate.finished(nowNs: 1_000_000_000, tookNs: 300_000_000)
+        XCTAssertFalse(gate.allows(nowNs: 1_899_999_999))
+        XCTAssertTrue(gate.allows(nowNs: 1_900_000_000))
+        gate.finished(nowNs: 50_000_000_000, tookNs: 13_000_000_000)
+        XCTAssertFalse(gate.allows(nowNs: 79_999_999_999))
+        XCTAssertTrue(gate.allows(nowNs: 80_000_000_000), "never longer than the largest gap between two runs")
+        XCTAssertEqual(InferenceDutyGate.maxRestNs, 30_000_000_000)
+        gate.finished(nowNs: 500_000_000_000, tookNs: 1_000_000_000)
+        XCTAssertTrue(gate.allows(nowNs: 100_000_000_000), "a clock that went far back is not trusted")
+    }
+
+    /// A slow run keeps the next windows out until its rest is over; an ordinary run never does.
+    func testASlowRunMakesTheStreamRest() {
+        final class Uptime: @unchecked Sendable { var ns: UInt64 = 0; var cost: UInt64 = 0 }
+        let uptime = Uptime()
+        let probe = ScorerProbe()
+        let guardian = GuardianMode(
+            scorer: { w in
+                probe.lengths.append(w.count)
+                uptime.ns += uptime.cost
+                return 0.97
+            },
+            executor: { job in job() }, nowMs: { 0 }, uptimeNs: { uptime.ns })
+        var g = 0
+        uptime.cost = 300_000_000                     // an ordinary run: 0.9 s of rest, under one window
+        for _ in 0..<3 {
+            feedWindows(guardian, 1, from: &g)
+            uptime.ns += 4_037_500_000 - uptime.cost
+        }
+        XCTAssertEqual(probe.lengths.count, 3)
+        XCTAssertEqual(guardian.tier1Stats.windowsDropped, 0)
+        uptime.cost = 13_000_000_000                  // a run that took 13 s: 30 s of rest
+        feedWindows(guardian, 1, from: &g)
+        XCTAssertEqual(probe.lengths.count, 4)
+        uptime.cost = 300_000_000
+        for _ in 0..<7 {                              // 7 windows, 28.3 s: all inside the rest
+            uptime.ns += 4_037_500_000
+            feedWindows(guardian, 1, from: &g)
+        }
+        XCTAssertEqual(probe.lengths.count, 4)
+        XCTAssertEqual(guardian.tier1Stats.windowsDropped, 7)
+        uptime.ns += 4_037_500_000                    // 32.3 s after the slow run ended
+        feedWindows(guardian, 1, from: &g)
+        XCTAssertEqual(probe.lengths.count, 5)
+    }
 
     /// Without a model (always on the Simulator) the scorer can never score: `processFrame` does no per-chunk
     /// work at all, no VAD, no copy, no hand-off, as before W-GUARDIAN1CONTIG.

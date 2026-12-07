@@ -147,6 +147,8 @@ struct VoiceStatsTrack {
     static let tickRate = 96_000
 
     var intervals: [VoiceStatsInterval] = []
+    /// Decided frames of the local signal (speech present or not), in time order. Empty: no chunk is judged by them.
+    var txFrames: [VoiceTxFrame] = []
     private let widenNs: Int64
     private let postNs: Int64
     private let preFloorNs: Int64
@@ -223,9 +225,25 @@ struct VoiceStatsTrack {
         }
         let q0 = t0 - pre
         var excluded = false
-        for i in overlapping(q0, e, widen: 0) where intervals[i].known && intervals[i].txActive {
-            excluded = true
-            break
+        if txFrames.isEmpty {
+            for i in overlapping(q0, e, widen: 0) where intervals[i].known && intervals[i].txActive {
+                excluded = true
+                break
+            }
+        } else {
+            // A decided frame judges the stretch that it covers; the stretches that no decided frame covers keep the rule of the
+            // intervals.
+            let scan = VoiceTxCoverage.scan(frames: txFrames, from: q0, to: e)
+            if scan.activeHit {
+                excluded = true
+            } else {
+                for gap in scan.gaps where !excluded {
+                    for i in overlapping(gap.startNs, gap.endNs, widen: 0) where intervals[i].known && intervals[i].txActive {
+                        excluded = true
+                        break
+                    }
+                }
+            }
         }
         if !covered(max(q0, mediaStart), e, requireKnown: true) {
             unknown = true

@@ -20,6 +20,7 @@ public final class QAudionPeerConnectionFactory: @unchecked Sendable {
     private var _factory: RTCPeerConnectionFactory?
     private var _audioProcessingModule: RTCDefaultAudioProcessingModule?
     private var callbackLogger: RTCCallbackLogger?
+    private var warningLogger: RTCCallbackLogger?
 
     /// W-AUNITTRACE (2026-09-10) — fires for the native AudioDeviceIOS
     /// lifecycle events this session's live tests need to actually SEE:
@@ -331,6 +332,18 @@ public final class QAudionPeerConnectionFactory: @unchecked Sendable {
             self?.handleNativeLogLine(message)
         }
         callbackLogger = logger
+        // On the pinned library revision the level set above no longer governs what the library writes to
+        // stderr: its write path reads a configuration that is fixed at first use (INFO), not the value this
+        // setter updates. The stdout/stderr tee therefore drops the library's direct stderr copies by shape
+        // (`NativeLogLines.isDirectCopy`), and this second sink, filtered by the library at warning severity,
+        // prints the warnings and errors again behind a mark the tee recognises. They then take the usual path
+        // into the log (scrub, redaction, rate limit), in their usual shape; INFO lines never do.
+        let warnings = RTCCallbackLogger()
+        warnings.severity = .warning
+        warnings.start { message in
+            if let line = NativeLogLines.marked(message) { print(line) }
+        }
+        warningLogger = warnings
     }
 
     /// Runs on whichever thread WebRTC logs from (the callback's own

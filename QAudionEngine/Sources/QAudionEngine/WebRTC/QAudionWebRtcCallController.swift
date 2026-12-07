@@ -89,7 +89,7 @@ public final class QAudionWebRtcCallController: NSObject, QAudionPeerConnection.
     /// Int16 mono 48 kHz chunk of the REMOTE peer's decoded native-SRTP
     /// audio. `CallService` wires this to
     /// `QAudionCallIntegration.feedNativeAudioSrtpRxPcm(_:)`, which reuses
-    /// the exact same Guardian/VoiceAnalysis/ContactVoiceVerifier
+    /// the exact same Guardian/VoiceAnalysis
     /// consumer chain the sealed-DataChannel decode
     /// path already feeds — see `NativeAudioPcmTap`'s doc for why this
     /// exists. May be invoked from WebRTC's own audio callback thread;
@@ -1205,6 +1205,12 @@ public final class QAudionWebRtcCallController: NSObject, QAudionPeerConnection.
             }
             snapshot.videoBytesSent = videoTxBytesTotal
             snapshot.videoBytesReceived = videoRxBytesTotal
+            // Video is flowing on a call that did not start the video statistics poll: start it (the timer lives
+            // on the main run loop; starting twice is a no-op).
+            if VideoStatsPolicy.wanted(
+                hasLocalVideoTrack: false, videoTxBytes: videoTxBytesTotal, videoRxBytes: videoRxBytesTotal) {
+                DispatchQueue.main.async { [weak self] in self?.startVideoStatsTelemetry() }
+            }
             snapshot.iceConnectionState = Self.iceStateName(self.lastIceConnectionState)
             snapshot.outboundPacketsSent = wireTxPackets
             snapshot.outboundBytesSent = wireTxBytes
@@ -1808,7 +1814,10 @@ public final class QAudionWebRtcCallController: NSObject, QAudionPeerConnection.
         })
         // The tap is attached only while the check will run for this call (the owner setting and the availability): otherwise every
         // buffer would be copied for nothing.
-        if VoiceProcess.shared.ownerOn { pc.setVoiceRxTap(session.rxTap) }
+        if VoiceProcess.shared.ownerOn {
+            pc.setVoiceRxTap(session.rxTap)
+            pc.setVoiceTxTap(session.txTap)
+        }
         session.mediaStart(held: held)
         return true
     }
@@ -1860,6 +1869,7 @@ public final class QAudionWebRtcCallController: NSObject, QAudionPeerConnection.
     private func voiceEndCall() {
         guard let session = voiceLatch.detach() else { return }
         peerConnection?.setVoiceRxTap(nil)
+        peerConnection?.setVoiceTxTap(nil)
         session.callEnded()
     }
 
@@ -1871,7 +1881,10 @@ public final class QAudionWebRtcCallController: NSObject, QAudionPeerConnection.
         didSet {
             guard let pc = peerConnection, pc !== oldValue else { return }
             voiceConnectionReady?()
-            if let voice = voiceLatch.currentSession, VoiceProcess.shared.ownerOn { pc.setVoiceRxTap(voice.rxTap) }
+            if let voice = voiceLatch.currentSession, VoiceProcess.shared.ownerOn {
+                pc.setVoiceRxTap(voice.rxTap)
+                pc.setVoiceTxTap(voice.txTap)
+            }
             cryptorAttachQueue.async { [weak self] in
                 guard let self, self.peerConnection === pc else { return }
                 pc.setNativeAudioSrtpMuted(self.nativeSenderMuted, source: "pcinit")
@@ -5735,8 +5748,13 @@ public final class QAudionWebRtcCallController: NSObject, QAudionPeerConnection.
         switch s {
         case .connected, .completed:
             state = .connected
-            // Start outbound/inbound video RTP telemetry once media can flow.
-            startVideoStatsTelemetry()
+            // The video statistics poll runs only for a call that has video: on an audio-only call there is
+            // nothing to read, and the report is not free. A video upgrade starts it from its own path, and
+            // `pollMediaRttOnce` starts it if video bytes ever flow without one.
+            if VideoStatsPolicy.wanted(
+                hasLocalVideoTrack: peerConnection?.hasLocalVideoTrack() ?? false, videoTxBytes: -1, videoRxBytes: -1) {
+                startVideoStatsTelemetry()
+            }
             resolveAndApplyRouteTier()
             // D6 — (re-)arm the P2P-probe watcher on every CONNECTED/COMPLETED
             // entry, same trigger point as startVideoStatsTelemetry() above.
@@ -6470,7 +6488,7 @@ public final class QAudionWebRtcCallController: NSObject, QAudionPeerConnection.
         }
         let attached = pc.attachAudioReceiverCryptor(receiver) { [weak self] pcm in
             // PCM-TAP PARITY — see NativeAudioPcmTap's own doc. Feeds the
-            // SAME Guardian/VoiceAnalysis/ContactVoiceVerifier
+            // SAME Guardian/VoiceAnalysis
             // consumers the sealed-DataChannel decode
             // path already feeds; `processIncomingAudio` never runs on an
             // audio-srtp call (the peer sends real RTP, not sealed frames),

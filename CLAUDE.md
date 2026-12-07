@@ -182,6 +182,15 @@ handles. Limits: builds up to 1.0.1181 still print; the callback still receives 
 (`handleNativeLogLine` only pattern-matches, it must never store `message`); the app links a single WebRTC binary; rebuilding WebRTC without the two prints is the
 complete fix, and `KeyMaterialScrubber` stays as defence in depth.
 
+**On the pinned WebRTC revision the stderr level above is not enough by itself.** The library's write path reads
+`LoggingConfig::debug_severity()` (fixed at first use, default INFO, `rtc_base/logging.cc` and `logging.h`), while
+`RTCSetMinDebugLogLevel` only updates the older `g_dbg_sev`; so INFO lines still reach stderr. The tee therefore
+drops every line of the library's stderr shape (`NativeLogLines.isDirectCopy`, before any redaction work), and a
+second `RTCCallbackLogger` at `.warning` prints the warnings and errors again behind `NativeLogLines.forwardMark`,
+which the tee removes. The ring holds the library's warnings and errors in their usual shape and none of its INFO
+lines. The complete fix is in the library build: make `LogMessage::LogToDebug` set the configuration's debug
+severity as well; the two rules stay as the guard for a binary without it.
+
 **W-VPIOOBS / W-VPIOWD / W-BYPASSDUCK (branch `fix/vpio-observability-suppressor`) -- VP-IO
 tap latency, watchdog generation, bypass echo ducker.** Why: on the test iPhone Apple's
 Voice-Processing I/O never delivers a tap buffer inside the W-AEC-FIX window (71/71 built-in-mic calls in bypass,

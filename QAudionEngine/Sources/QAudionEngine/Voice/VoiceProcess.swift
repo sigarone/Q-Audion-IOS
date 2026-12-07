@@ -9,6 +9,28 @@ struct VoicePrepared {
     var model: VoiceModelStatus
     /// Gives back what the call took from the process (its speech model session). Called once, when the call is over.
     var release: () -> Void = {}
+    /// A second speech-model session for the local signal, taken on first use (nil: none can be had). Given back by `release`.
+    var makeTxVad: () -> TimedVadModel? = { nil }
+}
+
+/// Holds the speech-model session that a call took for its local signal, so that `release` can give it back.
+final class VoiceTxRunnerBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var runner: SileroVadRunner?
+
+    func store(_ r: SileroVadRunner) {
+        lock.lock()
+        runner = r
+        lock.unlock()
+    }
+
+    func take() -> SileroVadRunner? {
+        lock.lock()
+        defer { lock.unlock() }
+        let r = runner
+        runner = nil
+        return r
+    }
 }
 
 /// A call whose result must not be written: the voice was wiped, or the contact was deleted, after the call began.
@@ -295,14 +317,19 @@ final class VoiceProcess: @unchecked Sendable {
 
 /// The reporting of the other models of the process, from where they run.
 enum VoiceBusy {
-    /// Runs `work`, and reports its time to the budget when the check is on.
+    /// Runs `work`, and reports its time to the budget when the check is on. The time of the microphone monitor
+    /// ("owner") also goes to the per-call work counters; the received-speech check reports its own.
     @discardableResult
     static func measure<T>(_ who: String, _ work: () -> T) -> T {
-        guard VoiceFeature.isEnabled else { return work() }
+        guard VoiceFeature.isEnabled else { return metered(who, work) }
         let started = VoiceClock.nowNs()
-        let result = work()
+        let result = metered(who, work)
         VoiceProcess.shared.reportBusy(who: who, startNs: started, endNs: VoiceClock.nowNs())
         return result
+    }
+
+    private static func metered<T>(_ who: String, _ work: () -> T) -> T {
+        who == "owner" ? CallWorkMeter.shared.measure(.owner, work) : work()
     }
 }
 
@@ -345,8 +372,6 @@ final class VoiceSystemServices: VoiceServices, @unchecked Sendable {
     private var bundle: VoiceBundle?
     private var cohort: VoiceCohort?
     private var vadPool: [SileroVadRunner] = []
-    private var embedder: OrtCamPlusEmbedder?
-    private var embedderTried = false
     private var users = 0
     private var store: VoiceTemplateStore?
     private var storeAccount: String?
@@ -386,6 +411,8 @@ final class VoiceSystemServices: VoiceServices, @unchecked Sendable {
             // the one before is still finishing): taken from the pool, or made, and given back when the call is over.
             let runner: SileroVadRunner
             if let pooled = vadPool.popLast() {
+                // A runner from the pool carries the recurrent state of the stream it served last.
+                pooled.reset()
                 runner = pooled
             } else {
                 runner = try SileroVadRunner(modelURL: b.vadModelURL)
@@ -393,21 +420,46 @@ final class VoiceSystemServices: VoiceServices, @unchecked Sendable {
             if budgetValue == nil {
                 budgetValue = VoiceCpuBudget(cpu: b.engine.cpu)
             }
-            if !embedderTried {
-                embedderTried = true
-                if let url = Bundle.module.url(forResource: "campplus_sv_voxceleb_16k", withExtension: "onnx") {
-                    embedder = try? OrtCamPlusEmbedder.load(modelURL: url, expectedSha256: b.scoring.model.embedderSha256)
-                }
-            }
+            // The speaker model is shared with the rest of the process and opened by the first window that is
+            // embedded: a call that never embeds (a tier that only observes) never loads it. This process holds
+            // one lease while any call uses the engine.
+            let modelPresent = Bundle.module.url(forResource: SpeakerModel.assetName, withExtension: "onnx") != nil
+            if users == 0 { SpeakerModel.shared.retain() }
             users += 1
             let config = VoiceEngineConfig(bundle: b, cohort: c)
             var adapter: VoiceWindowEmbedder?
-            if let model = embedder {
-                adapter = CamPlusWindowEmbedder(fbank: VoiceFbank(tables: b.tables, constants: b.constants.fbank), model: model)
+            if modelPresent {
+                adapter = CamPlusWindowEmbedder(
+                    fbank: VoiceFbank(tables: b.tables, constants: b.constants.fbank),
+                    model: SharedSpeakerEmbedder(expectedSha256: b.scoring.model.embedderSha256))
             }
-            return VoicePrepared(
+            let txBox = VoiceTxRunnerBox()
+            let vadURL = b.vadModelURL
+            var prepared = VoicePrepared(
                 config: config, vad: TimedSileroVad(runner), embedder: adapter, model: adapter == nil ? .fail : .ok,
-                release: { [weak self] in self?.giveBack(runner) })
+                release: { [weak self] in
+                    self?.giveBack(runner)
+                    if let extra = txBox.take() { self?.giveBack(extra) }
+                })
+            prepared.makeTxVad = { [weak self] in
+                guard let self else { return nil }
+                self.lock.lock()
+                let pooled = self.vadPool.popLast()
+                self.lock.unlock()
+                let extra: SileroVadRunner
+                if let pooled {
+                    // A runner from the pool carries the recurrent state of the stream it served last.
+                    pooled.reset()
+                    extra = pooled
+                } else if let made = try? SileroVadRunner(modelURL: vadURL) {
+                    extra = made
+                } else {
+                    return nil
+                }
+                txBox.store(extra)
+                return TimedSileroVad(extra)
+            }
+            return prepared
         } catch {
             return nil
         }
@@ -422,12 +474,12 @@ final class VoiceSystemServices: VoiceServices, @unchecked Sendable {
     func callFinished() {
         lock.lock()
         defer { lock.unlock() }
+        let hadUser = users > 0
         users = max(0, users - 1)
         if users == 0 {
-            // No call uses the models: they are not kept in memory between calls.
-            embedder?.close()
-            embedder = nil
-            embedderTried = false
+            // No call uses the models: they are not kept in memory between calls. The lease on the speaker model
+            // is given back only if this process took one.
+            if hadUser { SpeakerModel.shared.release() }
             vadPool.removeAll()
         }
     }

@@ -1,5 +1,6 @@
 import XCTest
 @testable import QAudionApp
+import QAudionEngine
 
 /// W-CONFNEUTRAL (2026-10-07) — no confidence reading is painted neutral, never red or amber.
 ///
@@ -26,16 +27,33 @@ final class ConfidenceToneTests: XCTestCase {
         XCTAssertEqual(ConfidenceThresholds.category(of: -1), 2)
     }
 
-    /// Real readings keep the existing bands (verified >= 0.70, caution >= 0.25, high risk below), edges
+    /// Real readings have the levels of the badge (verified from 0.9714, caution from 0.5, high risk below), edges
     /// included; 0 is a real reading (high risk), only a negative value is "no reading".
-    func testRealReadingsKeepTheirBands() {
+    func testRealReadingsHaveTheLevelsOfTheBadge() {
+        XCTAssertEqual(ConfidenceThresholds.verified, Double(GuardianDisplayConfidence.greenFloor))
+        XCTAssertEqual(ConfidenceThresholds.caution, Double(GuardianDisplayConfidence.amberFloor))
+        XCTAssertEqual(ConfidenceThresholds.verified, 0.68 / 0.7, accuracy: 1e-6)
+        XCTAssertEqual(ConfidenceThresholds.caution, 0.5, accuracy: 1e-6)
         XCTAssertEqual(ConfidenceThresholds.tone(of: 1.0), .verified)
-        XCTAssertEqual(ConfidenceThresholds.tone(of: 0.70), .verified)
-        XCTAssertEqual(ConfidenceThresholds.tone(of: 0.6999), .caution)
-        XCTAssertEqual(ConfidenceThresholds.tone(of: 0.25), .caution)
-        XCTAssertEqual(ConfidenceThresholds.tone(of: 0.2499), .highRisk)
+        XCTAssertEqual(ConfidenceThresholds.tone(of: ConfidenceThresholds.verified), .verified)
+        XCTAssertEqual(ConfidenceThresholds.tone(of: 0.96), .caution)
+        XCTAssertEqual(ConfidenceThresholds.tone(of: 0.70), .caution, "under the index of a genuine reading")
+        XCTAssertEqual(ConfidenceThresholds.tone(of: 0.5), .caution)
+        XCTAssertEqual(ConfidenceThresholds.tone(of: 0.499), .highRisk)
+        XCTAssertEqual(ConfidenceThresholds.tone(of: 0.3 / 0.7), .highRisk, "the index of a fully synthetic reading")
         XCTAssertEqual(ConfidenceThresholds.tone(of: 0.0), .highRisk)
         XCTAssertEqual(ConfidenceThresholds.tone(of: 1.5), .verified)
+    }
+
+    /// Whatever the value, a view that goes through these levels shows what the badge shows.
+    func testEveryViewAgreesWithTheBadge() {
+        var value: Double = 0
+        while value <= 1.0 {
+            let badge: String = GuardianDisplayConfidence.level(of: Float(value))
+            let expected: ConfidenceThresholds.Tone = badge == "green" ? .verified : (badge == "yellow" ? .caution : .highRisk)
+            XCTAssertEqual(ConfidenceThresholds.tone(of: value), expected, "value=\(value)")
+            value += 0.0005
+        }
     }
 
     /// "Autenticità": `VoiceAnalysisResult.confidence` is 0 only when no frame of the averaged second was voiced
@@ -44,7 +62,7 @@ final class ConfidenceToneTests: XCTestCase {
         XCTAssertEqual(ConfidenceThresholds.tone(of: InCallScreen.authenticityReading(0)), .noReading)
         XCTAssertEqual(ConfidenceThresholds.tone(of: InCallScreen.authenticityReading(.nan)), .noReading)
         XCTAssertEqual(InCallScreen.authenticityReading(0.85), Double(Float(0.85)))
-        XCTAssertEqual(ConfidenceThresholds.tone(of: InCallScreen.authenticityReading(0.85)), .verified)
-        XCTAssertEqual(ConfidenceThresholds.tone(of: InCallScreen.authenticityReading(0.5)), .caution)
+        XCTAssertEqual(ConfidenceThresholds.tone(of: InCallScreen.authenticityReading(0.99)), .verified)
+        XCTAssertEqual(ConfidenceThresholds.tone(of: InCallScreen.authenticityReading(0.85)), .caution)
     }
 }

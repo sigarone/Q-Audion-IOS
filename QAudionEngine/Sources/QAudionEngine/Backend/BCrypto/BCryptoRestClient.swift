@@ -178,6 +178,10 @@ public final class BCryptoRestClient {
         // delegate — identical system-default chain validation to what
         // `.shared` was already doing.
         let sessionConfig = URLSessionConfiguration.default
+        // No response cache: nothing this client fetches is meant to be answered from a stored copy, and no
+        // response of the service is written to the cache file on disk.
+        sessionConfig.urlCache = nil
+        sessionConfig.requestCachePolicy = .reloadIgnoringLocalCacheData
         // IOS-E2 leg (2) — bounded request timeout, the fail-fast substitute
         // for OkHttp's HTTP/2 `pingInterval(10s)` (no equivalent knob exists
         // on `URLSessionConfiguration`). Default is 60 s; this is the number

@@ -147,6 +147,8 @@ public final class OwnerContinuityMonitor: @unchecked Sendable {
     private var lastNotified: State?
     /// The learning of the current call (queue-confined). `sessionPrepared` is false from `start()` until the first
     /// window has asked the learner for the template of the account.
+    /// Thins the window processing while the device is under thermal pressure. Replaced by tests.
+    internal var thermalGate = ThermalThinGate()
     private var sessionPrepared = false
     private var learning = false
     private var collectForRefinement = false
@@ -246,6 +248,7 @@ public final class OwnerContinuityMonitor: @unchecked Sendable {
             guard let self else { return }
             self.buffer.removeAll(keepingCapacity: true)
             self.flushPendingWindows()
+            self.thermalGate.pressure.setSuspicious(false, source: "owner")
         }
     }
 
@@ -329,6 +332,12 @@ public final class OwnerContinuityMonitor: @unchecked Sendable {
         // no sample of anybody's voice, so it reaches neither the score nor the
         // smoothing nor the streak.
         guard speechDetector.speechMs(pcm16k: window) >= Self.minSpeechMs else { return }
+
+        // Under thermal pressure only some speech windows are embedded and scored (`ThermalThinGate`), after the cheap
+        // speech gate so a window without speech never uses the allowance. The others are dropped like a window without
+        // speech: the score, the smoothing and the streak stay as they were. A state that is not a clean `verified`
+        // suspends the thinning (`setState`).
+        guard thermalGate.allow() else { return }
 
         // One embedding per window, whatever wants it: it is kept as learning material while there is no template or
         // the template is not final, and scored against the template when there is one. A window the embedder gave no
@@ -480,6 +489,11 @@ public final class OwnerContinuityMonitor: @unchecked Sendable {
         lock.lock()
         _state = newState
         lock.unlock()
+        // Anything but a clean scored window (an uncertain or mismatching score, hence also a streak that has started)
+        // suspends the thinning of every check until the monitor is clean again.
+        var suspicious = false
+        if case .scored(_, let level) = newState, level != .verified { suspicious = true }
+        thermalGate.pressure.setSuspicious(suspicious, source: "owner")
         // Only the repeated "not registered" state is suppressed. A scored state
         // is delivered for EVERY evaluated window, even when it equals the
         // previous one: the consumer reads `shouldAlert()` (the mismatch streak)

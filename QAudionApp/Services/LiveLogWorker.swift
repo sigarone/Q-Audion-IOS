@@ -126,6 +126,8 @@ actor LiveLogWorker {
     private var queueOwner: String?
     private var persistDirty: Bool = false
     private var persistForced: Bool = false
+    /// A warning or an error was collected since the last upload started: the next pass uploads even during a call.
+    private var urgentCollected: Bool = false
     private var lastPersistAt: TimeInterval = -Double.infinity
     /// Highest ring seq already moved into the backlog (or skipped as a "livelog" line).
     private var collectedSeq: Int64 = 0
@@ -299,6 +301,18 @@ actor LiveLogWorker {
         let now: TimeInterval = LiveLogWorker.monotonicNow()
         if now - lastUploadStartedAt < LiveLogWorker.minSecondsBetweenUploads { return }
         if backoff.isBackingOff(now: now) { return }
+        // During a call the lines leave every `CallUploadCadence.liveLogInCallSeconds`, at once when a warning or an
+        // error is among them or a chunk has to be sent again. The lines that wait are saved as usual.
+        let due: Bool = CallUploadCadence.uploadDue(
+            inCall: CallActiveFlag.shared.isActive,
+            urgent: urgentCollected || uploadState.hasPending,
+            secondsSinceLast: now - lastUploadStartedAt,
+            inCallSeconds: CallUploadCadence.liveLogInCallSeconds)
+        guard due else {
+            persistIfDue(now: now)
+            return
+        }
+        urgentCollected = false
         launchUpload(cfg: cfg, auth: auth, now: now, expected: expected)
         persistIfDue(now: now)
     }
@@ -402,6 +416,7 @@ actor LiveLogWorker {
             // Self-suppression: the shipper's own lines are never shipped (feedback loop).
             if entry.tag == "livelog" { continue }
             let levelInitial: String = String(entry.level.uppercased().prefix(1))
+            if levelInitial == "W" || levelInitial == "E" { urgentCollected = true }
             let redacted: String = LogRedactor.redactStructured(entry.message)
             prepared.append(LogLineCoalescer.Input(
                 seq: entry.seq,

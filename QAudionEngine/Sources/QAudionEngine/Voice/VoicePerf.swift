@@ -178,7 +178,12 @@ final class VoicePerfEmbedder: VoiceWindowEmbedder {
 
     func embed(window: VoiceWindowResult) throws -> VoiceEmbedding? {
         let result = try inner.embed(window: window)
-        if let result { probe.noteEmbed(costNs: result.costNs) }
+        if let result {
+            probe.noteEmbed(costNs: result.costNs)
+            // One thread runs the model, so its CPU time is the time of the run.
+            CallWorkMeter.shared.addBusy(.voice, ns: UInt64(max(0, result.costNs)))
+            CallWorkMeter.shared.addModelCpu(ns: UInt64(max(0, result.costNs)))
+        }
         return result
     }
 }
@@ -200,6 +205,8 @@ final class VoicePerfVad: TimedVadModel {
     func step(_ chunk: [Float]) throws -> Float {
         let p = try inner.step(chunk)
         probe.noteVad(costNs: inner.lastCostNs)
+        CallWorkMeter.shared.addBusy(.voice, ns: UInt64(max(0, inner.lastCostNs)))
+        CallWorkMeter.shared.addModelCpu(ns: UInt64(max(0, inner.lastCostNs)))
         return p
     }
 }

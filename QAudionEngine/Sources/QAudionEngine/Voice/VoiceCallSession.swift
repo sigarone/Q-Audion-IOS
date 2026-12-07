@@ -216,12 +216,16 @@ final class VoiceCallSession: @unchecked Sendable {
     let queue: DispatchQueue
     /// The producer that `NativeAudioPcmTap` calls (see `VoiceRxTap`).
     private(set) var rxTap: VoiceRxTap!
+    /// The producer that the capture tap calls with the local microphone signal (see `VoiceTxTap`).
+    let txTap: VoiceTxTap
 
     private let process: VoiceProcess
     let rxQueue = VoiceRxQueue(capacity: 256)
     private let clock: () -> Int64
     private let makeTicker: () -> VoiceTicker
     private let governor: BackgroundCpuGovernor
+    /// The local-signal analysis is thinned by its own governor (the decision and the floor are per check).
+    private let txGovernor: BackgroundCpuGovernor
     private let protectedData: ProtectedDataFlag
     /// The wipe epoch of the daily counters when the call began.
     private let dailyEpoch: Int
@@ -254,6 +258,16 @@ final class VoiceCallSession: @unchecked Sendable {
     /// The measurement of this call's model costs (`VoicePerf.swift`); nil until the engine starts.
     private var perf: VoicePerfProbe?
     private var releaseModels: (() -> Void)?
+    // The analysis of the local signal (confined to `queue`): the detector is created on first use.
+    private var txAnalyzer: VoiceTxAnalyzer?
+    private var txTried = false
+    private var makeTxVad: (() -> TimedVadModel?)?
+    private var txConstants: VoiceConstants?
+    private var budgetRef: VoiceCpuBudget?
+    private var txMuteLog: [(tNs: Int64, muted: Bool)] = []
+    private var txGateAtNs: Int64?
+    private var txGateRun = true
+    private var txStepCostNs: Int64 = 0
     /// The peer's announcements that arrived before the engine exists; replayed to it once it is built.
     private var pendingVcons: [(VoiceVcons, Int)] = []
     /// What the tier moments that arrived before the engine exists came to: the one with the lowest tier (the first of them on a
@@ -269,6 +283,8 @@ final class VoiceCallSession: @unchecked Sendable {
     private(set) var fedBlocks = 0
     private(set) var heldBackBlocks = 0
     private(set) var holdEventsFed = 0
+    /// Ring drains of the local signal that were not analysed (held back, or the check was not running).
+    private(set) var heldBackTxDrains = 0
 
     init(binding: VoiceCallBinding, process: VoiceProcess, queue: DispatchQueue? = nil,
          clock: @escaping () -> Int64 = VoiceClock.nowNs, ticker: @escaping () -> VoiceTicker = { VoiceDispatchTicker() },
@@ -280,8 +296,10 @@ final class VoiceCallSession: @unchecked Sendable {
         self.clock = clock
         self.makeTicker = ticker
         self.governor = governor
+        self.txGovernor = BackgroundCpuGovernor(flag: .shared)
         self.protectedData = protectedData
         self.dailyEpoch = process.daily.epoch
+        self.txTap = VoiceTxTap(clock: clock)
         self.rxTap = VoiceRxTap(queue: rxQueue, clock: clock, wake: { [weak self] in self?.scheduleDrain() })
     }
 
@@ -321,6 +339,7 @@ final class VoiceCallSession: @unchecked Sendable {
         queue.async { [self] in
             guard engine != nil else { return }
             feed(.mute(atNs: stamped(now), tNs: now, muted: muted))
+            noteTxMute(tNs: now, muted: muted)
         }
     }
 
@@ -454,6 +473,7 @@ final class VoiceCallSession: @unchecked Sendable {
         ended = true
         lock.unlock()
         rxTap.stop()
+        txTap.stop()
         let now = clock()
         // The assertion is taken here, on the caller's thread, while the app can still get the time.
         // The assertion is given back inside the expiration handler too (the system ends the app soon after it returns), and only once.
@@ -493,6 +513,7 @@ final class VoiceCallSession: @unchecked Sendable {
         lock.unlock()
         e?.requestPostCancel()
         rxTap.stop()
+        txTap.stop()
         if first {
             queue.async { [self] in finish(clock(), hold: nil) }
         }
@@ -530,6 +551,7 @@ final class VoiceCallSession: @unchecked Sendable {
         pendingMinTier = nil
         pendingLastTier = nil
         rxTap.stop()
+        txTap.stop()
     }
 
     private func startEngine(_ now: Int64) {
@@ -549,6 +571,8 @@ final class VoiceCallSession: @unchecked Sendable {
         }
         prepared = true
         releaseModels = ready.release
+        makeTxVad = ready.makeTxVad
+        txConstants = ready.config.constants
         let services = process.services
         // The account of this call, taken once: the write at the end of the call goes to this account's store or nowhere.
         guard let startedAccount = services.currentAccount() else {
@@ -566,6 +590,7 @@ final class VoiceCallSession: @unchecked Sendable {
                 giveUp()
                 return
             }
+            budgetRef = budget
             let contactId = binding.contactId
             let finalizer: VoiceCallFinalizer = { [weak self] _, call in
                 var before: TemplateRecord?
@@ -653,6 +678,8 @@ final class VoiceCallSession: @unchecked Sendable {
     private func drainRx() {
         let blocks = rxQueue.drain()
         guard engine != nil else { return }
+        // The local signal goes first: the frames it gives are in the stats stream before the RX blocks of this pass.
+        drainTx()
         // While the protected data is unreadable (the phone is locked) the speech model is not run: the blocks are let go, and the
         // engine sees the gap in the tap position as dropped blocks.
         guard protectedData.isAvailable else {
@@ -664,6 +691,83 @@ final class VoiceCallSession: @unchecked Sendable {
             feed(.rx(atNs: stamped(b.tNs), tNs: b.tNs, rateHz: b.rateHz, ticks: b.ticks, pcm: b.pcm, dropped: b.dropped))
             fedBlocks += 1
         }
+    }
+
+    // MARK: the local signal
+
+    private func noteTxMute(tNs: Int64, muted: Bool) {
+        txMuteLog.append((tNs: tNs, muted: muted))
+        if txMuteLog.count > 256 { txMuteLog.removeFirst(txMuteLog.count - 256) }
+        txAnalyzer?.addMute(tNs: tNs, muted: muted)
+    }
+
+    /// Whether the local signal may be analysed now: the protected data is readable, the governor of this check lets it run and the
+    /// CPU budget has room. Decided at most once a second.
+    private func txMayRun(_ now: Int64) -> Bool {
+        guard protectedData.isAvailable else { return false }
+        if let at = txGateAtNs, now - at < 1_000_000_000 { return txGateRun }
+        txGateAtNs = now
+        txGateRun = txGovernor.decide().run && (budgetRef?.room(now) ?? true)
+        return txGateRun
+    }
+
+    private func txAnalyzerOrNil() -> VoiceTxAnalyzer? {
+        if let a = txAnalyzer { return a }
+        if txTried { return nil }
+        txTried = true
+        guard let make = makeTxVad, let constants = txConstants, var vad = make() else { return nil }
+        if let perf { vad = VoicePerfVad(vad, probe: perf) }
+        guard let a = VoiceTxAnalyzer(constants: constants, vad: vad) else { return nil }
+        a.onStepCost = { [unowned self] cost in self.txStepCostNs += cost }
+        for m in txMuteLog { a.addMute(tNs: m.tNs, muted: m.muted) }
+        txAnalyzer = a
+        return a
+    }
+
+    /// Takes what the capture tap has queued. What is analysed is cut into frames and fed to the engine; what is held back is dropped
+    /// and the stretch stays undecided (the rule of the stats intervals applies to it).
+    private func drainTx() {
+        guard let e = engine else { return }
+        var drain = txTap.drain()
+        guard !drain.blocks.isEmpty else { return }
+        // Blocks from before media start are not part of the call.
+        if let first = drain.blocks.first, first.tNs < mediaStartNs {
+            var kept: [VoiceTxBlock] = []
+            var pcm: [Int16] = []
+            var offset = 0
+            for b in drain.blocks {
+                if b.tNs >= mediaStartNs {
+                    kept.append(b)
+                    pcm.append(contentsOf: drain.samples[offset..<(offset + b.count)])
+                }
+                offset += b.count
+            }
+            drain = VoiceTxDrain(blocks: kept, samples: pcm)
+            guard !drain.blocks.isEmpty else { return }
+        }
+        guard e.txFramesOpen, !offForCall, !gaveUp else { return }
+        let now = clock()
+        guard txMayRun(now), let analyzer = txAnalyzerOrNil() else {
+            heldBackTxDrains += 1
+            if let a = txAnalyzer { sendTx(a.discontinuity()) }
+            return
+        }
+        txStepCostNs = 0
+        let frames = analyzer.process(drain)
+        let cost = txStepCostNs
+        txStepCostNs = 0
+        sendTx(frames)
+        if cost > 0 { feed(.busy(atNs: stamped(clock()), who: "txvad", startNs: now, endNs: now + cost)) }
+    }
+
+    private func finishTx() {
+        guard let a = txAnalyzer else { return }
+        sendTx(a.finish())
+    }
+
+    private func sendTx(_ frames: [VoiceTxFrame]) {
+        guard !frames.isEmpty else { return }
+        feed(.txFrames(atNs: stamped(clock()), frames: frames))
     }
 
     private func pollTick() {
@@ -709,6 +813,7 @@ final class VoiceCallSession: @unchecked Sendable {
         lock.unlock()
         if let e = engine, !dropped {
             drainRx()
+            finishTx()
             e.feed(.callEnd(atNs: stamped(now), tNs: now))
             e.close()
             summary = e.summary
@@ -717,6 +822,7 @@ final class VoiceCallSession: @unchecked Sendable {
             }
         }
         perf = nil
+        txAnalyzer = nil
         hold?.end()
         lock.lock()
         engineForCancel = nil

@@ -75,6 +75,9 @@ struct VideoCallView: View {
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
+                // A call screen is up, and its diagnostics panel can show the voice measures at any time.
+                .reportsCallSurface(.callScreen)
+                .reportsCallSurface(.voiceGauges)
 
             remoteVideoLayer
 

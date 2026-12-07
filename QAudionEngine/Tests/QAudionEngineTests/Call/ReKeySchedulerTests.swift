@@ -81,4 +81,31 @@ final class ReKeySchedulerTests: XCTestCase {
 
         XCTAssertEqual(ticks.count, 1)
     }
+
+    /// A re-key inside a call starts the scheduler again and keeps the confidence the call has observed.
+    func testAReKeyInsideACallKeepsTheObservedConfidence() {
+        let scheduler = ReKeyScheduler()
+        scheduler.start()
+        scheduler.observeConfidence(0.1)
+        XCTAssertEqual(scheduler.currentStatus.confidence, 0.1)
+        scheduler.start()                                   // the key of the re-key was installed
+        XCTAssertEqual(scheduler.currentStatus.confidence, 0.1)
+        XCTAssertEqual(scheduler.currentStatus.periodMs, Int64(Float(ReKeyScheduler.basePeriodMs) * 0.1),
+                       "the period after the re-key is still the one of the low confidence")
+        scheduler.stop()
+    }
+
+    /// A call that is never scored does not inherit the confidence the previous call ended with.
+    func testTheNextCallDoesNotInheritTheConfidenceOfTheCallBefore() {
+        let scheduler = ReKeyScheduler()
+        scheduler.start()
+        scheduler.observeConfidence(0.1)
+        scheduler.stop()
+        scheduler.resetConfidence()                         // the call ended
+
+        scheduler.start()
+        XCTAssertEqual(scheduler.currentStatus.confidence, ReKeyScheduler.cMax)
+        XCTAssertEqual(scheduler.currentStatus.periodMs, ReKeyScheduler.basePeriodMs, "the full period again")
+        scheduler.stop()
+    }
 }

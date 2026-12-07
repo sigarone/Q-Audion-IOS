@@ -41,6 +41,9 @@ final class RxRingDiscontinuityTests: XCTestCase {
                          droppedSamples: Int, bufferSamples: Int) -> [VoiceAnalysisResult] {
         let integration = QAudionCallIntegration()
         integration.backgroundFlag = AppBackgroundFlag()
+        let demand = CallDisplayDemand()
+        demand.appeared(.voiceGauges)
+        integration.displayDemand = demand
         let recorder = Recorder()
         let entered = DispatchSemaphore(value: 0)
         let release = DispatchSemaphore(value: 0)

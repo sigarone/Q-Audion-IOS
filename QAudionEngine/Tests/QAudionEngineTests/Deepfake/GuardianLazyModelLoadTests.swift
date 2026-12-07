@@ -95,6 +95,64 @@ final class GuardianLazyModelLoadTests: XCTestCase {
 
     // MARK: - GuardianMode
 
+    /// A released analyzer loads again at its next use, and only then.
+    func testReleaseUnloadsAndTheNextUseLoadsAgain() {
+        let counter = LoadCounter()
+        let unloads = LoadCounter()
+        let analyzer = VoiceprintAnalyzer(
+            modelManager: ModelManager(), loadModel: { counter.load() }, unloadModel: { _ = unloads.load() })
+        analyzer.release()
+        XCTAssertEqual(unloads.count, 0, "nothing was loaded: nothing to unload")
+        analyzer.warmUp()
+        XCTAssertTrue(analyzer.isModelLoaded)
+        analyzer.release()
+        XCTAssertEqual(unloads.count, 1)
+        XCTAssertFalse(analyzer.isModelLoaded)
+        XCTAssertTrue(analyzer.canScore)
+        XCTAssertEqual(counter.count, 1, "the release itself loads nothing")
+        analyzer.warmUp()
+        XCTAssertEqual(counter.count, 2)
+    }
+
+    /// A failed load is the answer until a release; after it the next use tries again.
+    func testAReleaseForgetsAFailedLoad() {
+        let counter = LoadCounter(result: false)
+        let analyzer = makeAnalyzer(counter)
+        analyzer.warmUp()
+        XCTAssertFalse(analyzer.canScore)
+        analyzer.release()
+        XCTAssertTrue(analyzer.canScore)
+        analyzer.warmUp()
+        XCTAssertEqual(counter.count, 2)
+    }
+
+    func testTheTwoReadingsOfARun() throws {
+        let even = try XCTUnwrap(VoiceprintAnalyzer.windowScore(bonafide: 0, spoof: 0))
+        XCTAssertEqual(even.genuine, 0.5, accuracy: 1e-6)
+        XCTAssertEqual(even.alarm, VoiceprintAnalyzer.calibrate(0.5), accuracy: 1e-6)
+        let genuine = try XCTUnwrap(VoiceprintAnalyzer.windowScore(bonafide: 4, spoof: -4))
+        XCTAssertEqual(genuine.genuine, 1 / (1 + exp(-8)), accuracy: 1e-6)
+        XCTAssertGreaterThan(genuine.alarm, 0.99)
+        let synthetic = try XCTUnwrap(VoiceprintAnalyzer.windowScore(bonafide: -4, spoof: 4))
+        XCTAssertLessThan(synthetic.genuine, 0.001)
+        XCTAssertEqual(synthetic.alarm, 1 / (1 + exp(4)), accuracy: 1e-6, "below the floor the reading is not raised")
+        let extreme = try XCTUnwrap(VoiceprintAnalyzer.windowScore(bonafide: -1e30, spoof: 1e30))
+        XCTAssertEqual(extreme.genuine, 0)
+        XCTAssertNil(VoiceprintAnalyzer.windowScore(bonafide: .nan, spoof: 0))
+        XCTAssertNil(VoiceprintAnalyzer.windowScore(bonafide: 0, spoof: .infinity))
+    }
+
+    func testTheModelInputIsTheAverageOfThreeSamplesPaddedToTheInputLength() {
+        let input = VoiceprintAnalyzer.modelInput(window48k: [3, 6, 9, 1, 1, 1, 5])
+        XCTAssertEqual(input.count, ModelManager.modelInputLength)
+        XCTAssertEqual(input[0], 6)
+        XCTAssertEqual(input[1], 1)
+        XCTAssertEqual(input[2], 0, "an incomplete group of three is not used")
+        let full = VoiceprintAnalyzer.modelInput(window48k: [Float](repeating: 0.25, count: 4 * ModelManager.modelInputLength))
+        XCTAssertEqual(full.count, ModelManager.modelInputLength)
+        XCTAssertEqual(full.last, 0.25)
+    }
+
     private final class ManualExecutor: @unchecked Sendable {
         private let lock = NSLock()
         private var jobs: [@Sendable () -> Void] = []

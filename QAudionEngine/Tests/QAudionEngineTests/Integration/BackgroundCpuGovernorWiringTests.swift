@@ -30,102 +30,7 @@ final class BackgroundCpuGovernorWiringTests: XCTestCase {
         XCTAssertTrue(governor.isHoldingBack)
     }
 
-    // MARK: Tier 2 (ContactVoiceVerifier)
-
-    private func makeTier2(governor: BackgroundCpuGovernor) throws -> ContactVoiceVerifier {
-        let noTimer: BackgroundAwareTimer.Arm = { _, _, _, _ in {} }
-        let verifier = ContactVoiceVerifier(
-            backgroundFlag: flag,
-            foregroundIntervalSeconds: 3, backgroundIntervalSeconds: 10, armTimer: noTimer, governor: governor)
-        verifier.setActiveContact("alice")
-        for _ in 0..<(2 * SpeakerVerifier.nativeSampleRate / AudioConstants.samplesPerFrame + 10) {
-            verifier.feedContinuous(TestAudioHelpers.makeSinePCM(frequency: 440, sampleCount: AudioConstants.samplesPerFrame))
-        }
-        return verifier
-    }
-
-    /// Runs one tick and waits for its score to be delivered.
-    private func runTick(_ verifier: ContactVoiceVerifier, delivered: GovCount) {
-        let before = delivered.value
-        verifier.runTickForTesting()
-        let deadline = Date().addingTimeInterval(10)
-        while delivered.value == before && Date() < deadline { Thread.sleep(forTimeInterval: 0.01) }
-        verifier.drainForTesting()
-    }
-
-    func testAHeldTier2TickDeliversNothingAndLeavesEveryResultAsItWas() throws {
-        let governor = world.governor(flag: flag)
-        let verifier = try makeTier2(governor: governor)
-        let delivered = GovCount()
-        verifier.onScoreUpdated = { _ in delivered.bump() }
-        let breakdowns = GovCount()
-        verifier.onScoreBreakdown = { _, _, _ in breakdowns.bump() }
-
-        // One tick in the foreground: the governor is out of the picture and the tick runs.
-        runTick(verifier, delivered: delivered)
-        XCTAssertEqual(delivered.value, 1)
-        XCTAssertEqual(governor.totals, BackgroundCpuGovernor.Totals(), "the foreground must not be counted")
-
-        holdBack(governor)
-        let skippedBefore = governor.totals.skipped
-        world.advance(5, cores: 0.9)   // t = 25: 15 s after the last tick that ran, under the 30 s floor
-        for _ in 0..<3 { verifier.runTickForTesting() }
-        verifier.drainForTesting()
-
-        XCTAssertEqual(governor.totals.skipped, skippedBefore + 3, "the governor was asked and held every tick back")
-        XCTAssertEqual(delivered.value, 1, "no score for a held tick")
-        XCTAssertEqual(breakdowns.value, 1)
-    }
-
-    func testTheFloorLetsATier2TickThroughAfterThirtySeconds() throws {
-        let governor = world.governor(flag: flag)
-        let verifier = try makeTier2(governor: governor)
-        let delivered = GovCount()
-        verifier.onScoreUpdated = { _ in delivered.bump() }
-
-        holdBack(governor)                // last tick that ran: t = 10, now t = 20
-        world.advance(20, cores: 0.9)     // t = 40: 30 s after t = 10
-        runTick(verifier, delivered: delivered)
-        XCTAssertEqual(delivered.value, 1, "one tick per 30 s still runs while holding back")
-    }
-
-    func testTier2RunsAgainAfterTheLoadComesDown() throws {
-        let governor = world.governor(flag: flag)
-        let verifier = try makeTier2(governor: governor)
-        let delivered = GovCount()
-        verifier.onScoreUpdated = { _ in delivered.bump() }
-
-        holdBack(governor)
-        var tickAt = 20
-        while governor.isHoldingBack && tickAt < 200 {
-            world.advance(10, cores: 0.05)
-            tickAt += 10
-            _ = governor.decide()
-        }
-        XCTAssertFalse(governor.isHoldingBack)
-        world.advance(10, cores: 0.05)
-        runTick(verifier, delivered: delivered)
-        XCTAssertEqual(delivered.value, 1)
-    }
-
-    func testTier2NeverHoldsATickBackInTheForeground() throws {
-        let meterReads = GovCount()
-        let world = self.world
-        let governor = BackgroundCpuGovernor(
-            config: .standard, flag: flag, clock: { world.time },
-            cpuSeconds: { meterReads.bump(); return 1e9 })
-        let verifier = try makeTier2(governor: governor)
-        let delivered = GovCount()
-        verifier.onScoreUpdated = { _ in delivered.bump() }
-        for _ in 0..<3 {
-            world.advance(3, cores: 50)
-            runTick(verifier, delivered: delivered)
-        }
-        XCTAssertEqual(delivered.value, 3)
-        XCTAssertEqual(meterReads.value, 0)
-    }
-
-    // MARK: Tier 1 (GuardianMode)
+    // MARK: The check of the received speech (GuardianMode)
 
     private func voiced(samples: Int) -> Data {
         let bits = UInt16(bitPattern: 4000)
@@ -171,7 +76,7 @@ final class BackgroundCpuGovernorWiringTests: XCTestCase {
         XCTAssertEqual(guardian.tier1Stats.windowsHeld, 2)
         XCTAssertEqual(guardian.tier1Stats.inferences, 0)
         XCTAssertEqual(guardian.tier1Stats.windowsSkipped, 0,
-                       "held is not the 8 s spacing: the schedule was not advanced by a window nobody scored")
+                       "held is not the speech gate: a held window never reached it")
         XCTAssertEqual(guardian.getConfidenceIndex().currentScore, scoreBefore)
         XCTAssertEqual(guardian.getConfidenceIndex().scoreHistory, historyBefore)
         XCTAssertEqual(alerts, 0)
@@ -185,19 +90,15 @@ final class BackgroundCpuGovernorWiringTests: XCTestCase {
         XCTAssertEqual(alerts, 0)
     }
 
-    func testTier1KeepsItsOwnSpacingOnceItRuns() {
-        // After a window was scored the usual 8 s of voice between two inferences applies, held back or not.
+    func testEveryWindowIsScoredWhileTheGovernorLetsItRun() {
         let governor = world.governor(flag: flag)
         let scored = GovCount()
         let guardian = makeTier1(governor: governor, scored: scored)
         flag.set(isInBackground: true)
-        feedWindow(guardian)             // window 1: scored
-        feedWindow(guardian)             // window 2: under 8 s after it: spacing, not the governor
-        XCTAssertEqual(scored.value, 1)
-        XCTAssertEqual(guardian.tier1Stats.windowsSkipped, 1)
+        for _ in 0..<3 { feedWindow(guardian) }
+        XCTAssertEqual(scored.value, 3)
+        XCTAssertEqual(guardian.tier1Stats.windowsSkipped, 0)
         XCTAssertEqual(guardian.tier1Stats.windowsHeld, 0)
-        feedWindow(guardian)             // window 3: eligible again
-        XCTAssertEqual(scored.value, 2)
     }
 
     func testTier1NeverHoldsAWindowBackInTheForeground() {
@@ -212,8 +113,8 @@ final class BackgroundCpuGovernorWiringTests: XCTestCase {
             world.advance(4, cores: 50)
             feedWindow(guardian)
         }
-        // Windows 1, 3 and 5 are scored (one in two); none is held.
-        XCTAssertEqual(scored.value, 3)
+        // Every window is scored; none is held.
+        XCTAssertEqual(scored.value, 5)
         XCTAssertEqual(guardian.tier1Stats.windowsHeld, 0)
         XCTAssertEqual(meterReads.value, 0)
     }
@@ -223,7 +124,7 @@ final class BackgroundCpuGovernorWiringTests: XCTestCase {
         let guardian = GuardianMode(scorer: { _ in scored.bump(); return 0.95 }, executor: { job in job() }, nowMs: { 0 })
         flag.set(isInBackground: true)
         for _ in 0..<3 { feedWindow(guardian) }
-        XCTAssertEqual(scored.value, 2)
+        XCTAssertEqual(scored.value, 3)
         XCTAssertEqual(guardian.tier1Stats.windowsHeld, 0)
     }
 }

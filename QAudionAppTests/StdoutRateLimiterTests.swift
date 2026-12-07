@@ -44,6 +44,19 @@ final class StdoutRateLimiterTests: XCTestCase {
         XCTAssertEqual(out[1], "something else entirely")
     }
 
+    func test_aWiderWindowKeepsCountingTheSameLineForLonger() {
+        let limiter = StdoutTeeLines.RateLimiter()
+        limiter.window = { StdoutTeeLines.RateLimiter.thinnedWindowSeconds }
+        XCTAssertEqual(limiter.admit(glitch, now: 10), [glitch])
+        for step in 1...4 {
+            XCTAssertTrue(limiter.admit(glitch, now: 10 + Double(step)).isEmpty, "inside the 5 s window")
+        }
+        let out = limiter.admit(glitch, now: 15.5)
+        XCTAssertEqual(out.count, 2)
+        XCTAssertTrue(out[0].hasPrefix("[repeated x4]"), out[0])
+        XCTAssertEqual(out[1], glitch)
+    }
+
     func test_distinctLinesAreNeverCut() {
         let limiter = StdoutTeeLines.RateLimiter()
         let lines = ["alpha one", "beta two", "gamma three", "delta four"]

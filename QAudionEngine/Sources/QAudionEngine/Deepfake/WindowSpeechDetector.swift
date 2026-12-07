@@ -30,9 +30,15 @@ public final class SileroWindowSpeechDetector: WindowSpeechDetector, @unchecked 
     public init() {}
 
     public func speechMs(pcm16k: [Float]) -> Int {
+        speechMsIfAvailable(pcm16k: pcm16k) ?? 0
+    }
+
+    /// The speech in the window, or nil when the model is not available or a run failed (which is not the same
+    /// answer as "no speech").
+    public func speechMsIfAvailable(pcm16k: [Float]) -> Int? {
         lock.lock()
         defer { lock.unlock() }
-        guard let model = openLocked() else { return 0 }
+        guard let model = openLocked() else { return nil }
         model.reset()
         let chunkLength = VoiceChunker.chunkLength
         var speech = 0
@@ -42,14 +48,20 @@ public final class SileroWindowSpeechDetector: WindowSpeechDetector, @unchecked 
                 if try model.step(chunk) >= threshold { speech += 1 }
             } catch {
                 print("[SileroWindowSpeechDetector] inference failed, the window is skipped")
-                return 0
+                return nil
             }
         }
         return speech * Self.chunkMs
     }
 
-    /// The model, or `nil` (and no further attempt) when the bundle or the session cannot be opened. MUST be called
-    /// with `lock` held.
+    /// Gives back this detector's lease on the shared model session. The next window takes it again.
+    public func releaseModel() {
+        lock.lock()
+        runner = nil
+        unavailable = false
+        lock.unlock()
+    }
+
     private func openLocked() -> SileroVadRunner? {
         if let runner { return runner }
         if unavailable { return nil }

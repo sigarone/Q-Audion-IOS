@@ -1,28 +1,28 @@
 import Foundation
+import QAudionEngine
 
-/// Soglie cross-platform per il confidence-index del DeepfakeMonitor.
-/// Identiche a Android `ConfidenceLevel` enum (Verified/Caution/HighRisk).
+/// The levels of the confidence value of a call, for every view that paints it.
 ///
-/// Promosse a costanti tipate dopo che NVIDIA review (v1.0.81) ha
-/// flaggato le 3 occorrenze duplicate dei letterali `0.80` / `0.50`
-/// across `InCallScreen`, `SessionStatusStrip`, `VoiceTrustIndicator` e
-/// `LiveInCallScreen`. Adesso un solo edit propaga il threshold a tutto
-/// il design system.
+/// One definition for the whole app: the levels are those of the in-call badge (`GuardianDisplayConfidence`), on the
+/// scale of the index the value is on. `verified` from the index of a genuine reading, `caution` down to the index
+/// below which a reading counts as synthetic, high risk under it. A view that colours this value goes through
+/// `tone(of:)` or `category(of:)`, so it can never show another level than the badge does for the same value.
 public enum ConfidenceThresholds {
-    // Calibrated for the 2.63% EER model. Genuine voice scores 0.7–0.99 reliably.
-    /// `index >= verified` → `extras.success` (verde, "Voce verificata")
-    public static let verified: Double = 0.70   // was 0.80
-    /// `verified > index >= caution` → `extras.warning` (ambra, "Voce incerta")
-    public static let caution: Double = 0.25    // was 0.50 — alarm only at extremely low scores
-    // Sotto `caution` → `extras.riskHigh` (rosso, "Voce sconosciuta")
+    /// `index >= verified`: verified (green).
+    public static let verified: Double = Double(GuardianDisplayConfidence.greenFloor)
+    /// `verified > index >= caution`: caution (amber). Below: high risk (red).
+    public static let caution: Double = Double(GuardianDisplayConfidence.amberFloor)
 
-    /// Helper di categorizzazione comune. Restituisce 0 (verified),
-    /// 1 (caution), 2 (high-risk).
+    /// 0 (verified), 1 (caution), 2 (high risk): the level the badge shows for the same value. The value is
+    /// clamped to [0, 1] first, so a value below zero reads as high risk; a view that can receive "no reading"
+    /// uses `tone(of:)`.
     public static func category(of index: Double) -> Int {
-        let clamped = max(0, min(1, index))
-        if clamped >= verified { return 0 }
-        if clamped >= caution  { return 1 }
-        return 2
+        let clamped = Float(max(0, min(1, index)))
+        switch GuardianDisplayConfidence.level(of: clamped) {
+        case "green": return 0
+        case "yellow": return 1
+        default: return 2
+        }
     }
 
     /// Display tone of a confidence value that may be "no reading".
@@ -35,9 +35,8 @@ public enum ConfidenceThresholds {
         case highRisk
     }
 
-    /// W-CONFNEUTRAL (2026-10-07). `category(of:)` clamps first, so the -1 "no score yet" sentinel became 0 and
-    /// painted the in-call avatar halo RED until Tier 2's first reading (10-16 s into a call, the whole call if
-    /// it never reads). Views that may receive the sentinel use this instead.
+    /// The tone of a value that may be "no reading" (below zero, or not finite): that is painted neutral, and
+    /// every other value has the level of `category(of:)`.
     public static func tone(of index: Double) -> Tone {
         guard index.isFinite, index >= 0 else { return .noReading }
         switch category(of: index) {

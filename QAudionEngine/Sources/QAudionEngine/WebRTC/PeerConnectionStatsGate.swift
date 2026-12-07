@@ -66,6 +66,7 @@ final class PeerConnectionStatsGate: @unchecked Sendable {
         native: (@escaping (Report) -> Void) -> Void,
         completion: @escaping (Report, Stamp) -> Void
     ) {
+        CallWorkMeter.shared.count(.statsRequests)
         lock.lock()
         let reqNs = clock()
         let token = nextToken
@@ -126,6 +127,61 @@ final class PeerConnectionStatsGate: @unchecked Sendable {
 }
 
 /// The clock of the voice check: monotonic, one for every stamp, tap block and busy interval of the process.
+/// A value that is expensive to look up and stays valid until something says otherwise: looked up on first use, kept, and
+/// looked up again after `invalidate()`. A lookup that finds nothing is not kept, so the next use tries again.
+///
+/// The lookup runs with the lock released: it may wait for another thread, and that thread may be the one that calls
+/// `invalidate()`. A generation number ties the two together: the lookup's result is kept only if no `invalidate()`
+/// came while it ran (the caller still gets the result it looked up, for this one use). Two users that find nothing
+/// kept at the same moment both look up; the first result is kept. Thread safe.
+final class KeptLookup<Value>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: Value?
+    private var generation: UInt64 = 0
+    private var lookupCount = 0
+
+    /// Lookups made since creation.
+    var lookups: Int { lock.lock(); defer { lock.unlock() }; return lookupCount }
+
+    func pair(lookUp: () -> Value?) -> Value? {
+        lock.lock()
+        if let value {
+            lock.unlock()
+            return value
+        }
+        let startedAt = generation
+        lookupCount += 1
+        lock.unlock()
+
+        let found = lookUp()
+
+        lock.lock()
+        defer { lock.unlock() }
+        if generation == startedAt, let found {
+            if let kept = value { return kept }
+            value = found
+        }
+        return found
+    }
+
+    /// Drops the kept value and makes a lookup that is running now not be kept. Never waits for a lookup.
+    func invalidate() {
+        lock.lock()
+        generation &+= 1
+        value = nil
+        lock.unlock()
+    }
+}
+
+/// When the periodic video statistics are polled: only for a call that has video. A local video track is video
+/// (the call started with it, or an upgrade added it); so are video bytes in either direction, whatever path
+/// started them. Byte counts below zero mean "no such row in the report".
+enum VideoStatsPolicy {
+    static func wanted(hasLocalVideoTrack: Bool, videoTxBytes: Int64, videoRxBytes: Int64) -> Bool {
+        hasLocalVideoTrack || videoTxBytes > 0 || videoRxBytes > 0
+    }
+}
+
 enum VoiceClock {
     static func nowNs() -> Int64 {
         Int64(bitPattern: DispatchTime.now().uptimeNanoseconds)

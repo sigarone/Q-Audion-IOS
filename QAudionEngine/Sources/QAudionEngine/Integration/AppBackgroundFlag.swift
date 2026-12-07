@@ -93,8 +93,14 @@ public struct DisplayWorkGate: Sendable {
     /// without touching the schedule, so the work resumes at the very next
     /// call after the app comes back to the foreground.
     public mutating func shouldRun(nowNs: UInt64, isInBackground: Bool) -> Bool {
+        shouldRun(nowNs: nowNs, isInBackground: isInBackground, minIntervalNs: minIntervalNs)
+    }
+
+    /// The same with the interval of this call given by the caller (a slower cadence under load). The schedule is
+    /// shared: going back to the normal interval takes effect at the next call.
+    public mutating func shouldRun(nowNs: UInt64, isInBackground: Bool, minIntervalNs interval: UInt64) -> Bool {
         if isInBackground { return false }
-        guard nowNs &- lastRunNs >= minIntervalNs else { return false }
+        guard nowNs &- lastRunNs >= interval else { return false }
         lastRunNs = nowNs
         return true
     }

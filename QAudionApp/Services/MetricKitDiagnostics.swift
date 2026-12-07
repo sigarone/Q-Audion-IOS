@@ -98,13 +98,39 @@ enum MetricKitDiagnostics {
 @available(iOS 14.0, *)
 private final class MetricKitSubscriber: NSObject, MXMetricManagerSubscriber {
 
-    /// iOS 13+ metric payloads (performance metrics). Not used by the
-    /// telemetry bridge; emit one short marker so the W417 trail records
-    /// that MetricKit delivered something.
+    /// iOS 13+ metric payloads (performance metrics). One short marker so the
+    /// W417 trail records that MetricKit delivered something, and the
+    /// cumulative app exit counters (how the process ended, in the
+    /// background and in the foreground).
     func didReceive(_ payloads: [MXMetricPayload]) {
         let count: String = String(describing: payloads.count)
         let line: String = "[MetricKit] metric payloads delivered: " + count
         print(line)
+        for payload in payloads {
+            guard let exits = payload.applicationExitMetrics else { continue }
+            let bg = exits.backgroundExitData
+            let fg = exits.foregroundExitData
+            var bgParts: [String] = []
+            bgParts.append("normal=" + String(bg.cumulativeNormalAppExitCount))
+            bgParts.append("memory=" + String(bg.cumulativeMemoryResourceLimitExitCount))
+            bgParts.append("cpu=" + String(bg.cumulativeCPUResourceLimitExitCount))
+            bgParts.append("pressure=" + String(bg.cumulativeMemoryPressureExitCount))
+            bgParts.append("access=" + String(bg.cumulativeBadAccessExitCount))
+            bgParts.append("abnormal=" + String(bg.cumulativeAbnormalExitCount))
+            bgParts.append("illegal=" + String(bg.cumulativeIllegalInstructionExitCount))
+            bgParts.append("watchdog=" + String(bg.cumulativeAppWatchdogExitCount))
+            bgParts.append("locked=" + String(bg.cumulativeSuspendedWithLockedFileExitCount))
+            bgParts.append("bgtask=" + String(bg.cumulativeBackgroundTaskAssertionTimeoutExitCount))
+            RTLog.info("call", "[MetricKit] exit bg " + bgParts.joined(separator: " "))
+            var fgParts: [String] = []
+            fgParts.append("normal=" + String(fg.cumulativeNormalAppExitCount))
+            fgParts.append("memory=" + String(fg.cumulativeMemoryResourceLimitExitCount))
+            fgParts.append("access=" + String(fg.cumulativeBadAccessExitCount))
+            fgParts.append("abnormal=" + String(fg.cumulativeAbnormalExitCount))
+            fgParts.append("illegal=" + String(fg.cumulativeIllegalInstructionExitCount))
+            fgParts.append("watchdog=" + String(fg.cumulativeAppWatchdogExitCount))
+            RTLog.info("call", "[MetricKit] exit fg " + fgParts.joined(separator: " "))
+        }
     }
 
     /// iOS 14+ diagnostic payloads (crashes, hangs, CPU exceptions,

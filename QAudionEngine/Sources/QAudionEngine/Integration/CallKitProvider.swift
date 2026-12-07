@@ -71,6 +71,11 @@ public final class CallKitProvider: NSObject, CallKitManaging, CXProviderDelegat
     /// and clear call state so resources are released properly.
     public var onProviderReset: (() -> Void)?
 
+    /// The one provider of the process. The PushKit registry is created at the start of the launch, before the app
+    /// state exists, and reports to this instance; the app state uses the same one, so a call reported by a push is
+    /// answered and ended on the provider that reported it.
+    public static let shared = CallKitProvider()
+
     public override init() {
         let cfg = CXProviderConfiguration()
         cfg.supportsVideo = true
@@ -209,6 +214,16 @@ public final class CallKitProvider: NSObject, CallKitManaging, CXProviderDelegat
             }
             completion(outcome)
         }
+    }
+
+    /// A call reported under the generic name is given its real one (see `PushKitProvider.installEarlyRegistry`).
+    public func updateReportedCall(uuid: UUID, callerName: String, hasVideo: Bool) {
+        let update = CXCallUpdate()
+        update.remoteHandle = CXHandle(type: .generic, value: callerName)
+        update.hasVideo = hasVideo
+        update.supportsHolding = true
+        update.localizedCallerName = Self.callerDisplayName(callerName, encryptedTag: Self.encryptedCallTag())
+        provider.reportCall(with: uuid, updated: update)
     }
 
     /// W-VOIPSYNC — the ledger update and the log lines of a report CallKit has
@@ -915,38 +930,96 @@ public final class CallKitProvider: NSObject, CallKitManaging, CXProviderDelegat
     public func provider(_ provider: CXProvider, perform action: CXAnswerCallAction) {
         // I8 FIX — truncated uuid, see above.
         print("[CallKitProvider] W-CALLFG-DIAG provider(perform: CXAnswerCallAction) ENTER uuid=\(action.callUUID.uuidString.prefix(8))…")
-        Task {
-            let accepted: Bool = (await onAnswerCall?(action.callUUID)) ?? true
-            // W-GHOSTCALL — the app refused this answer (dead / placeholder call,
-            // e3acecd7): no call exists, so the action FAILS instead of being
-            // fulfilled (a fulfilled answer leaves CallKit believing the stale
-            // call is answered and active, and able to put a live call on hold),
-            // and the audio session is not activated for it.
-            guard accepted else {
-                action.fail()
-                log?("callkit answer refused=1 path=native")
-                return
-            }
-            action.fulfill()
-            print("[CallKitProvider] W-CALLFG-DIAG provider(perform: CXAnswerCallAction) — onAnswerCall done, action.fulfill() called uuid=\(action.callUUID.uuidString.prefix(8))…")
-            // W-NATIVESPKR (2026-09-26) — native-SRTP calls only.
-            NativeAudioSessionGate.resetOutputOverrideForNativeCall(site: 2)
-            recordNativeBalanceIfNativeCall(action.callUUID)
-            // W556-fix — guarantee the engine starts even if CallKit never
-            // calls provider(_:didActivate:) (the foreground-answer case). Safe
-            // to self-activate AFTER fulfill: the answer transaction is closed,
-            // so setActive(true) no longer hits the "session activation failed"
-            // race. Idempotent with didActivate if it does arrive.
-            // W-ADMGATE — CallKit's own didActivate is still expected.
-            await activateAudioSession(logSite: "answer", source: .selfExpectingCallKit, uuid: action.callUUID)
+        // The app wires its handlers when its state is built. An answer that arrives before that (a ring that
+        // was reported at the very start of a launch) is kept and performed, in order, once they exist.
+        guard onAnswerCall != nil else {
+            hold(.answer, action)
+            return
         }
+        Task { await runAnswer(action) }
+    }
+
+    private func runAnswer(_ action: CXAnswerCallAction) async {
+        let accepted: Bool = (await onAnswerCall?(action.callUUID)) ?? true
+        // W-GHOSTCALL — the app refused this answer (dead / placeholder call,
+        // e3acecd7): no call exists, so the action FAILS instead of being
+        // fulfilled (a fulfilled answer leaves CallKit believing the stale
+        // call is answered and active, and able to put a live call on hold),
+        // and the audio session is not activated for it.
+        guard accepted else {
+            action.fail()
+            log?("callkit answer refused=1 path=native")
+            return
+        }
+        action.fulfill()
+        print("[CallKitProvider] W-CALLFG-DIAG provider(perform: CXAnswerCallAction) — onAnswerCall done, action.fulfill() called uuid=\(action.callUUID.uuidString.prefix(8))…")
+        // W-NATIVESPKR (2026-09-26) — native-SRTP calls only.
+        NativeAudioSessionGate.resetOutputOverrideForNativeCall(site: 2)
+        recordNativeBalanceIfNativeCall(action.callUUID)
+        // W556-fix — guarantee the engine starts even if CallKit never
+        // calls provider(_:didActivate:) (the foreground-answer case). Safe
+        // to self-activate AFTER fulfill: the answer transaction is closed,
+        // so setActive(true) no longer hits the "session activation failed"
+        // race. Idempotent with didActivate if it does arrive.
+        // W-ADMGATE — CallKit's own didActivate is still expected.
+        await activateAudioSession(logSite: "answer", source: .selfExpectingCallKit, uuid: action.callUUID)
     }
 
     public func provider(_ provider: CXProvider, perform action: CXEndCallAction) {
-        Task {
-            await onEndCall?(action.callUUID)
-            action.fulfill()
+        guard onEndCall != nil else {
+            hold(.end, action)
+            return
         }
+        Task { await runEnd(action) }
+    }
+
+    private func runEnd(_ action: CXEndCallAction) async {
+        await onEndCall?(action.callUUID)
+        action.fulfill()
+    }
+
+    // MARK: - Actions that arrive before the handlers
+
+    /// Answer and end actions that arrived while the app had not wired its handlers yet (`PendingCallActions`).
+    /// Used on the main queue only: the provider's delegate queue is the main one.
+    private var pendingActions = PendingCallActions<CXCallAction>()
+
+    private func hold(_ kind: PendingCallActions<CXCallAction>.Kind, _ action: CXCallAction) {
+        pendingActions.enqueue(kind, uuid: action.callUUID, action: action, now: ProcessInfo.processInfo.systemUptime)
+        log?("callkit queued kind=\(kind == .answer ? 1 : 2) n=\(pendingActions.count)")
+        let wait: Double = PendingCallActions<CXCallAction>.maxWaitSeconds + 0.1
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in self?.giveUpExpiredActions() }
+    }
+
+    /// The handlers exist and the app knows the calls that were reported before it did: perform what the user
+    /// asked for meanwhile, in the order it was asked. Main queue. Does nothing when nothing waits.
+    public func replayQueuedActions() {
+        let entries = pendingActions.drain()
+        guard !entries.isEmpty else { return }
+        log?("callkit queued run=1 n=\(entries.count)")
+        Task {
+            for entry in entries {
+                switch entry.kind {
+                case .answer:
+                    if let answer = entry.action as? CXAnswerCallAction { await runAnswer(answer) }
+                case .end:
+                    if let end = entry.action as? CXEndCallAction { await runEnd(end) }
+                }
+            }
+        }
+    }
+
+    /// An action that waited too long for the handlers gets its answer now, so the system is not left waiting:
+    /// an answer fails (there is no call behind it), an end is fulfilled.
+    private func giveUpExpiredActions() {
+        let expired = pendingActions.takeExpired(now: ProcessInfo.processInfo.systemUptime)
+        for entry in expired {
+            switch entry.kind {
+            case .answer: entry.action.fail()
+            case .end: entry.action.fulfill()
+            }
+        }
+        if !expired.isEmpty { log?("callkit queued late=1 n=\(expired.count)") }
     }
 
     public func provider(_ provider: CXProvider, perform action: CXSetMutedCallAction) {

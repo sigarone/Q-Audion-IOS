@@ -1,23 +1,12 @@
 import Foundation
 import OnnxRuntimeBindings
 
-/// The speech detector model on ONNX Runtime's CPU execution provider with one intra-op thread (no other provider is appended, and the
-/// sequential execution mode leaves the inter-op pool unused). Each step takes 512 samples prefixed with the last 64
-/// samples of the previous chunk, plus the recurrent state of shape [2, 1, 128].
-final class SileroVadRunner: VoiceVadModel {
-    enum RunnerError: Error {
-        case tensor(String)
-        case missingOutput(String)
-    }
+/// The runtime session of the speech detector model: CPU execution provider, one intra-op thread (no other provider
+/// is appended, and the sequential execution mode leaves the inter-op pool unused).
+final class SpeechDetectorSession {
+    let env: ORTEnv
+    let session: ORTSession
 
-    static let stateLength = 2 * 128
-
-    private let env: ORTEnv
-    private let session: ORTSession
-    private var state = [Float](repeating: 0, count: SileroVadRunner.stateLength)
-    private var context = [Float](repeating: 0, count: SileroVadContext.length)
-
-    /// Creates the session from the (already verified) model file.
     init(modelURL: URL) throws {
         let newEnv = try ORTEnv(loggingLevel: .warning)
         let options = try ORTSessionOptions()
@@ -25,6 +14,44 @@ final class SileroVadRunner: VoiceVadModel {
         try options.setGraphOptimizationLevel(.all)
         session = try ORTSession(env: newEnv, modelPath: modelURL.path, sessionOptions: options)
         env = newEnv
+    }
+
+    /// The one session of the process. Every runner holds a lease on it and brings its own recurrent state.
+    static let shared = SharedModel<SpeechDetectorSession>()
+}
+
+/// One stream of the speech detector. The model session is shared by all runners of the process
+/// (`SpeechDetectorSession.shared`); a runner owns only what belongs to its stream: the recurrent state of shape
+/// [2, 1, 128] and the last 64 samples of the previous chunk, which prefix the next 512. Runs of different runners
+/// may overlap in time: each run reads and writes only its runner's state.
+final class SileroVadRunner: VoiceVadModel {
+    enum RunnerError: Error {
+        case tensor(String)
+        case missingOutput(String)
+        case noSession
+    }
+
+    static let stateLength = 2 * 128
+
+    private let shared: SharedModel<SpeechDetectorSession>
+    private let session: ORTSession
+    private var state = [Float](repeating: 0, count: SileroVadRunner.stateLength)
+    private var context = [Float](repeating: 0, count: SileroVadContext.length)
+
+    /// Takes a lease on the shared session of the (already verified) model file, creating the session if this is
+    /// its first user. Throws when the session cannot be created.
+    init(modelURL: URL, shared: SharedModel<SpeechDetectorSession> = SpeechDetectorSession.shared) throws {
+        shared.retain()
+        guard let box = shared.get({ try SpeechDetectorSession(modelURL: modelURL) }) else {
+            shared.release()
+            throw RunnerError.noSession
+        }
+        self.shared = shared
+        self.session = box.session
+    }
+
+    deinit {
+        shared.release()
     }
 
     func reset() {

@@ -90,6 +90,19 @@ LINES = [
     done(1, True, 75), done(4, False, 3), done(0, True, 9999999),
     # CallKit silent for too long
     late(1, 2000), late(4, 2000), late(0, 2000),
+    # device token state
+    "voip tok new len=32 st=2", "voip tok none st=0",
+    "voip tok present=1 st=2 mode=2 low=0", "voip tok present=0 st=1 mode=1 low=1",
+    "voip tok new len=32 st=2 h8=630dcd29", "voip tok new len=32 st=0 h8=00000000",
+    "voip tok present=1 st=2 mode=2 low=0 h8=a1b2c3d4",
+    "voip tok sent http=200 h8=630dcd29", "voip tok sent http=0 h8=12345678",
+    # a token that could not be digested: the word, never an empty value
+    "voip tok sent http=200 h8=none", "voip tok new len=32 st=2 h8=none", "voip tok present=1 st=0 mode=2 low=0 h8=none",
+    # launch, interrupted push, push settled after the app state existed
+    "[MetricKit] exit bg normal=3 memory=1 cpu=0 pressure=0 access=0 abnormal=2 illegal=0 watchdog=1 locked=0 bgtask=0",
+    "[MetricKit] exit fg normal=3 memory=0 access=0 abnormal=0 illegal=0 watchdog=0",
+    "voip boot st=2 site=3", "voip boot st=0 site=3", "voip lost kind=1 age=45", "voip lost kind=4 age=99999",
+    "voip pending kind=1 verdict=0", "voip pending kind=1 verdict=2", "voip init count=0 site=3",
 ]
 
 failures = []
@@ -98,11 +111,29 @@ for text in LINES:
     if got != text:
         failures.append("[call] %r -> %r" % (text, got))
 
+# The drop line of the socket (WebSocketReconnectPolicy.disconnectLine, printed, so under the stdout tee's tag): without
+# the gap, and with it from a few seconds to the hours a process that did not run leaves behind.
+def ws_drop(kind, code, status, age, attempts, gap=None):
+    line = "[BCryptoWS] ws drop kind=%d code=%d status=%d age=%ds attempts=%d" % (kind, code, status, age, attempts)
+    return line + (" gap=%d" % gap if gap is not None else "")
+
+
+WS_LINES = [
+    ws_drop(2, 53, 0, 26, 12),
+    ws_drop(2, 53, 0, 26, 12, 0), ws_drop(2, 53, 0, 26, 12, 7), ws_drop(2, 53, 0, 26, 12, 41),
+    ws_drop(2, 53, 0, 26, 12, 480), ws_drop(2, 53, 0, 26, 12, 2460), ws_drop(2, 53, 0, 26, 12, 25200),
+    ws_drop(1, -1005, 1006, 0, 0, 99999), ws_drop(4, 57, 1001, 3600, 99, 604800), ws_drop(0, 0, 0, 0, 0, 0),
+]
+for text in WS_LINES:
+    got = shipped(text, "stdout")
+    if got != text:
+        failures.append("[stdout] %r -> %r" % (text, got))
+
 # A first draft used words the gate does not know ("pushkit", "reg", "app"): three unknown words drop the body whole.
 if shipped("pushkit rx kind=1 owner=1 reg=1 init=1 app=2") is not None:
     failures.append("the rejected draft now ships: re-check this test's premise")
 
-print("checks: %d, failures: %d" % (len(LINES) + 1, len(failures)))
+print("checks: %d, failures: %d" % (len(LINES) + len(WS_LINES) + 1, len(failures)))
 for f in failures:
     print("FAIL", f)
 sys.exit(1 if failures else 0)

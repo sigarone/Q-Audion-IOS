@@ -6,9 +6,9 @@ vocabulary gate (scripts/ship-ios-logs.py) VERBATIM, under the "call" tag: they 
 work paused in the background" (bg=1) from "ran and measured zero" in a call's log. Keep in sync with
 DisplayWorkMarker and BackgroundDisplayWorkTests.
 
-The same gate covers the check-period lines of the contact-voice check (ContactVoiceVerifier.cadenceLine, printed
+The same gate covers the check-period lines of the contact-voice check (BackgroundAwareTimer's onCadence, printed
 through the stdout tee, tag "stdout"): they say which period is active ("[Voice] bg=1 every=10"). Keep in sync with
-ContactVoiceVerifier.cadenceLine and BackgroundCadenceTests.
+BackgroundCadenceTests.
 
 And the CPU-governor summary lines (BackgroundCpuGovernor.Summary.logLine, same stdout tee): the measured average
 CPU as a percentage of one core, the checks skipped and run since the previous summary, and whether checks are
@@ -24,7 +24,7 @@ RemoteSpeakerChangeMonitorTests.
 And the numeric diagnostics of a call (CallResourceLine.line and CallResourceLine.answerLine, same stdout tee): the
 process CPU over the last interval as a percentage of one core, the raw application state (0 active, 1 inactive,
 2 background), whether protected data is not available, the thermal state (0 nominal .. 3 critical) and whether Low
-Power Mode is on ("[Call] cpu=42 st=0 lock=0 therm=0 low=0"), and, once per answered incoming call,
+Power Mode is on, and the grade of the thermal governor (0 none, 1 thinned, 2 deep) ("[Call] cpu=42 st=0 lock=0 therm=0 low=0 gov=0"), and, once per answered incoming call,
 "[Call] answer st=0 lock=0". Whole numbers only, words already admitted. Keep in sync with CallResourceLine and
 CallResourceLoggerTests.
 
@@ -73,7 +73,7 @@ def shipped(line, tag="call"):
 
 LINES = ["display bg=1", "display bg=0"]
 
-# Same text as ContactVoiceVerifier.cadenceLine (whole seconds), shipped under the stdout tee's tag.
+# The cadence line (whole seconds), shipped under the stdout tee's tag.
 CADENCE_LINES = ["[Voice] bg=1 every=10", "[Voice] bg=0 every=3", "[Voice] bg=1 every=12", "[Voice] bg=1 every=9",
                  "[Voice] pd=0", "[Voice] pd=1"]
 
@@ -86,6 +86,11 @@ GOVERNOR_LINES = [
     "[Guardian] bg=1 cpu=250 skip=0 run=7 high=1",
     "[Guardian] bg=1 cpu=48 skip=2 run=1 high=0",
     "[Guardian] bg=0 cpu=30 skip=0 run=1 high=0",
+    # ThermalPressureFlag.line: one per change of grade.
+    "[Thermal] gov=1 therm=2 cpu=204 esc=0",
+    "[Thermal] gov=2 therm=3 cpu=9999 esc=0",
+    "[Thermal] gov=0 therm=1 cpu=0 esc=0",
+    "[Thermal] gov=0 therm=3 cpu=150 esc=1",
 ]
 
 # Same text as RemoteSpeakerChangeMonitor.transitionLine: every level code, the shorter forms (no reference yet, and the reset
@@ -104,13 +109,27 @@ SPEAKER_CHANGE_LINES = [
 
 # Same text as CallResourceLine.line: every state, both ends of the CPU range, every flag on and off.
 CALL_RESOURCE_LINES = [
-    "[Call] cpu=42 st=0 lock=0 therm=0 low=0",
-    "[Call] cpu=0 st=0 lock=0 therm=0 low=0",
-    "[Call] cpu=9999 st=2 lock=1 therm=3 low=1",
-    "[Call] cpu=0 st=1 lock=1 therm=1 low=0",
-    "[Call] cpu=7 st=2 lock=0 therm=2 low=1",
-    "[Call] cpu=100 st=2 lock=1 therm=0 low=0",
-    "[Call] cpu=63 st=1 lock=0 therm=3 low=1",
+    "[Call] cpu=42 st=0 lock=0 therm=0 low=0 gov=0",
+    "[Call] cpu=0 st=0 lock=0 therm=0 low=0 gov=1",
+    "[Call] cpu=9999 st=2 lock=1 therm=3 low=1 gov=2",
+    "[Call] cpu=0 st=1 lock=1 therm=1 low=0 gov=1",
+    "[Call] cpu=7 st=2 lock=0 therm=2 low=1 gov=1",
+    "[Call] cpu=100 st=2 lock=1 therm=0 low=0 gov=1",
+    "[Call] cpu=63 st=1 lock=0 therm=3 low=1 gov=1",
+    # The same line with the usage of the interval (CallResourceLine.Usage): typical values, the opening line of a call
+    # (no thread split yet), a line with nothing readable but the counters, and every field at its cap.
+    "[Call] cpu=67 st=0 lock=0 therm=0 low=0 gov=0 mem=412 main=18 aud=9 ort=22 rtc=6 g1=640 g2=210 own=380 vce=120"
+    " lines=410 stats=45 ui=1",
+    "[Call] cpu=0 st=0 lock=0 therm=0 low=0 gov=0 mem=400 ort=0 g1=0 g2=0 own=0 vce=0 lines=0 stats=0 ui=0",
+    "[Call] cpu=30 st=2 lock=1 therm=2 low=1 gov=1 ort=0 g1=0 g2=0 own=0 vce=0 lines=0 stats=15 ui=0",
+    "[Call] cpu=9999 st=0 lock=0 therm=3 low=0 gov=2 mem=99999 main=9999 aud=9999 ort=9999 rtc=9999 g1=99999 g2=99999"
+    " own=99999 vce=99999 lines=99999 stats=9999 ui=1",
+    # CallResourceLine.memLine: the three points of a call.
+    "[Call] mem=412 peak=412 at=start",
+    "[Call] mem=640 peak=640 at=models",
+    "[Call] mem=500 peak=640 at=end",
+    "[Call] mem=0 peak=0 at=start",
+    "[Call] mem=99999 peak=99999 at=end",
     # CallResourceLine.answerLine: every st (0-2) with every lock (0-1).
     "[Call] answer st=0 lock=0",
     "[Call] answer st=0 lock=1",

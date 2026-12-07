@@ -53,6 +53,9 @@ enum VoiceEngineItem {
     case audioFault(atNs: Int64)
     /// The call ends at tap clock `tNs`.
     case callEnd(atNs: Int64, tNs: Int64)
+    /// Decided frames of the local microphone signal, in time order (see `VoiceStatsStream.addTxFrames`). Not held: they are fed in the
+    /// order the worker has them, which is before the RX blocks of the same pass.
+    case txFrames(atNs: Int64, frames: [VoiceTxFrame])
     /// A call, incoming or outgoing, starts: the post-call work of this one is cancelled (never resumed).
     case postCancel(atNs: Int64)
 
@@ -71,6 +74,7 @@ enum VoiceEngineItem {
         case .wasHim(let at): return at
         case .audioFault(let at): return at
         case .callEnd(let at, _): return at
+        case .txFrames(let at, _): return at
         case .postCancel(let at): return at
         }
     }

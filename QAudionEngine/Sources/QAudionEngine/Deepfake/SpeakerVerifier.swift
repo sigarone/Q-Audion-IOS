@@ -29,7 +29,7 @@ public final class SpeakerVerifier: @unchecked Sendable {
     public static let nativeSampleRate = LfccExtractor.sampleRate
 
     /// Silence gate on a normalized-float RMS, the same threshold Android derives from `AudioConstants.VAD_RMS_THRESHOLD_INT16
-    /// / 32768` (360.0 / 32768.0). `ContactVoiceVerifier`'s whole-tick gate compares against this same threshold.
+    /// / 32768` (360.0 / 32768.0).
     static let voiceActivityRmsThreshold: Float = 360.0 / 32_768.0
 
     private let embedder: any SpeakerEmbedding
@@ -188,7 +188,6 @@ public final class SpeakerVerifier: @unchecked Sendable {
     /// it's acceptable for the deepfake models that already do this. No-op
     /// if already at 16kHz.
     ///
-    /// Internal so `ContactVoiceVerifier` can reuse this resampler for the deepfake classifier's own 16kHz input.
     static func resampleTo16k(_ signal: [Float], fromHz: Int) -> [Float] {
         guard fromHz != KaldiFbankExtractor.sampleRate, !signal.isEmpty else { return signal }
         let factor = max(fromHz / KaldiFbankExtractor.sampleRate, 1)
@@ -204,7 +203,6 @@ public final class SpeakerVerifier: @unchecked Sendable {
         return out
     }
 
-    /// Internal so `ContactVoiceVerifier` can reuse this Int16 to Float conversion for its own 16kHz rolling buffer.
     static func pcmToFloat(_ data: Data) -> [Float] {
         let count = data.count / 2
         guard count > 0 else { return [] }

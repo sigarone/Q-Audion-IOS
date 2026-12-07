@@ -166,6 +166,8 @@ struct LiveInCallScreen: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             NarrowbandBluetoothBanner()
         }
+        // The display-only work of the call (spectrum, voice gauges) runs only while this screen is up.
+        .reportsCallSurface(.callScreen)
         .onAppear {
             // The in-call screen renders the SAS words +
             // peer identity. Mirror ChatDetailScreen's secure-window
@@ -405,6 +407,7 @@ struct LiveInCallScreen: View {
                 // PCM). nil before the first decoded frame → the
                 // MiniSpectrum bars decay to rest, never fabricated.
                 voiceSpectrum: appState.voiceSpectrum,
+                voiceSpectrumFeed: appState.callSpectrumFeed,
                 // The frozen opening spectrum of this call (average of the
                 // first ~4 s of the remote voice), once it exists. The voice
                 // check wave overlays the live spectrum on it; nil → trend.

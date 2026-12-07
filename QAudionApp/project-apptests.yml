@@ -58,6 +58,7 @@ targets:
           - SasCardPlacementTests.swift
           - CallControlDockTests.swift
           - CallDiagnosticsModelTests.swift
+          - CallDisplaySupportTests.swift
           - CallPipLayoutTests.swift
           - InstallIdStoreTests.swift
           - CredentialTextParserTests.swift

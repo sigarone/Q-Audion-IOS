@@ -9,7 +9,7 @@ import QAudionEngine
 /// uses it (`MeshBtCallPause`) and the retry backoff (`MeshConnectBackoff`) are pure and are tested in QAudionEngineTests.
 ///
 /// Also pinned here: the runtime collects the call state (the app's own connected call, any connected call of the device)
-/// and the route on the main thread, keeps them without a radio, and a call flag never brings the radio up by itself
+/// on the main thread and the route off it, keeps them without a radio, and a call flag never brings the radio up by itself
 /// (the pause can only suspend an antenna that is on, never switch one on).
 ///
 /// Wired into CI: on the include list of `QAudionApp/project-apptests.yml` and in the `-only-testing` list of
@@ -65,13 +65,15 @@ final class MeshAudioRouteTests: XCTestCase {
     @MainActor
     private func makeRuntime(
         systemCalls: @escaping @MainActor () -> [MeshCallDefinition.SystemCall] = { [] },
-        bluetoothRoute: @escaping @MainActor () -> Bool = { false }
+        bluetoothRoute: @escaping @Sendable () -> Bool = { false },
+        routeExecutor: @escaping @Sendable (@escaping @Sendable () -> Void) -> Void = { $0() }
     ) throws -> (runtime: MeshRuntime, cleanup: () -> Void) {
         let name = "MeshAudioRouteTests." + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
         let consent = MeshConsent(store: MeshConsentStore(defaults: defaults))
         consent.accept()
-        let runtime = MeshRuntime(forTesting: consent, systemCalls: systemCalls, bluetoothRoute: bluetoothRoute)
+        let runtime = MeshRuntime(
+            forTesting: consent, systemCalls: systemCalls, bluetoothRoute: bluetoothRoute, routeExecutor: routeExecutor)
         return (runtime, { UserDefaults.standard.removePersistentDomain(forName: name) })
     }
 
@@ -131,34 +133,79 @@ final class MeshAudioRouteTests: XCTestCase {
         XCTAssertNil(runtime.requestedMode)
     }
 
-    /// The route is read where the facts are collected, on the main thread, every time the own call changes, and
-    /// together with the call state; a route that changes on its own is picked up by the next refresh.
+    /// A value shared between the test and the closures it hands to the runtime.
+    private final class Shared<T>: @unchecked Sendable {
+        private let lock = NSLock()
+        private var stored: T
+        init(_ value: T) { stored = value }
+        var value: T {
+            get { lock.lock(); defer { lock.unlock() }; return stored }
+            set { lock.lock(); stored = newValue; lock.unlock() }
+        }
+    }
+
+    /// Spins the main run loop until `condition` holds (the runtime hands the route over through the main actor).
     @MainActor
-    func test_theRouteIsReadOnTheMainThreadTogetherWithTheCallState() throws {
-        var reads = 0
-        var bluetooth = false
-        let (runtime, cleanup) = try makeRuntime(bluetoothRoute: {
-            XCTAssertTrue(Thread.isMainThread)
-            reads += 1
-            return bluetooth
-        })
+    private func waitUntil(_ condition: () -> Bool, file: StaticString = #filePath, line: UInt = #line) {
+        let deadline = Date().addingTimeInterval(5)
+        while !condition() && Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+        }
+        XCTAssertTrue(condition(), "timed out", file: file, line: line)
+    }
+
+    /// The call state is read at once on the main thread; the route is read on another queue, never on the main
+    /// thread, and handed over when it is known.
+    @MainActor
+    func test_theRouteIsReadOffTheMainThreadAndHandedOverWithTheCallState() throws {
+        let reads = Shared(0)
+        let bluetooth = Shared(false)
+        let queue = DispatchQueue(label: "test.route.reader")
+        let (runtime, cleanup) = try makeRuntime(
+            bluetoothRoute: {
+                XCTAssertFalse(Thread.isMainThread)
+                reads.value += 1
+                return bluetooth.value
+            },
+            routeExecutor: { work in queue.async(execute: work) })
         defer { cleanup() }
 
         runtime.setCallActive(true)
-        XCTAssertEqual(reads, 1)
-        XCTAssertTrue(runtime.callActive)
+        XCTAssertTrue(runtime.callActive, "the call state is read on the main thread, at once")
+        waitUntil { reads.value == 1 }
         XCTAssertFalse(runtime.btRoute)
 
-        bluetooth = true
+        bluetooth.value = true
         runtime.refreshCallFacts()
-        XCTAssertEqual(reads, 2)
-        XCTAssertTrue(runtime.btRoute)
+        waitUntil { runtime.btRoute }
+        XCTAssertEqual(reads.value, 2)
 
         runtime.setCallActive(true)
-        XCTAssertEqual(reads, 2, "the same value again reads nothing")
+        XCTAssertEqual(reads.value, 2, "the same value again reads nothing")
         runtime.setCallActive(false)
-        XCTAssertEqual(reads, 3)
         XCTAssertFalse(runtime.callActive)
+        waitUntil { reads.value == 3 }
         XCTAssertTrue(runtime.btRoute, "the route fact is the route, whatever the call state")
+    }
+
+    /// A read that a newer one has overtaken is dropped: the last refresh decides.
+    @MainActor
+    func test_aRouteReadThatANewerRefreshOvertookIsDropped() throws {
+        let pending = Shared<[@Sendable () -> Void]>([])
+        let bluetooth = Shared(true)
+        let (runtime, cleanup) = try makeRuntime(
+            bluetoothRoute: { bluetooth.value },
+            routeExecutor: { work in pending.value.append(work) })
+        defer { cleanup() }
+
+        runtime.refreshCallFacts()
+        runtime.refreshCallFacts()
+        XCTAssertEqual(pending.value.count, 2)
+        XCTAssertFalse(runtime.btRoute, "nothing is read until the executor runs the work")
+
+        pending.value[0]()
+        XCTAssertFalse(runtime.btRoute, "the first read was overtaken by the second refresh")
+        pending.value[1]()
+        XCTAssertTrue(runtime.btRoute)
     }
 }

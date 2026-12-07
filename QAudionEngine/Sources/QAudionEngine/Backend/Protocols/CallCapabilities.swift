@@ -211,7 +211,7 @@ public enum CallCapabilities {
     ///
     /// ``NativeAudioPcmTap`` taps the remote SRTP track and feeds the same
     /// `enqueueForAnalysis` input as `processIncomingAudio`, so
-    /// `VoiceAnalysisEngine`, `GuardianMode` and `ContactVoiceVerifier` see
+    /// `VoiceAnalysisEngine` and `GuardianMode` see
     /// the remote audio on the native path as well.
     ///
     /// Two other switches can turn the path off without changing this

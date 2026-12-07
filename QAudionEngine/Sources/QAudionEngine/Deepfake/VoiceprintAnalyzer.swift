@@ -1,29 +1,26 @@
 import Foundation
 
-/// Tier 1 deepfake score of one window, using AASIST-raw via ONNX Runtime.
+/// Scores one window of received speech with the synthetic-speech model.
 ///
-/// Pipeline (per window handed out by `GuardianWindowAccumulator`):
-/// 1. 48 kHz Float window (already VAD-gated and contiguous) → 16 kHz (factor 3, averaging)
-/// 2. Pad/trim to the model's 64 600 samples (~4.04 s)
-/// 3. ONNX Runtime inference → logit → sigmoid
-/// 4. `calibrate` → confidence [0.0 = deepfake, 1.0 = genuine]
+/// Per window: 48 kHz mono in [-1, 1) is reduced to 16 kHz (average of three samples), padded or cut to the model's
+/// input length, run once, and both readings of that one run are returned (`GuardianMode.WindowScore`):
+/// - `alarm`: the logistic of the genuine-class output, calibrated. The sustained-low alarm follows it.
+/// - `genuine`: the two-class probability of the genuine class. The in-call confidence value follows it.
 ///
-/// W-GUARDIAN1CONTIG (2026-10-07) — accumulation and the VAD gate moved to `GuardianWindowAccumulator`, and the
-/// call to `score` moved off the RX analysis queue onto `GuardianMode`'s own inference queue (one job in
-/// flight). This class only scores. It is used from that one serial queue, never concurrently, which is what
-/// the `@unchecked Sendable` relies on.
-///
-/// Lazy model load: constructing an analyzer costs nothing. The ONNX Runtime session (with the CoreML provider)
-/// is created at the first `warmUp()` or the first `score`, whichever comes first, exactly once, under
-/// `loadLock` (concurrent callers wait for the one load instead of starting another). Both run on the Tier 1
-/// inference queue (a low-QoS warm-up job or the first window), never on the thread that builds the
-/// integration and never on the RX analysis queue.
+/// The model has one owner in the process (`shared`): it is loaded at the first `warmUp()` or the first score,
+/// exactly once, under `loadLock` (a concurrent caller waits for that load instead of starting another), and
+/// `release()` drops it so that nothing stays in memory between calls. After a release the next use loads again.
+/// A load that failed is not retried until a release.
 public final class VoiceprintAnalyzer: @unchecked Sendable {
+    /// The analyzer every call uses: one model session for the process.
+    public static let shared = VoiceprintAnalyzer()
+
     private let modelManager: ModelManager
     private let loadModel: () -> Bool
+    private let unloadModel: () -> Void
 
-    /// Serialises the one load. Held for the whole load, so nothing latency-sensitive may take it: the per-chunk
-    /// check (`canScore`) reads `stateLock` instead.
+    /// Serialises the load and the release. Held for the whole load, so nothing latency-sensitive may take it: the
+    /// per-chunk check (`canScore`) reads `stateLock` instead.
     private let loadLock = NSLock()
     private var loadAttempted = false
     /// Guards the two flags below only; never held across a load.
@@ -31,29 +28,25 @@ public final class VoiceprintAnalyzer: @unchecked Sendable {
     private var loadSucceeded = false
     private var loadFailed = false
 
-    private static let downsampleFactor = 48_000 / ModelManager.modelSampleRate // 3
+    static let downsampleFactor = 48_000 / ModelManager.modelSampleRate // 3
 
-    /// Same calibration shape as Android's `DeepfakeMonitor.calibrate()` and this engine's own
-    /// `ContactVoiceVerifier.calibrate()` — raw AASIST output for genuine speech does not cluster near 1.0 by
-    /// design (live-observed on this exact model: ~0.46 for ordinary speech), so leaving it unremapped reads as
-    /// alarmingly low for a perfectly genuine caller. Below `genuineFloor` is left unchanged (deepfake zone —
-    /// never inflate a real attack signal); at/above it, linearly remapped to `[displayFloor, 1.0]`.
+    /// Calibration of a raw reading: below `genuineFloor` it is left as it is (a low reading is never raised), at or
+    /// above it the reading is mapped linearly onto `[displayFloor, 1]`.
     private static let genuineFloor: Float = 0.20
     private static let displayFloor: Float = 0.95
 
     public convenience init() {
         let manager = ModelManager()
-        self.init(modelManager: manager, loadModel: { manager.loadModel() })
+        self.init(modelManager: manager, loadModel: { manager.loadModel() }, unloadModel: { manager.unloadModel() })
     }
 
-    /// `loadModel` is the one-time load; tests inject a counting one.
-    init(modelManager: ModelManager, loadModel: @escaping () -> Bool) {
+    init(modelManager: ModelManager, loadModel: @escaping () -> Bool, unloadModel: @escaping () -> Void = {}) {
         self.modelManager = modelManager
         self.loadModel = loadModel
+        self.unloadModel = unloadModel
     }
 
-    /// False where `score` can never return a value because the runtime is not there (the Simulator has no ONNX
-    /// Runtime). A constant, so callers can decide once, without loading anything.
+    /// False where the runtime does not exist (the simulator): the caller then does no per-chunk work at all.
     public static var runtimeAvailable: Bool {
         #if targetEnvironment(simulator)
         return false
@@ -62,27 +55,35 @@ public final class VoiceprintAnalyzer: @unchecked Sendable {
         #endif
     }
 
-    /// Whether the model has been loaded successfully (false before the first load).
     public var isModelLoaded: Bool {
         stateLock.lock(); defer { stateLock.unlock() }
         return loadSucceeded
     }
 
-    /// True until a load attempt has failed. Cheap and never blocked by a load in progress, so it can be asked on
-    /// every audio chunk.
+    /// False only after a load that failed. True before any load, so the first window can trigger it.
     public var canScore: Bool {
         stateLock.lock(); defer { stateLock.unlock() }
         return !loadFailed
     }
 
-    /// Loads the model now if it has not been loaded yet. Meant for a low-QoS job started once the call is
-    /// established, so the first `score` finds the session ready; calling it again, or concurrently with
-    /// `score`, never loads a second time.
+    /// Loads the model if it is not loaded. Safe to repeat and to race with a score.
     public func warmUp() {
         _ = ensureLoaded()
     }
 
-    /// The one load. Returns whether the model is loaded.
+    /// Drops the model. The next `warmUp()` or score loads it again.
+    public func release() {
+        loadLock.lock()
+        defer { loadLock.unlock() }
+        guard loadAttempted else { return }
+        unloadModel()
+        loadAttempted = false
+        stateLock.lock()
+        loadSucceeded = false
+        loadFailed = false
+        stateLock.unlock()
+    }
+
     private func ensureLoaded() -> Bool {
         loadLock.lock()
         defer { loadLock.unlock() }
@@ -98,14 +99,10 @@ public final class VoiceprintAnalyzer: @unchecked Sendable {
         return isModelLoaded
     }
 
-    /// Confidence [0.0 = fake, 1.0 = genuine] for one 48 kHz window, or `nil` when there is no real score:
-    /// model not loaded (always the case on the Simulator) or an inference error. Never a fabricated
-    /// placeholder — `GuardianMode` skips the EMA update on `nil` (2026-08-21: a placeholder 0.5 used to anchor
-    /// the EMA near 0.5 for genuine voice).
-    public func score(window48k: [Float]) -> Float? {
-        guard ensureLoaded() else { return nil }
-
-        let factor = Self.downsampleFactor
+    /// The model's input for a 48 kHz window: one output sample per three input samples (their average), zero padded
+    /// or cut to the input length.
+    static func modelInput(window48k: [Float]) -> [Float] {
+        let factor = downsampleFactor
         let inputLength = ModelManager.modelInputLength
         var input = [Float](repeating: 0, count: inputLength)
         let available = min(window48k.count / factor, inputLength)
@@ -116,17 +113,40 @@ public final class VoiceprintAnalyzer: @unchecked Sendable {
             for j in 0..<factor { sum += window48k[offset + j] }
             input[i] = sum * scale
         }
+        return input
+    }
 
+    /// The alarm reading of one 48 kHz window, or nil when there is no model or the run failed.
+    public func score(window48k: [Float]) -> Float? {
+        guard ensureLoaded() else { return nil }
+        return scoreLoaded(input16k: Self.modelInput(window48k: window48k))?.alarm
+    }
+
+    /// Both readings of one window already at the model's rate and length (see `modelInput`), or nil when there is
+    /// no model or the run failed.
+    func scorePair(input16k: [Float]) -> GuardianMode.WindowScore? {
+        guard ensureLoaded() else { return nil }
+        return scoreLoaded(input16k: input16k)
+    }
+
+    private func scoreLoaded(input16k: [Float]) -> GuardianMode.WindowScore? {
         do {
-            let logit = try modelManager.runInference(waveform: input)
-            return Self.calibrate(1.0 / (1.0 + exp(-logit)))
+            let logits = try modelManager.runLogits(waveform: input16k)
+            return Self.windowScore(bonafide: logits.bonafide, spoof: logits.spoof)
         } catch {
             return nil
         }
     }
 
-    /// See `genuineFloor`/`displayFloor`'s doc. Verbatim port of the same remap Android's
-    /// `DeepfakeMonitor.calibrate()` and this engine's `ContactVoiceVerifier.calibrate()` already use.
+    /// The two readings from the two output values of a run. Values that are not finite give no reading.
+    static func windowScore(bonafide: Float, spoof: Float) -> GuardianMode.WindowScore? {
+        guard bonafide.isFinite, spoof.isFinite else { return nil }
+        let alarm = calibrate(1.0 / (1.0 + exp(-bonafide)))
+        // Two-class probability of the genuine class, computed on the difference so that it cannot overflow.
+        let genuine = 1.0 / (1.0 + exp(spoof - bonafide))
+        return GuardianMode.WindowScore(alarm: alarm, genuine: min(1, max(0, genuine)))
+    }
+
     static func calibrate(_ raw: Float) -> Float {
         guard raw >= genuineFloor else { return raw }
         return displayFloor + (raw - genuineFloor) / (1 - genuineFloor) * (1 - displayFloor)
