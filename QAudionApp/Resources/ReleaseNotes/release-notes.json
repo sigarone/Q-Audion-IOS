@@ -1,5 +1,40 @@
 [
   {
+    "version": "1.0.1311",
+    "notes": {
+      "it": [
+        "Chiamate in arrivo più affidabili",
+        "Meno batteria e meno calore durante le chiamate",
+        "Indicatori di sicurezza della chiamata più precisi"
+      ],
+      "en": [
+        "More reliable incoming calls",
+        "Less battery use and less heat during calls",
+        "More accurate call security indicators"
+      ],
+      "de": [
+        "Zuverlässigere eingehende Anrufe",
+        "Weniger Akkuverbrauch und weniger Wärme bei Anrufen",
+        "Genauere Sicherheitsanzeigen im Anruf"
+      ],
+      "es": [
+        "Llamadas entrantes más fiables",
+        "Menos batería y menos calor durante las llamadas",
+        "Indicadores de seguridad de la llamada más precisos"
+      ],
+      "fr": [
+        "Appels entrants plus fiables",
+        "Moins de consommation de batterie et moins de chaleur pendant les appels",
+        "Indicateurs de sécurité de l'appel plus précis"
+      ],
+      "pt-BR": [
+        "Chamadas recebidas mais confiáveis",
+        "Menos bateria e menos calor durante as chamadas",
+        "Indicadores de segurança da chamada mais precisos"
+      ]
+    }
+  },
+  {
     "version": "1.0.1310",
     "notes": {
       "it": [
