@@ -899,6 +899,7 @@ jobs:
             -only-testing:QAudionAppTests/RecoveryEnrollmentStatusTests \
             -only-testing:QAudionAppTests/ReKeyAvatarRingTests \
             -only-testing:QAudionAppTests/RuntimeLogSinkTeeTests \
+            -only-testing:QAudionAppTests/StdoutRateLimiterTests \
             -only-testing:QAudionAppTests/ShareQueueTests \
             -only-testing:QAudionAppTests/SiriIntentPolicyTests \
             -only-testing:QAudionAppTests/TrustEvaluationModelTests \

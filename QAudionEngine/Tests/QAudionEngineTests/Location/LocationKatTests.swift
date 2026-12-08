@@ -511,4 +511,27 @@ final class LocationKatTests: XCTestCase {
             XCTAssertEqual(LocationLogScrub.scrub(line), line, line)
         }
     }
+
+    // MARK: the accepted-window count of the contact-voice lines
+
+    func testTheWindowCountOfAVoiceLineIsKeptAndEveryPositionShapeAroundItIsNot() {
+        let ph = LocationLogScrub.defaultPlaceholder
+        let line = "QA-VOICE v=1 ev=end call=abcd1234 acc=263 vsp=5"
+        XCTAssertEqual(LocationLogScrub.scrub(line), line)
+        XCTAssertEqual(LocationLogScrub.scrub("QA-VOICE v=1 ev=x acc=0 acc=9999"), "QA-VOICE v=1 ev=x acc=0 acc=9999")
+        // not a plain 1 to 4 digit count: masked
+        for bad in ["acc=12345", "acc=12.5", "acc=-3", "acc=+3", "acc=\"12\"", "acc: 12", "acc= 12"] {
+            let out = LocationLogScrub.scrub("QA-VOICE v=1 ev=x " + bad)
+            XCTAssertTrue(out.contains(ph), bad + " -> " + out)
+        }
+        // a position key or shape on the same line: the count is masked too
+        for other in ["lat=45.1", "lon=9", "accuracy=5", "geo:45.1,9.2", "ll=45.1,9.2", "45.12345, 9.12345", "latitude: 4"] {
+            let out = LocationLogScrub.scrub("QA-VOICE v=1 ev=x acc=263 " + other)
+            XCTAssertTrue(out.contains(ph), other + " -> " + out)
+            XCTAssertFalse(out.contains("acc=263"), other + " -> " + out)
+        }
+        // a line that is not a voice line keeps masking it
+        XCTAssertEqual(LocationLogScrub.scrub("fix acc=12"), "fix " + ph)
+        XCTAssertEqual(LocationLogScrub.scrub("[Voice] acc=12"), "[Voice] " + ph)
+    }
 }

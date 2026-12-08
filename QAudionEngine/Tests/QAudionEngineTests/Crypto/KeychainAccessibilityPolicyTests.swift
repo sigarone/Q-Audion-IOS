@@ -33,6 +33,49 @@ final class KeychainAccessibilityPolicyTests: XCTestCase {
         XCTAssertEqual(Policy.accessClass(for: .ratchetState), .afterFirstUnlockThisDeviceOnly)
     }
 
+    /// The prekey pool is topped up and read while the phone is locked: -25308 on the add of a prekey.
+    /// The pins and the prekeys are written with the class of the policy and with no class of their own, and the class is the
+    /// after-first-unlock one, so that a handshake on a locked phone reads the pin and does not fall back to a server key.
+    func testPinsAndPrekeysAreWrittenThroughThePolicyAndMoveInPlace() throws {
+        XCTAssertEqual(Policy.accessClass(for: .peerIdentityPin), .afterFirstUnlockThisDeviceOnly)
+        XCTAssertEqual(
+            Policy.migrationTarget(category: .peerIdentityPin, currentClass: .whenUnlockedThisDeviceOnly, requiresUserPresence: false),
+            .afterFirstUnlockThisDeviceOnly)
+        XCTAssertNil(Policy.migrationTarget(
+            category: .peerIdentityPin, currentClass: .afterFirstUnlockThisDeviceOnly, requiresUserPresence: false))
+        XCTAssertEqual(Policy.classifyRead(status: -25308), .deviceLocked, "locked is not absent")
+        XCTAssertEqual(Policy.classifyRead(status: -25300), .absent)
+        for (file, category) in [
+            ("QAudionEngine/Sources/QAudionEngine/Persistence/PeerIdentityPinStore.swift", ".peerIdentityPin"),
+            ("QAudionEngine/Sources/QAudionEngine/Crypto/OneTimePrekeyStore.swift", ".oneTimePrekey")
+        ] {
+            let text = try VoiceTierInputsTests.source(file)
+            let code = text.split(separator: "\n", omittingEmptySubsequences: false)
+                .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }.joined(separator: "\n")
+            XCTAssertTrue(code.contains("KeychainAccessibilityPolicy.secAttrAccessible(for: \(category))"), file)
+            XCTAssertFalse(code.contains("kSecAttrAccessibleWhenUnlocked"), "no class of its own: " + file)
+            XCTAssertTrue(code.contains("KeychainAccessibilityMigration.upgradeIfNeeded("), "in-place upgrade: " + file)
+            XCTAssertTrue(code.contains("func upgradeLegacyAccessibility("), "the pass for the items no read touched: " + file)
+        }
+        let pins = try VoiceTierInputsTests.source("QAudionEngine/Sources/QAudionEngine/Persistence/PeerIdentityPinStore.swift")
+        XCTAssertTrue(pins.contains("KeychainAccessibilityPolicy.classifyRead(status: status)"), "a locked read is classified")
+        let app = try VoiceTierInputsTests.source("QAudionApp/AppState.swift")
+        XCTAssertEqual(app.components(separatedBy: "PeerIdentityPinStore().upgradeLegacyAccessibility()").count - 1, 2, "launch and unlock")
+    }
+
+    func testOneTimePrekeysAreAfterFirstUnlockThisDeviceOnlyAndLegacyOnesMove() {
+        XCTAssertEqual(Policy.accessClass(for: .oneTimePrekey), .afterFirstUnlockThisDeviceOnly)
+        XCTAssertEqual(
+            Policy.migrationTarget(category: .oneTimePrekey, currentClass: .whenUnlockedThisDeviceOnly, requiresUserPresence: false),
+            .afterFirstUnlockThisDeviceOnly)
+        XCTAssertNil(Policy.migrationTarget(
+            category: .oneTimePrekey, currentClass: .afterFirstUnlockThisDeviceOnly, requiresUserPresence: false))
+        #if canImport(Security)
+        XCTAssertEqual(Policy.secAttrAccessible(for: .oneTimePrekey) as String, kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String)
+        XCTAssertNotEqual(Policy.secAttrAccessible(for: .oneTimePrekey) as String, kSecAttrAccessibleAfterFirstUnlock as String, "ThisDeviceOnly stays")
+        #endif
+    }
+
     func testUiOnlyStaysWhenUnlockedThisDeviceOnly() {
         XCTAssertEqual(Policy.accessClass(for: .uiOnly), .whenUnlockedThisDeviceOnly)
     }

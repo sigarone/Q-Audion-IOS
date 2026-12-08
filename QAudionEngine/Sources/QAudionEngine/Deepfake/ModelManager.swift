@@ -134,7 +134,7 @@ public final class ModelManager {
         try runLogits(waveform: waveform).bonafide
     }
 
-    /// Both output values of one run: the genuine-class logit and the synthetic-class logit.
+    /// Both logits of one run: the genuine-class logit and the synthetic-class logit (0 for a model with one output value).
     public func runLogits(waveform: [Float]) throws -> (bonafide: Float, spoof: Float) {
         #if !targetEnvironment(simulator)
         runLock.lock()
@@ -166,18 +166,27 @@ public final class ModelManager {
 
         let outputData = try outputTensor.tensorData() as Data
         let count = outputData.count / MemoryLayout<Float>.size
-        guard count >= 2 else {
+        let values: [Float] = outputData.withUnsafeBytes { raw in
+            (0..<count).map { raw.loadUnaligned(fromByteOffset: $0 * MemoryLayout<Float>.size, as: Float.self) }
+        }
+        guard let pair = Self.logits(fromOutput: values) else {
             throw NSError(domain: "ModelManager", code: 4,
-                          userInfo: [NSLocalizedDescriptionKey: "Expected two output values"])
+                          userInfo: [NSLocalizedDescriptionKey: "No output value"])
         }
-        return outputData.withUnsafeBytes { raw in
-            (raw.loadUnaligned(fromByteOffset: 0, as: Float.self),
-             raw.loadUnaligned(fromByteOffset: MemoryLayout<Float>.size, as: Float.self))
-        }
+        return pair
         #else
         throw NSError(domain: "ModelManager", code: 3,
                        userInfo: [NSLocalizedDescriptionKey: "ONNX Runtime not available on Simulator"])
         #endif
+    }
+
+    /// The two logits of a run from the values of the output tensor. The bundled models have ONE output value, the genuine-class
+    /// logit (shape [1, 1]); a model with two values gives the genuine-class logit first and the synthetic-class logit second.
+    /// With one value the synthetic-class logit is 0, which makes the two-class probability of the genuine class its logistic:
+    /// the same reading the single logit always gave. No value gives nil.
+    static func logits(fromOutput values: [Float]) -> (bonafide: Float, spoof: Float)? {
+        guard let first = values.first else { return nil }
+        return (first, values.count >= 2 ? values[1] : 0)
     }
 
     public func getState() -> ModelState { state }

@@ -77,6 +77,15 @@ public enum KeychainAccessibilityPolicy {
         /// v3.1 snapshots and v4 opaque session blobs
         /// (`KeychainRatchetVault`, services `…ratchet.v1` / `…ratchet.v4`).
         case ratchetState
+        /// The private halves of the one-time prekeys (`OneTimePrekeyStore`, service `com.bcrypto.qaudion.otp`). They are written
+        /// when the pool is topped up, which can run while the phone is locked (a push or a background refresh wakes the app), and
+        /// read when a first message that names one arrives, also in the background. `WhenUnlocked` made the write fail with
+        /// -25308 on a locked phone.
+        case oneTimePrekey
+        /// The pinned peer identity keys (`PeerIdentityPinStore`, service `com.bcrypto.qaudion.peerpins`): public keys that the
+        /// handshake of a call must read after a background wake, locked phone included. A pin that cannot be read looked like
+        /// "no pin" to the verifier.
+        case peerIdentityPin
         /// Anything only ever read with the app in the foreground and the
         /// device unlocked (`QAudionKeyStore` backup / credential blobs).
         case uiOnly
@@ -97,7 +106,7 @@ public enum KeychainAccessibilityPolicy {
     public static func accessClass(for category: ItemCategory) -> AccessClass {
         guard backgroundKeyAccessEnabled else { return .whenUnlockedThisDeviceOnly }
         switch category {
-        case .sovereignIdentity, .sessionPsk, .ratchetState:
+        case .sovereignIdentity, .sessionPsk, .ratchetState, .oneTimePrekey, .peerIdentityPin:
             return .afterFirstUnlockThisDeviceOnly
         case .uiOnly:
             return .whenUnlockedThisDeviceOnly

@@ -5336,16 +5336,22 @@ final class AppState: ObservableObject {
         // Key vault entries still on the class readable only while the phone is unlocked move to the
         // after-first-unlock class, while it is unlocked (a no-op when locked; see `upgradeLegacyAccessibility`).
         Task.detached(priority: .utility) { _ = SovereignKeyVault().upgradeLegacyAccessibility() }
+        Task.detached(priority: .utility) { _ = OneTimePrekeyStore().upgradeLegacyAccessibility() }
+        Task.detached(priority: .utility) { _ = PeerIdentityPinStore().upgradeLegacyAccessibility() }
         NotificationCenter.default.addObserver(
             forName: UIApplication.protectedDataWillBecomeUnavailableNotification, object: nil, queue: nil
         ) { _ in ProtectedDataFlag.shared.set(isAvailable: false) }
         NotificationCenter.default.addObserver(
             forName: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil, queue: nil
-        ) { _ in
+        ) { [weak self] _ in
             ProtectedDataFlag.shared.set(isAvailable: true)
+            // A moment of the voice tier that waited for the unlocked phone is reported now.
+            Task { @MainActor [weak self] in self?.reportVoiceTierMoment() }
             // The removal of the earlier contact voice templates waits for an unlocked phone.
             Task.detached(priority: .utility) { _ = LegacyContactVoiceCleanup.runIfNeeded() }
             Task.detached(priority: .utility) { _ = SovereignKeyVault().upgradeLegacyAccessibility() }
+            Task.detached(priority: .utility) { _ = OneTimePrekeyStore().upgradeLegacyAccessibility() }
+            Task.detached(priority: .utility) { _ = PeerIdentityPinStore().upgradeLegacyAccessibility() }
         }
         NotificationCenter.default.addObserver(
             forName: UIApplication.protectedDataDidBecomeAvailableNotification,
@@ -18742,6 +18748,12 @@ final class AppState: ObservableObject {
         integration.resolvePinnedPeerKeyForDevice = { peerId, deviceId in
             pinStore.pinnedKey(contactId: peerId, deviceId: deviceId)
         }
+        // ONE classified lookup decides the handshake: found, absent, or unreadable (the Keychain is locked, or a status that is
+        // none of those). An unreadable pin never lets the server key stand in for it once the pins were moved to the
+        // after-first-unlock class (`HandshakeSigningPolicy.pinInput`).
+        integration.lookupPeerPinForDevice = { peerId, deviceId in
+            pinStore.lookup(contactId: peerId, deviceId: deviceId)
+        }
         integration.resolveServerPeerKey = { peerId in
             // Spec §5c "server" trust source (iOS parity with Android
             // EnsurePeerTrustPinnedUseCase / Desktop server-fetch). Read the
@@ -22889,6 +22901,8 @@ final class AppState: ObservableObject {
     }
 
     private var voiceTierCall: VoiceTierCall?
+    /// The trust row of the call that was read while the phone was unlocked (see `VoiceTierRowMemory`).
+    private let voiceTierRowMemory = VoiceTierRowMemory()
     /// Calls (lowercased id) whose peer round-1 key-confirmation MAC verified. A moment of the tier is reported only once it did.
     private var voiceKcVerifiedCalls: Set<String> = []
 
@@ -22905,9 +22919,23 @@ final class AppState: ObservableObject {
         let protection = callPqProtection
         let selfUserId = AppState.currentUserIdSnapshot
         let binding = voiceDeviceBinding
+        let rowMemory = voiceTierRowMemory
         DispatchQueue.global(qos: .utility).async {
             let store = PeerIdentityPinStore()
-            let resolved = VoiceTierInputs.deviceAndTrust(callId: call.callId, binding: binding, auth: auth) { device, fromAnswer in
+            // A pin that cannot be read (the Keychain is locked: the classified status, not the lock flag) is not "no pin": a moment
+            // that cannot be read is never reported as unpinned; the row read earlier is reported again, or the moment waits.
+            var unreadable = false
+            guard let resolved = rowMemory.resolve(
+                callId: call.callId,
+                livePendingChange: {
+                    ContactsStore().load().first(where: { $0.userId == call.peerId })?.identityChangePendingAtMs != nil
+                },
+                read: {
+                let read = VoiceTierInputs.deviceAndTrust(callId: call.callId, binding: binding, auth: auth) { device, fromAnswer in
+                if case .unreadable = store.exactLookup(contactId: call.peerId, deviceId: device) {
+                    unreadable = true
+                    return nil
+                }
                 // The device that answered an outgoing call has no pin of its own until this call writes it, for exactly the key
                 // that this call verified (the handshake of a caller pins under the bare peer id).
                 let contact = ContactsStore().load().first(where: { $0.userId == call.peerId })
@@ -22933,6 +22961,8 @@ final class AppState: ObservableObject {
                     pinnedKey: key, pinnedAtS: pinnedAtS, pendingChange: contact?.identityChangePendingAtMs != nil,
                     oobVerified: outOfBand)
             }
+                return VoiceTierRead(deviceId: read.deviceId, trust: read.trust, unreadable: unreadable)
+            }) else { return }
             controller.voiceReportTier(
                 callId: call.callId, peerDeviceId: resolved.deviceId, trust: resolved.trust, auth: auth, protection: protection,
                 kcmacOk: true, callStartS: call.startS)
@@ -24986,7 +25016,7 @@ extension AppState {
         voiceVconsCallId = nil
         voiceCheckStartedCallId = nil
         voiceAnswerGate.disarm()
-        if let endedId = endCallId { voiceDeviceBinding.clear(callId: endedId) }
+        if let endedId = endCallId { voiceDeviceBinding.clear(callId: endedId); voiceTierRowMemory.forget(callId: endedId) }
         // WIRE_SPEC §8.7 — reset the RX render gate (parked track,
         // failsafe watchdog, readiness memo) for the next call.
         resetRemoteVideoRenderGate()

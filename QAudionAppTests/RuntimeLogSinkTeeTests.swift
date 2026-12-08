@@ -208,8 +208,10 @@ final class RuntimeLogSinkTeeTests: XCTestCase {
             .filter { !$0.isEmpty }
             .joined(separator: " ")
         let dropAt = try XCTUnwrap(tee.range(of: "if StdoutTeeLines.isOwnOSLogMirror(line) { continue }"))
-        let redactAt = try XCTUnwrap(tee.range(of: "RuntimeLogSink.redact(line)"))
-        XCTAssertLessThan(dropAt.lowerBound, redactAt.lowerBound, "the echo is judged on the raw line")
+        let admitAt = try XCTUnwrap(tee.range(of: "limiter.admit(line,", range: dropAt.upperBound..<tee.endIndex))
+        let redactAt = try XCTUnwrap(tee.range(of: "RuntimeLogSink.redact(out)", range: admitAt.upperBound..<tee.endIndex))
+        XCTAssertLessThan(dropAt.lowerBound, admitAt.lowerBound, "the echo is judged on the raw line")
+        XCTAssertLessThan(admitAt.lowerBound, redactAt.lowerBound, "only what the limiter lets through is scrubbed")
         XCTAssertTrue(tee.contains("mirrorToOSLog: false"), "a captured line is never mirrored back to OSLog")
         XCTAssertTrue(tee.contains("assembler.lines(from: buf[0..<n])"), "lines are assembled across reads")
     }

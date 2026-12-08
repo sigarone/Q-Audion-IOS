@@ -116,10 +116,10 @@ final class StdoutRateLimiterTests: XCTestCase {
         let flushed = expectation(description: "summary flushed")
         let lock = NSLock()
         var received: [String] = []
-        let limiter = StdoutTeeLines.RateLimiter(queue: queue) { lines in
+        let limiter = StdoutTeeLines.RateLimiter(queue: queue, onFlush: { lines in
             lock.lock(); received += lines; lock.unlock()
             flushed.fulfill()
-        }
+        })
         queue.sync {
             let now = ProcessInfo.processInfo.systemUptime
             _ = limiter.admit(glitch, now: now)
@@ -130,5 +130,133 @@ final class StdoutRateLimiterTests: XCTestCase {
         lock.lock(); defer { lock.unlock() }
         XCTAssertEqual(received.count, 1)
         XCTAssertTrue(received.first?.hasPrefix("[repeated x1]") ?? false, received.first ?? "")
+    }
+
+    /// A playout glitch warning at the rate of the audio callback (about 50 a second for a whole call, a summary
+    /// line every second) becomes a steady stream after two windows, and then costs two lines per 15 seconds with every count kept.
+    func test_aSteadyStreamIsCountedInLongWindowsWithEveryLineAccountedFor() {
+        let limiter = StdoutTeeLines.RateLimiter()
+        var out: [String] = []
+        var sent = 0
+        var t = 100.0
+        // 60 seconds at 50 lines a second.
+        while t < 160.0 {
+            out += limiter.admit(glitch, now: t)
+            sent += 1
+            t += 0.02
+        }
+        out += limiter.admit("[Call] closing the books", now: 175.0)
+        var counted = 0
+        var summaries = 0
+        for line in out where line.hasPrefix("[repeated x") {
+            summaries += 1
+            let digits = line.dropFirst("[repeated x".count).prefix { $0.isNumber }
+            counted += Int(digits) ?? 0
+        }
+        let passed = out.filter { $0 == glitch }.count
+        XCTAssertEqual(passed + counted, sent, "every line is either passed or counted")
+        XCTAssertLessThan(out.count, 20, "about 2 lines per long window, not 2 per second (\(out.count))")
+        XCTAssertGreaterThanOrEqual(summaries, 3)
+    }
+
+    func test_aBurstThatStopsNeverBecomesASteadyStream() {
+        let limiter = StdoutTeeLines.RateLimiter()
+        _ = limiter.admit(glitch, now: 10)
+        _ = limiter.admit(glitch, now: 10.2)
+        _ = limiter.admit(glitch, now: 11.1) // second window: one repeat
+        _ = limiter.admit(glitch, now: 11.2)
+        // quiet for a long while, then the line comes back: a normal one-second window again
+        _ = limiter.admit(glitch, now: 60)
+        XCTAssertTrue(limiter.admit(glitch, now: 60.5).isEmpty)
+        let out = limiter.admit(glitch, now: 61.2)
+        XCTAssertEqual(out.count, 2, "the summary of a one-second window, then the first line of the next")
+        XCTAssertTrue(out[0].hasPrefix("[repeated x1]"), out[0])
+    }
+
+    // MARK: the summary never repeats what the scrub would have removed
+
+    /// One window of `count` copies of `line` (a different number in each when `vary` is set), then the summary of the window.
+    private func summaryOfARepeatedLine(_ line: String, vary: Bool = false) -> [String] {
+        let limiter = StdoutTeeLines.RateLimiter(redact: { LogRedactor.redact($0) })
+        var out: [String] = []
+        for i in 0..<6 {
+            out += limiter.admit(vary ? line.replacingOccurrences(of: "#", with: String(i)) : line, now: 100 + Double(i) * 0.01)
+        }
+        out += limiter.admit("[Call] end of window", now: 102)
+        return out.filter { $0.hasPrefix("[repeated") }
+    }
+
+    func test_aRepeatedSecretIsNotLeakedByTheSummary() {
+        let secret = "Zm9vYmFyYmF6cXV4dmVyeXNlY3JldGtleW1hdGVyaWFsMTIzNDU2"
+        let line = "peer sent token=\(secret) again"
+        XCTAssertNotEqual(LogRedactor.redact(line), line, "the case needs a line that the scrub changes")
+        let summaries = summaryOfARepeatedLine(line)
+        XCTAssertEqual(summaries.count, 1)
+        XCTAssertFalse(summaries[0].contains(String(secret.prefix(12))), summaries[0])
+        XCTAssertFalse(summaries[0].contains("Zm9v"), summaries[0])
+        XCTAssertTrue(summaries[0].hasPrefix("[repeated x5]"), summaries[0])
+    }
+
+    func test_aRepeatedPositionLeavesNoNumberInTheSummary() {
+        let line = "fix 45.464211,9.190025 sent"
+        XCTAssertNotEqual(LogRedactor.redact(line), line)
+        let summaries = summaryOfARepeatedLine(line)
+        XCTAssertEqual(summaries.count, 1)
+        XCTAssertFalse(summaries[0].contains("190025"), summaries[0])
+        XCTAssertFalse(summaries[0].contains("464211"), summaries[0])
+        XCTAssertFalse(summaries[0].contains("last="), "no number is kept for a line the scrub changed: " + summaries[0])
+    }
+
+    func test_aRepeatedAddressLeavesNoNumberInTheSummary() {
+        let line = "peer 192.168.10.77 connected"
+        XCTAssertNotEqual(LogRedactor.redact(line), line)
+        let summaries = summaryOfARepeatedLine(line)
+        XCTAssertEqual(summaries.count, 1)
+        XCTAssertFalse(summaries[0].contains("77"), summaries[0])
+        XCTAssertFalse(summaries[0].contains("192"), summaries[0])
+        XCTAssertFalse(summaries[0].contains("last="), summaries[0])
+    }
+
+    func test_aLineTheScrubLeavesAloneKeepsItsNumbers() {
+        let summaries = summaryOfARepeatedLine("Time since last OnGetPlayoutData was # ms.", vary: true)
+        XCTAssertEqual(summaries.count, 1)
+        XCTAssertTrue(summaries[0].contains("last=5"), summaries[0])
+        XCTAssertTrue(summaries[0].contains("max=5"), summaries[0])
+    }
+
+    /// The first line of a window is harmless and a later one of the same key is a position or an address: the window keeps no number.
+    func test_aMixedWindowKeepsNoNumberOnceALineChangesUnderTheScrub() {
+        // (an address has a key of its own, and a window that starts with one keeps no number: test_aRepeatedAddress...)
+        for (first, later) in [("x 1.2,3.4", "x 45.464211,9.190025")] {
+            XCTAssertEqual(LogRedactor.redact(first), first, "the first line is left alone by the scrub")
+            XCTAssertNotEqual(LogRedactor.redact(later), later, "the later line is changed by the scrub")
+            XCTAssertEqual(StdoutTeeLines.RateLimiter.normalizedKey(first), StdoutTeeLines.RateLimiter.normalizedKey(later))
+            let limiter = StdoutTeeLines.RateLimiter(redact: { LogRedactor.redact($0) })
+            var out = limiter.admit(first, now: 10)
+            out += limiter.admit(first, now: 10.1)
+            out += limiter.admit(later, now: 10.2)
+            out += limiter.admit(first, now: 10.3)
+            out += limiter.admit("[Call] end of window", now: 12)
+            let summaries = out.filter { $0.hasPrefix("[repeated") }
+            XCTAssertEqual(summaries.count, 1)
+            XCTAssertTrue(summaries[0].hasPrefix("[repeated x3]"), summaries[0])
+            XCTAssertFalse(summaries[0].contains("last="), summaries[0])
+            XCTAssertFalse(summaries[0].contains("max="), summaries[0])
+            XCTAssertFalse(summaries[0].contains("190025"), summaries[0])
+            XCTAssertFalse(summaries[0].contains("77"), summaries[0])
+        }
+    }
+
+    /// A steady stream of one line costs one scrub per window (the sample), not one per line; a line with no number costs none more.
+    func test_aSteadyStreamOfOneLineIsScrubbedOncePerWindow() {
+        final class Counter: @unchecked Sendable { var n = 0 }
+        let counter = Counter()
+        let limiter = StdoutTeeLines.RateLimiter(redact: { counter.n += 1; return LogRedactor.redact($0) })
+        for i in 0..<200 { _ = limiter.admit(glitch, now: 100 + Double(i) * 0.002) }
+        XCTAssertEqual(counter.n, 1, "the first line of the window only")
+        for i in 0..<50 { _ = limiter.admit("no digits at all here", now: 200 + Double(i) * 0.002) }
+        let before = counter.n
+        for i in 0..<50 { _ = limiter.admit("no digits at all here", now: 200.2 + Double(i) * 0.002) }
+        XCTAssertEqual(counter.n, before, "a line with no number is not scrubbed again")
     }
 }

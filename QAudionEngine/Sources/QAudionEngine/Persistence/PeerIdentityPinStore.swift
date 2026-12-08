@@ -24,7 +24,7 @@ import Security
 ///
 /// **Storage** mirrors `SovereignIdentityManager`'s Keychain pattern exactly:
 /// `kSecClassGenericPassword`, accessibility
-/// `kSecAttrAccessibleWhenUnlockedThisDeviceOnly` (per-device, never synced /
+/// `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` (per-device, never synced /
 /// never in an iCloud or iTunes backup), service `com.bcrypto.qaudion.peerpins`,
 /// account = the peer's `contactId`. The stored value is the RAW 32-byte
 /// Ed25519 public key (no base64 — same RAW convention the transcript uses).
@@ -100,15 +100,43 @@ public final class PeerIdentityPinStore {
     /// reading as "no pin → first contact" the first time a concrete device id is
     /// threaded — which would silently re-TOFU and briefly weaken the pin.
     public func pinnedKey(contactId: String, deviceId: String? = nil) -> Data? {
-        guard !contactId.isEmpty else { return nil }
-        if let exact = rawPinnedKey(account: Self.account(contactId, deviceId)) {
-            return exact
+        if case .found(let key) = lookup(contactId: contactId, deviceId: deviceId) { return key }
+        return nil
+    }
+
+    /// What a read of a pin found. `unreadable` is a pin that may well exist but cannot be read now (the Keychain is locked, as
+    /// before the first unlock after a restart): it is NEVER "absent", and a caller that decides trust must not treat it as such.
+    public enum PinLookup: Equatable, Sendable {
+        case found(Data)
+        case absent
+        case unreadable
+    }
+
+    /// `pinnedKey` with the outcome kept apart: the exact (peer, device) pin, then (device given) the legacy bare pin.
+    public func lookup(contactId: String, deviceId: String? = nil) -> PinLookup {
+        guard !contactId.isEmpty else { return .absent }
+        switch rawRead(account: Self.account(contactId, deviceId)) {
+        case .found(let key): return .found(key)
+        case .locked, .unknown: return .unreadable
+        case .absent: break
         }
         // Per-device miss → legacy bare-contactId pin (the first/legacy device).
-        if let d = deviceId, !d.isEmpty {
-            return rawPinnedKey(account: contactId)
+        guard let d = deviceId, !d.isEmpty else { return .absent }
+        switch rawRead(account: contactId) {
+        case .found(let key): return .found(key)
+        case .locked, .unknown: return .unreadable
+        case .absent: return .absent
         }
-        return nil
+    }
+
+    /// The pin of EXACTLY `(contactId, deviceId)`, with the outcome kept apart (no fallback to the legacy item).
+    public func exactLookup(contactId: String, deviceId: String?) -> PinLookup {
+        guard !contactId.isEmpty, let d = deviceId, !d.isEmpty else { return .absent }
+        switch rawRead(account: Self.account(contactId, d)) {
+        case .found(let key): return .found(key)
+        case .locked, .unknown: return .unreadable
+        case .absent: return .absent
+        }
     }
 
     /// Every pinned key for `contactId`: the legacy bare pin plus each
@@ -188,26 +216,142 @@ public final class PeerIdentityPinStore {
         return rows
     }
 
-    /// Raw single-account Keychain read (no migration fallback).
-    private func rawPinnedKey(account: String) -> Data? {
+    private enum RawRead {
+        case found(Data)
+        case absent
+        case locked
+        /// Any other status than success, not found and locked: the pin may exist; for a decision of trust it is unreadable.
+        case unknown(OSStatus)
+    }
+
+    /// Raw single-account Keychain read (no migration fallback). The status is classified: a locked Keychain (-25308) is `locked`,
+    /// never `absent`. A pin still on the old class moves to the after-first-unlock class on its first successful read (the
+    /// shared attribute-only upgrade: nothing is deleted, the value is untouched).
+    private func rawRead(account: String) -> RawRead {
         #if canImport(Security)
-        guard !account.isEmpty else { return nil }
+        guard !account.isEmpty else { return .absent }
+        let base: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: Self.keychainService,
+            kSecAttrAccount as String: account
+        ]
+        var query = base
+        query[kSecReturnData as String] = true
+        query[kSecReturnAttributes as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var item: AnyObject?
+        let status = SecItemCopyMatching(query as CFDictionary, &item)
+        switch KeychainAccessibilityPolicy.classifyRead(status: status) {
+        case .found:
+            guard let attrs = item as? [String: Any], let data = attrs[kSecValueData as String] as? Data, !data.isEmpty else {
+                return .absent
+            }
+            KeychainAccessibilityMigration.upgradeIfNeeded(
+                attributes: attrs, baseQuery: base, category: .peerIdentityPin, tag: "PeerIdentityPinStore",
+                extraAttributes: Self.stampIfMissing(attrs))
+            return .found(data)
+        case .deviceLocked:
+            return .locked
+        case .absent:
+            return .absent
+        case .failed(let code):
+            // Numbers only: the status code is the whole record of a read that is neither found, absent nor locked.
+            print("[PeerIdentityPinStore] read status=\(code)")
+            return .unknown(code)
+        }
+        #else
+        return .absent
+        #endif
+    }
+
+    /// A pin written before the pinned-at time existed has no stamp, and its age is its modification date, which the class update
+    /// would reset to now: the same update then writes that date as the stamp, so the age of the key does not change.
+    private static func stampIfMissing(_ attrs: [String: Any]) -> [String: Any] {
+        let stamped = (attrs[kSecAttrGeneric as String] as? Data).flatMap { PinTime.decode($0) }
+        guard stamped == nil, let modified = attrs[kSecAttrModificationDate as String] as? Date else { return [:] }
+        return [kSecAttrGeneric as String: PinTime.encode(modified)]
+    }
+
+    private func rawPinnedKey(account: String) -> Data? {
+        if case .found(let key) = rawRead(account: account) { return key }
+        return nil
+    }
+
+    /// Moves every pin still on the old class to the class a fresh pin gets (attribute-only update, read back, nothing deleted),
+    /// for the pins that no read has touched yet. Runs only while the Keychain is readable, one pass at a time, and no more once a
+    /// pass finished with nothing failed; a failed or locked pass is tried again at the next unlock or launch.
+    /// - Returns: the number of pins moved by this call.
+    @discardableResult
+    public func upgradeLegacyAccessibility(protectedData: ProtectedDataFlag = .shared) -> Int {
+        #if canImport(Security)
+        guard protectedData.isAvailable, Self.legacyClassPass.begin() else { return 0 }
+        var finished = false
+        defer { Self.legacyClassPass.end(finished: finished) }
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: Self.keychainService,
-            kSecAttrAccount as String: account,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne
+            kSecReturnAttributes as String: true,
+            kSecMatchLimit as String: kSecMatchLimitAll
         ]
-        var item: AnyObject?
-        let status = SecItemCopyMatching(query as CFDictionary, &item)
-        guard status == errSecSuccess, let data = item as? Data, !data.isEmpty else {
-            return nil
+        var items: AnyObject?
+        let status = SecItemCopyMatching(query as CFDictionary, &items)
+        if status == errSecItemNotFound {
+            finished = protectedData.isAvailable
+            if finished { PeerPinMigrationFlag.markDone() }
+            return 0
         }
-        return data
+        guard status == errSecSuccess, let results = items as? [[String: Any]] else { return 0 }
+        var moved = 0, left = 0, failed = 0
+        for attrs in results {
+            guard let account = attrs[kSecAttrAccount as String] as? String else { continue }
+            switch KeychainAccessibilityMigration.upgradeIfNeeded(
+                attributes: attrs,
+                baseQuery: [
+                    kSecClass as String: kSecClassGenericPassword,
+                    kSecAttrService as String: Self.keychainService,
+                    kSecAttrAccount as String: account
+                ],
+                category: .peerIdentityPin, tag: "PeerIdentityPinStore", extraAttributes: Self.stampIfMissing(attrs)) {
+            case .unchanged: break
+            case .upgraded: moved += 1
+            case .leftForUser: left += 1
+            case .failed: failed += 1
+            }
+        }
+        if moved + left + failed > 0 {
+            print("[PeerIdentityPinStore] class pass moved=\(moved) left=\(left) failed=\(failed) of=\(results.count)")
+        }
+        finished = failed == 0 && left == 0 && protectedData.isAvailable
+        // Set only when nothing is left on the old class and nothing failed (see `PeerPinMigrationFlag`).
+        if finished {
+            PeerPinMigrationFlag.markDone()
+            print("[PeerIdentityPinStore] migration done moved=\(moved)")
+        }
+        return moved
         #else
-        return nil
+        return 0
         #endif
+    }
+
+    private static let legacyClassPass = LegacyClassPass()
+
+    private final class LegacyClassPass: @unchecked Sendable {
+        private let lock = NSLock()
+        private var running = false
+        private var done = false
+
+        func begin() -> Bool {
+            lock.lock(); defer { lock.unlock() }
+            guard !running, !done else { return false }
+            running = true
+            return true
+        }
+
+        func end(finished: Bool) {
+            lock.lock(); defer { lock.unlock() }
+            running = false
+            if finished { done = true }
+        }
     }
 
     // MARK: - Pin-or-match (TOFU)
@@ -369,7 +513,7 @@ public final class PeerIdentityPinStore {
             kSecAttrAccount as String: account,
             kSecValueData as String: key,
             kSecAttrGeneric as String: PinTime.encode(clock()),
-            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+            kSecAttrAccessible as String: KeychainAccessibilityPolicy.secAttrAccessible(for: .peerIdentityPin)
         ]
         return SecItemAdd(add as CFDictionary, nil)
     }

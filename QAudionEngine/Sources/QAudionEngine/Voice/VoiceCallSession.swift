@@ -278,10 +278,9 @@ final class VoiceCallSession: @unchecked Sendable {
     /// The owner setting was off at the start of the call: nothing is processed, nothing is read or written.
     private var offForCall = false
 
-    /// Polls that the lock or the CPU governor held back, and RX blocks that went on to the engine (diagnostics and tests).
+    /// Polls that the CPU governor held back, and RX blocks that went on to the engine (diagnostics and tests).
     private(set) var heldBackPolls = 0
     private(set) var fedBlocks = 0
-    private(set) var heldBackBlocks = 0
     private(set) var holdEventsFed = 0
     /// Ring drains of the local signal that were not analysed (held back, or the check was not running).
     private(set) var heldBackTxDrains = 0
@@ -680,12 +679,9 @@ final class VoiceCallSession: @unchecked Sendable {
         guard engine != nil else { return }
         // The local signal goes first: the frames it gives are in the stats stream before the RX blocks of this pass.
         drainTx()
-        // While the protected data is unreadable (the phone is locked) the speech model is not run: the blocks are let go, and the
-        // engine sees the gap in the tap position as dropped blocks.
-        guard protectedData.isAvailable else {
-            heldBackBlocks += blocks.count
-            return
-        }
+        // A locked phone does not stop the speech model: the engine exists only after `prepare()` opened the session, from the
+        // bundle (which is not protected), and the run touches memory only. The same kind of session ran under the lock in the
+        // received-speech check for a whole call, with the CPU provider alone.
         for b in blocks where b.tNs >= mediaStartNs {
             VoiceStatsTraceHook.tap(tNs: b.tNs, ticks: b.ticks)
             feed(.rx(atNs: stamped(b.tNs), tNs: b.tNs, rateHz: b.rateHz, ticks: b.ticks, pcm: b.pcm, dropped: b.dropped))
@@ -701,10 +697,9 @@ final class VoiceCallSession: @unchecked Sendable {
         txAnalyzer?.addMute(tNs: tNs, muted: muted)
     }
 
-    /// Whether the local signal may be analysed now: the protected data is readable, the governor of this check lets it run and the
-    /// CPU budget has room. Decided at most once a second.
+    /// Whether the local signal may be analysed now: the governor of this check lets it run and the CPU budget has room. Decided
+    /// at most once a second. A locked phone does not hold it back (the speech session is the one the call already opened).
     private func txMayRun(_ now: Int64) -> Bool {
-        guard protectedData.isAvailable else { return false }
         if let at = txGateAtNs, now - at < 1_000_000_000 { return txGateRun }
         txGateAtNs = now
         txGateRun = txGovernor.decide().run && (budgetRef?.room(now) ?? true)
@@ -773,7 +768,8 @@ final class VoiceCallSession: @unchecked Sendable {
     private func pollTick() {
         guard engine != nil, !isEnded else { return }
         perf?.tick()
-        guard protectedData.isAvailable, governor.decide().run else {
+        // The poll reads the call's own statistics, nothing from storage: a locked phone does not hold it back.
+        guard governor.decide().run else {
             heldBackPolls += 1
             return
         }

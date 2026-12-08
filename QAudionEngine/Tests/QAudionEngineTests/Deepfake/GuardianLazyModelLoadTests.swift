@@ -142,6 +142,25 @@ final class GuardianLazyModelLoadTests: XCTestCase {
         XCTAssertNil(VoiceprintAnalyzer.windowScore(bonafide: 0, spoof: .infinity))
     }
 
+    /// Every run came back nil (`count=0 ... nil=150`) because the run demanded two output
+    /// values while both bundled models give ONE (shape [1, 1], checked with ONNX Runtime on the three files). One value is the
+    /// genuine-class logit; the synthetic-class logit is then 0, which makes the two-class reading its logistic, as before.
+    func testAModelWithOneOutputValueGivesAReading() throws {
+        let one = try XCTUnwrap(ModelManager.logits(fromOutput: [0.5659412]))
+        XCTAssertEqual(one.bonafide, 0.5659412)
+        XCTAssertEqual(one.spoof, 0)
+        let score = try XCTUnwrap(VoiceprintAnalyzer.windowScore(bonafide: one.bonafide, spoof: one.spoof))
+        XCTAssertEqual(score.genuine, 1 / (1 + exp(-0.5659412)), accuracy: 1e-6, "the logistic of the single logit")
+        XCTAssertEqual(score.alarm, VoiceprintAnalyzer.calibrate(1 / (1 + exp(-0.5659412))), accuracy: 1e-6)
+    }
+
+    func testAModelWithTwoOutputValuesKeepsBothAndNoValueGivesNothing() throws {
+        let two = try XCTUnwrap(ModelManager.logits(fromOutput: [3, -2, 9]))
+        XCTAssertEqual(two.bonafide, 3)
+        XCTAssertEqual(two.spoof, -2)
+        XCTAssertNil(ModelManager.logits(fromOutput: []))
+    }
+
     func testTheModelInputIsTheAverageOfThreeSamplesPaddedToTheInputLength() {
         let input = VoiceprintAnalyzer.modelInput(window48k: [3, 6, 9, 1, 1, 1, 5])
         XCTAssertEqual(input.count, ModelManager.modelInputLength)

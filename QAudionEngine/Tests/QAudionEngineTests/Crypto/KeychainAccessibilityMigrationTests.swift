@@ -126,4 +126,33 @@ final class KeychainAccessibilityMigrationTests: XCTestCase {
         try KeychainAvailability.requireKeychain()
         XCTAssertNil(try KeychainRatchetVault().loadChecked(epochId: ratchetEpoch, peerId: peer))
     }
+
+    // MARK: - OneTimePrekeyStore (-25308 on a locked phone)
+
+    private let otpService = "com.bcrypto.qaudion.otp"
+    private let otpId: UInt32 = 4_000_000_123
+
+    private func otpPrekey() -> OneTimePrekeyPool.StoredPrekey {
+        OneTimePrekeyPool.StoredPrekey(
+            prekeyId: otpId, pqPub: Data([1]), pqPriv: Data([2]), x25519Pub: Data([3]), x25519Priv: Data([4]),
+            createdAtMs: 1, sig: Data([5]))
+    }
+
+    func testFreshPrekeyIsWrittenAfterFirstUnlock() throws {
+        try KeychainAvailability.requireKeychain()
+        defer { OneTimePrekeyStore().delete(prekeyId: otpId) }
+        try OneTimePrekeyStore().save(otpPrekey())
+        XCTAssertEqual(accessibility(service: otpService, account: "otp.\(otpId)"), .afterFirstUnlockThisDeviceOnly)
+    }
+
+    func testLegacyPrekeyIsUpgradedInPlaceOnReadAndByThePassWithoutLosingTheValue() throws {
+        try KeychainAvailability.requireKeychain()
+        defer { OneTimePrekeyStore().delete(prekeyId: otpId) }
+        let blob = try JSONEncoder().encode(otpPrekey())
+        seedLegacyItem(service: otpService, account: "otp.\(otpId)", value: blob)
+        XCTAssertEqual(accessibility(service: otpService, account: "otp.\(otpId)"), .whenUnlockedThisDeviceOnly)
+        XCTAssertEqual(OneTimePrekeyStore().load(prekeyId: otpId)?.prekeyId, otpId)
+        XCTAssertEqual(accessibility(service: otpService, account: "otp.\(otpId)"), .afterFirstUnlockThisDeviceOnly)
+        XCTAssertEqual(OneTimePrekeyStore().load(prekeyId: otpId)?.pqPriv, Data([2]), "value untouched, second read changes nothing")
+    }
 }
