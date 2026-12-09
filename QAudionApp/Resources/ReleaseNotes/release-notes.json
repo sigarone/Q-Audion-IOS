@@ -1,5 +1,40 @@
 [
   {
+    "version": "1.0.1312",
+    "notes": {
+      "it": [
+        "Controllo di sicurezza attivo in tutte le chiamate",
+        "Riconoscimento della voce anche con il telefono bloccato",
+        "Protezione più solida delle identità dei contatti"
+      ],
+      "en": [
+        "Security check active in every call",
+        "Voice recognition also with the phone locked",
+        "Stronger protection of contact identities"
+      ],
+      "de": [
+        "Sicherheitsprüfung in jedem Anruf aktiv",
+        "Spracherkennung auch bei gesperrtem Telefon",
+        "Stärkerer Schutz der Kontaktidentitäten"
+      ],
+      "es": [
+        "Control de seguridad activo en todas las llamadas",
+        "Reconocimiento de voz también con el teléfono bloqueado",
+        "Protección más sólida de las identidades de los contactos"
+      ],
+      "fr": [
+        "Contrôle de sécurité actif dans tous les appels",
+        "Reconnaissance de la voix même avec le téléphone verrouillé",
+        "Protection renforcée des identités des contacts"
+      ],
+      "pt-BR": [
+        "Verificação de segurança ativa em todas as chamadas",
+        "Reconhecimento de voz também com o telefone bloqueado",
+        "Proteção mais sólida das identidades dos contatos"
+      ]
+    }
+  },
+  {
     "version": "1.0.1311",
     "notes": {
       "it": [
