@@ -1,5 +1,28 @@
 [
   {
+    "version": "1.0.1314",
+    "notes": {
+      "it": [
+        "Motore vocale delle chiamate aggiornato, per un audio più chiaro"
+      ],
+      "en": [
+        "Updated voice engine for calls, for clearer audio"
+      ],
+      "de": [
+        "Aktualisierte Sprachengine für Anrufe, für klareren Ton"
+      ],
+      "es": [
+        "Motor de voz de las llamadas actualizado, para un audio más claro"
+      ],
+      "fr": [
+        "Moteur vocal des appels mis à jour, pour un son plus clair"
+      ],
+      "pt-BR": [
+        "Motor de voz das chamadas atualizado, para um áudio mais claro"
+      ]
+    }
+  },
+  {
     "version": "1.0.1313",
     "notes": {
       "it": [
