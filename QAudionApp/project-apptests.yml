@@ -105,6 +105,7 @@ targets:
           - RecoveryEnrollmentStatusTests.swift
           - ReKeyAvatarRingTests.swift
           - RuntimeLogSinkTeeTests.swift
+          - StdoutRateLimiterTests.swift
           - ShareQueueTests.swift
           - SiriIntentPolicyTests.swift
           - TrustEvaluationModelTests.swift

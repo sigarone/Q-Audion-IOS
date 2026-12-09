@@ -711,7 +711,7 @@ final class VoiceCallSessionTests: XCTestCase {
         XCTAssertEqual(source.polls, 3)
     }
 
-    func testAPollIsHeldBackWhileTheProtectedDataIsUnreadable() throws {
+    func testAPollIsNotHeldBackByALockedPhoneButByTheGovernorOnly() throws {
         VoiceFeature.setProvider { true }
         let fake = try services()
         let process = processWithMemoryCounters(fake)
@@ -723,11 +723,8 @@ final class VoiceCallSessionTests: XCTestCase {
         session.mediaStart()
         session.queue.sync {}
         ticker.fire(on: session.queue)
-        XCTAssertEqual(source.polls, 0)
-        XCTAssertEqual(session.heldBackPolls, 1)
-        locked.set(isAvailable: true)
-        ticker.fire(on: session.queue)
-        XCTAssertEqual(source.polls, 1)
+        XCTAssertEqual(source.polls, 1, "the poll reads the call's statistics, not storage: the lock does not hold it back")
+        XCTAssertEqual(session.heldBackPolls, 0)
     }
 
     // MARK: the tap
@@ -749,7 +746,7 @@ final class VoiceCallSessionTests: XCTestCase {
         XCTAssertEqual(session.fedBlocks, 5)
     }
 
-    func testBlocksAreLetGoWhileTheProtectedDataIsUnreadable() throws {
+    func testBlocksReachTheEngineWhileTheProtectedDataIsUnreadable() throws {
         VoiceFeature.setProvider { true }
         let fake = try services()
         let process = processWithMemoryCounters(fake)
@@ -762,8 +759,7 @@ final class VoiceCallSessionTests: XCTestCase {
             session.rxTap.ingest(samples: [Int16](repeating: 5, count: 480), frames: 480, rateHz: 48_000)
         }
         session.queue.sync {}
-        XCTAssertEqual(session.fedBlocks, 0)
-        XCTAssertEqual(session.heldBackBlocks, 3)
+        XCTAssertEqual(session.fedBlocks, 3, "a locked phone does not stop the open speech session")
     }
 
     // MARK: the effect of a withdrawal
@@ -1175,5 +1171,12 @@ final class VoiceCallSessionTests: XCTestCase {
         XCTAssertEqual(VoiceCheckDisplay(shown: .cannotVerify, detail: .audio), .cannotVerify)
         XCTAssertEqual(VoiceCheckDisplay(shown: .learning, detail: nil), .learning)
         XCTAssertEqual(VoiceCheckDisplay(shown: .changed, detail: nil), .changed)
+    }
+
+    /// The speaker session is OPENED only with the phone unlocked; an open one runs when the phone is locked.
+    func testTheWindowEmbedderRunsAnOpenSessionWhileLockedButNeverOpensOneThen() throws {
+        let text = try VoiceTierInputsTests.source("QAudionEngine/Sources/QAudionEngine/Voice/VoiceModels.swift")
+        XCTAssertTrue(text.contains("guard protectedData.isAvailable || sessionIsOpen() else { return nil }"))
+        XCTAssertTrue(text.contains("sessionIsOpen: @escaping () -> Bool = { SpeakerModel.shared.isLoaded }"))
     }
 }

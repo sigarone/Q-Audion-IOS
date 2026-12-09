@@ -1210,6 +1210,9 @@ public final class QAudionCallIntegration: @unchecked Sendable {
     /// `PeerIdentityPinStore.pinnedKey(contactId:deviceId:)`. When set, takes
     /// precedence over `resolvePinnedPeerKey`.
     public var resolvePinnedPeerKeyForDevice: ((String, String?) -> Data?)?
+    /// The pin of (peer, device) with the outcome of the read kept apart (found, absent, unreadable); it takes precedence over
+    /// `resolvePinnedPeerKeyForDevice`. ONE lookup decides the handshake (see `HandshakeSigningPolicy.pinInput`).
+    public var lookupPeerPinForDevice: ((String, String?) -> PeerIdentityPinStore.PinLookup)?
 
     /// Resolve the SERVER/QR-fetched 32-byte Ed25519 key for a peer contactId,
     /// used as the trust source on first contact when no pin exists yet (spec
@@ -4220,13 +4223,20 @@ public final class QAudionCallIntegration: @unchecked Sendable {
         // bare-contactId pin inside the store.
         // The stored pin wins; the call-scoped pin (the signer key the user confirmed by SAS earlier in
         // THIS call) only fills in when there is none, so a later key round of the call verifies under it.
+        let storedPin = HandshakeSigningPolicy.pinInput(
+            lookup: peerPinLookup(peerId: peerId, deviceId: peerDeviceId), migrationDone: { PeerPinMigrationFlag.isDone() })
         let pinned = CallScopedSasPinBook.effectivePin(
-            stored: peerPinStoreLookup(peerId: peerId, deviceId: peerDeviceId),
+            stored: storedPin.pin,
             callScoped: sasPins.confirmedSigner(callId: callId))
-        let server = resolveServerPeerKey?(peerId)
+        let pinUnreadable = pinned == nil && storedPin.unreadable
+        let offered = HandshakeSigningPolicy.offeredSources(
+            pinnedKey: pinned, pinUnreadable: pinUnreadable,
+            serverFetchedKey: pinUnreadable ? nil : resolveServerPeerKey?(peerId),
+            publishedKeySet: pinUnreadable ? nil : (resolvePublishedKeySet?(peerId, peerDeviceId) ?? []))
+        let server = offered.server
         // D11 trust-on-publish floor: the server's published per-device SET. An empty set (no
         // floor / fetch failed) makes the policy degrade to pin-only TOFU — never a fatal mismatch.
-        let publishedSet = resolvePublishedKeySet?(peerId, peerDeviceId) ?? []
+        let publishedSet = offered.publishedSet ?? []
         let bundleKey: Data? = bundle.signerIdentityKey.flatMap { Data(base64Encoded: $0) }
         let peerFingerprint: Data? = bundle.dtlsFingerprint.flatMap { DtlsFingerprint.parseCanonical($0) }
         var transcript: Data?
@@ -4362,11 +4372,17 @@ public final class QAudionCallIntegration: @unchecked Sendable {
     /// is the device-aware one wired in AppState. Prefer the device-aware closure
     /// when set so a 2nd device resolves to its own pin (or the migrated legacy
     /// pin) rather than always the first device's.
-    private func peerPinStoreLookup(peerId: String, deviceId: String?) -> Data? {
-        if let perDevice = resolvePinnedPeerKeyForDevice {
-            return perDevice(peerId, deviceId)
+    private func peerPinLookup(peerId: String, deviceId: String?) -> PeerIdentityPinStore.PinLookup {
+        if let classified = lookupPeerPinForDevice {
+            return classified(peerId, deviceId)
         }
-        return resolvePinnedPeerKey?(peerId)
+        let key: Data?
+        if let perDevice = resolvePinnedPeerKeyForDevice {
+            key = perDevice(peerId, deviceId)
+        } else {
+            key = resolvePinnedPeerKey?(peerId)
+        }
+        return key.map { .found($0) } ?? .absent
     }
 
     // MARK: - capsBindV1 pins

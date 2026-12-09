@@ -53,12 +53,14 @@ enum KeychainAccessibilityMigration {
     ///   - baseQuery: `kSecClass` + `kSecAttrService` + `kSecAttrAccount` that
     ///     identify exactly this item.
     ///   - tag: log prefix, the owning vault's name.
+    ///   - extraAttributes: more attributes written by the same update (never the value).
     @discardableResult
     static func upgradeIfNeeded(
         attributes: [String: Any],
         baseQuery: [String: Any],
         category: KeychainAccessibilityPolicy.ItemCategory,
-        tag: String
+        tag: String,
+        extraAttributes: [String: Any] = [:]
     ) -> Outcome {
         let current = KeychainAccessibilityPolicy.accessClass(
             fromAttribute: attributes[kSecAttrAccessible as String])
@@ -83,7 +85,13 @@ enum KeychainAccessibilityMigration {
         // fail. The read-back below compares the class only and does not see the access control.
         var updateQuery = baseQuery
         updateQuery[kSecUseAuthenticationContext as String] = context
-        let update: [String: Any] = [kSecAttrAccessible as String: cfTarget]
+        // Only an item that is still on the legacy class: a pin or key written with the new class by a concurrent write between
+        // the read and this update is not matched, so it is never touched (or re-stamped) by the move.
+        updateQuery[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        // `extraAttributes` ride in the same attribute-only update (an item that has to keep a fact that the update itself would
+        // change, such as the modification date of a pin that carries no stamp of its own yet).
+        var update: [String: Any] = [kSecAttrAccessible as String: cfTarget]
+        update.merge(extraAttributes) { _, new in new }
         let status = SecItemUpdate(updateQuery as CFDictionary, update as CFDictionary)
         guard status == errSecSuccess else {
             print("[\(tag)] accessibility upgrade failed status=\(status) (item left on legacy class, value untouched)")

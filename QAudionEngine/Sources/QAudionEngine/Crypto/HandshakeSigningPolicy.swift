@@ -104,6 +104,31 @@ public enum HandshakeSigningPolicy {
     ///   signature verification has bundle key == trusted key or a set-proven bundle key);
     ///   `nil` when it could not be built (the peer-supplied inputs have the wrong shape) — which
     ///   is a malformed bundle.
+    /// The trust sources that may be offered to `evaluate`. A pin that exists but cannot be read (the Keychain is locked) is not
+    /// "no pin": the server-fetched key and the published set are then NOT offered, so that a key the server supplied can never
+    /// stand in for a pin that could not be read. With no source left the verdict is `identity_unresolved` (the call goes on, the
+    /// media waits for the in-call SAS), after the signature was checked under the bundle key.
+    /// The pin input of a handshake from ONE classified lookup. `unreadable` is true only for a pin that could not be read AFTER
+    /// every pin was moved to the after-first-unlock class (`PeerPinMigrationFlag`): then it can only be the time before the first
+    /// unlock, and the handshake waits. Before the move is finished an unreadable pin counts as none, as it did before the move,
+    /// so an update installed while the phone is locked does not hold a call that had audio.
+    public static func pinInput(
+        lookup: PeerIdentityPinStore.PinLookup, migrationDone: () -> Bool
+    ) -> (pin: Data?, unreadable: Bool) {
+        switch lookup {
+        case .found(let key): return (key, false)
+        case .absent: return (nil, false)
+        case .unreadable: return (nil, migrationDone())
+        }
+    }
+
+    public static func offeredSources(
+        pinnedKey: Data?, pinUnreadable: Bool, serverFetchedKey: Data?, publishedKeySet: Set<Data>?
+    ) -> (server: Data?, publishedSet: Set<Data>?) {
+        if pinnedKey == nil && pinUnreadable { return (nil, nil) }
+        return (serverFetchedKey, publishedKeySet)
+    }
+
     /// - `pinnedKey` / `serverFetchedKey` / `publishedKeySet`: trust sources (§5c, D11).
     /// - `advertisedV4` / `advertisedSrtpDirKeyV1` / `advertisedRatchetV5`: capability bits the
     ///   verified bundle advertised (only meaningful once the signature verifies).

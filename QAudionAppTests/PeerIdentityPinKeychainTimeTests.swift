@@ -118,7 +118,9 @@ final class PeerIdentityPinKeychainTimeTests: XCTestCase {
         // The same key again writes nothing: the date stays.
         let existing = s.exactPinnedKey(contactId: id, deviceId: "d1")!
         XCTAssertEqual(s.repin(contactId: id, ed25519Pub: existing, deviceId: "d1"), .unchanged)
-        XCTAssertEqual(s.pinnedAt(contactId: id, deviceId: "d1"), read)
+        // (reading the key moves the item to the after-first-unlock class and stamps its modification date: within a second)
+        XCTAssertEqual(
+            s.pinnedAt(contactId: id, deviceId: "d1")?.timeIntervalSince1970 ?? 0, read?.timeIntervalSince1970 ?? -1, accuracy: 1.0)
         // A replacement stamps the injected time.
         XCTAssertEqual(s.repin(contactId: id, ed25519Pub: newKey(), deviceId: "d1"), .overwritten)
         XCTAssertEqual(s.pinnedAt(contactId: id, deviceId: "d1"), now)

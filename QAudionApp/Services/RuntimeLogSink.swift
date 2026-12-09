@@ -344,15 +344,15 @@ public final class RuntimeLogSink: ObservableObject {
         // window plus a summary: same single-queue rule as the assembler.
         // Its pending summaries are also flushed by a timer on this same queue when no later line arrives.
         // The window is wider while the device is under thermal pressure: the same lines, counted over a longer window.
-        let limiter = StdoutTeeLines.RateLimiter(queue: queue) { lines in
+        let limiter = StdoutTeeLines.RateLimiter(queue: queue, redact: { RuntimeLogSink.redact($0) }, onFlush: { lines in
             let flushedAt = Date()
             for out in lines {
                 // Straight into the ring on this queue (never mirrored back to OSLog): no hop to the
-                // main thread.
+                // main thread. The line is scrubbed here: the limiter works on the raw line (see below).
                 RuntimeLogSink.recordFromAnyThread(
-                    level: .info, tag: "stdout", out, at: flushedAt, mirrorToOSLog: false)
+                    level: .info, tag: "stdout", RuntimeLogSink.redact(out), at: flushedAt, mirrorToOSLog: false)
             }
-        }
+        })
         limiter.window = {
             ThermalPressureFlag.shared.isThinned
                 ? StdoutTeeLines.RateLimiter.thinnedWindowSeconds : StdoutTeeLines.RateLimiter.windowSeconds
@@ -393,13 +393,16 @@ public final class RuntimeLogSink: ObservableObject {
                     // W-KEYSCRUB: `redact` starts with the key-material scrub,
                     // so the key bytes are already gone before the hop to the
                     // main actor; `record` scrubs once more (idempotent).
-                    let safe: String = RuntimeLogSink.redact(line)
-                    // Repeats of the same native line inside a window are counted, not recorded.
-                    for out in limiter.admit(safe, now: ProcessInfo.processInfo.systemUptime) {
+                    // The limiter comes FIRST, on the raw line (its key hides every number, so two lines that differ in a
+                    // secret are still two different lines only by their words): a stream of 50 identical lines a second
+                    // used to pay the whole scrub 50 times a second to be thrown away. Only what it lets through (a line
+                    // that is not a repeat, or a summary) is scrubbed, and `record` scrubs once more.
+                    for out in limiter.admit(line, now: ProcessInfo.processInfo.systemUptime) {
+                        let safe: String = RuntimeLogSink.redact(out)
                         // A captured line is never mirrored back to OSLog (second defence), and does
                         // not wait for the main thread.
                         RuntimeLogSink.recordFromAnyThread(
-                            level: .info, tag: "stdout", out, at: readAt, mirrorToOSLog: false)
+                            level: .info, tag: "stdout", safe, at: readAt, mirrorToOSLog: false)
                     }
                 }
             }
@@ -489,11 +492,18 @@ enum StdoutTeeLines {
     /// line of a key in a window passes, the following ones in the same window are counted, and when the window is
     /// over a single summary line says how many were left out, the last number of the line and the largest one seen
     /// (e.g. a glitch counter and a gap in ms). A line that starts with `[` is a tagged line of the app, and a line
-    /// that reads as a warning or an error (`LogSeverity`), and always passes. Used by ONE serial queue only.
+    /// that reads as a warning or an error (`LogSeverity`), and always passes. A key that was repeated in
+    /// `sustainedAfter` windows in a row is a steady stream, not a burst (a playout glitch warning at the rate of the audio
+    /// callback lasts the whole call): its next windows are `sustainedWindowSeconds` long, so a stream of 50 lines a second
+    /// costs two lines every 15 seconds instead of two a second, with the same counts. Used by ONE serial queue only.
     final class RateLimiter: @unchecked Sendable {
         static let windowSeconds: TimeInterval = 1.0
         /// The window while the device is under thermal pressure.
         static let thinnedWindowSeconds: TimeInterval = 5.0
+        /// The window of a key that kept repeating (the cadence of the `[Call]` line).
+        static let sustainedWindowSeconds: TimeInterval = 15.0
+        /// Windows in a row with repeats before a key is a steady stream.
+        static let sustainedAfter = 2
         static let maxKeys = 64
         static let maxKeyLength = 200
 
@@ -503,11 +513,30 @@ enum StdoutTeeLines {
             var lastNumber: Int?
             var maxNumber: Int?
             var sample: String
+            /// The window of this slot is the long one.
+            var sustained = false
+            /// The scrub left the first line of the window as it was: only then are its numbers (`last=`, `max=`) of the
+            /// summary taken from the raw lines. A line that the scrub changed (a secret, a position, an address) has numbers
+            /// that must not be repeated, and the summary then carries none.
+            var numbersSafe = true
+            /// The first line of the window, as read: a later line identical to it was already judged by the scrub.
+            var firstLine = ""
+        }
+
+        /// How many windows in a row a key repeated, and when the last of them ended.
+        private struct Streak {
+            var windows: Int
+            var endedAt: TimeInterval
         }
 
         private var slots: [String: Slot] = [:]
+        private var streaks: [String: Streak] = [:]
         private let queue: DispatchQueue?
         private let onFlush: (([String]) -> Void)?
+        /// The scrub of the log, applied to the first line of each window to make the sample of the summary. The limiter sees the
+        /// RAW line (it runs before the scrub, so that a repeated line costs no scrub); nothing of a raw line but its words with
+        /// the digits hidden may reach a summary, and only after this.
+        private let redact: (String) -> String
         private var timer: DispatchSourceTimer?
         /// The length of a window, asked at every use; set once before the first line, from the owning queue's setup.
         var window: @Sendable () -> TimeInterval = { RateLimiter.windowSeconds }
@@ -515,10 +544,16 @@ enum StdoutTeeLines {
         /// Number of keys currently tracked (never above `maxKeys`).
         var trackedKeyCount: Int { slots.count }
 
+        private func length(of slot: Slot) -> TimeInterval {
+            slot.sustained ? max(window(), Self.sustainedWindowSeconds) : window()
+        }
+
         /// With a `queue` (the one that calls `admit`) and `onFlush`, a window that ends with no later line still
         /// has its summary delivered: a timer on that queue fires when the oldest suppressing window ends.
-        init(queue: DispatchQueue? = nil, onFlush: (([String]) -> Void)? = nil) {
+        init(queue: DispatchQueue? = nil, redact: @escaping (String) -> String = { $0 },
+             onFlush: (([String]) -> Void)? = nil) {
             self.queue = queue
+            self.redact = redact
             self.onFlush = onFlush
         }
 
@@ -537,11 +572,22 @@ enum StdoutTeeLines {
                 return out
             }
             let key = Self.normalizedKey(line)
-            if var slot = slots[key], now - slot.windowStart < window() {
+            if var slot = slots[key], now - slot.windowStart < length(of: slot) {
                 slot.suppressed += 1
-                if let n = Self.lastNumber(in: line) {
-                    slot.lastNumber = n
-                    slot.maxNumber = max(slot.maxNumber ?? n, n)
+                // Lines of one window share a key with the digits hidden, so a harmless first line says nothing about a later one
+                // (`x 1.2,3.4`, then `x 45.464211,9.190025`): EVERY line is judged by the scrub, and once one of them changes under
+                // it the window keeps no number at all.
+                // A line with no number has nothing to leak, and a line identical to the first of the window was judged with it:
+                // neither is scrubbed again (a steady stream of one line costs no scrub at all).
+                if slot.numbersSafe, let n = Self.lastNumber(in: line) {
+                    if line == slot.firstLine || redact(line) == line {
+                        slot.lastNumber = n
+                        slot.maxNumber = max(slot.maxNumber ?? n, n)
+                    } else {
+                        slot.numbersSafe = false
+                        slot.lastNumber = nil
+                        slot.maxNumber = nil
+                    }
                 }
                 slots[key] = slot
                 if slot.suppressed == 1 { armTimer(now: now) }
@@ -552,7 +598,15 @@ enum StdoutTeeLines {
                 out.append(line)
                 return out
             }
-            slots[key] = Slot(windowStart: now, sample: String(key.prefix(Self.maxKeyLength)))
+            // The sample is the SCRUBBED first line of the window with its digits hidden, never the raw key.
+            let scrubbed = redact(line)
+            var fresh = Slot(windowStart: now, sample: String(Self.normalizedKey(scrubbed).prefix(Self.maxKeyLength)))
+            fresh.numbersSafe = scrubbed == line
+            fresh.firstLine = line
+            if let streak = streaks[key], streak.windows >= Self.sustainedAfter, now - streak.endedAt < window() * 2 {
+                fresh.sustained = true
+            }
+            slots[key] = fresh
             out.append(line)
             return out
         }
@@ -560,8 +614,8 @@ enum StdoutTeeLines {
         /// Fire once when the oldest window with suppressed lines ends (the timer is re-armed after each flush).
         private func armTimer(now: TimeInterval) {
             guard let queue = queue, onFlush != nil, timer == nil else { return }
-            let due = slots.values.filter { $0.suppressed > 0 }.map { $0.windowStart }.min() ?? now
-            let delay = max(0.0, due + window() - now) + 0.02
+            let due = slots.values.filter { $0.suppressed > 0 }.map { $0.windowStart + length(of: $0) }.min() ?? now
+            let delay = max(0.0, due - now) + 0.02
             let t = DispatchSource.makeTimerSource(queue: queue)
             t.schedule(deadline: .now() + delay)
             t.setEventHandler { [weak self] in
@@ -582,7 +636,7 @@ enum StdoutTeeLines {
             var out: [String] = []
             // Summaries that end together go out in the order their windows started.
             let expired = slots.sorted { $0.value.windowStart < $1.value.windowStart }
-                .filter { now - $0.value.windowStart >= window() }
+                .filter { now - $0.value.windowStart >= length(of: $0.value) }
             for (key, slot) in expired {
                 if slot.suppressed > 0 {
                     var summary = "[repeated x\(slot.suppressed)]"
@@ -590,9 +644,16 @@ enum StdoutTeeLines {
                         summary += " last=\(last) max=\(peak)"
                     }
                     out.append(summary + " " + slot.sample)
+                    // Windows in a row: this one follows the previous one of the key with no quiet window between.
+                    var before = 0
+                    if let previous = streaks[key], slot.windowStart - previous.endedAt < window() * 2 { before = previous.windows }
+                    streaks[key] = Streak(windows: before + 1, endedAt: slot.windowStart + length(of: slot))
+                } else {
+                    streaks[key] = nil
                 }
                 slots[key] = nil
             }
+            if streaks.count > Self.maxKeys * 2 { streaks.removeAll() }
             return out
         }
 

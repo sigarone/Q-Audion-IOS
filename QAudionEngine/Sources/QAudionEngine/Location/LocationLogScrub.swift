@@ -51,12 +51,41 @@ public enum LocationLogScrub {
         let hasDigit: Bool = text.utf8.contains(where: { $0 >= 0x30 && $0 <= 0x39 })
         let template = NSRegularExpression.escapedTemplate(for: placeholder)
         var working = text
+        let keepsCount = hasDigit && isPlainVoiceLine(text)
+        if keepsCount { working = protectWindowCount(working) }
         for (index, expression) in expressions.enumerated() {
             if !hasDigit && index != expressions.count - 1 { continue }
             let range = NSRange(working.startIndex..<working.endIndex, in: working)
             working = expression.stringByReplacingMatches(in: working, options: [], range: range, withTemplate: template)
         }
+        if keepsCount { working = working.replacingOccurrences(of: countMark, with: "") }
         return working
+    }
+
+    // The contact-voice lines (`QA-VOICE v=1 ...`) carry `acc=<n>`, the count of accepted windows: a small whole number, not an
+    // accuracy. Only that exact shape (`acc=` and one to four digits) on such a line, and only when the line holds no other position
+    // shape at all, is left alone; a decimal, a sign, five or more digits, a quoted or spaced value, and any line with a position
+    // key or any other position shape stay masked.
+    private static let countMark = "\u{1}"
+    private static let voiceCount = try! NSRegularExpression(pattern: #"(?<![A-Za-z0-9_])acc=(\d{1,4})(?![\d.])"#)
+    private static let positionKey = try! NSRegularExpression(
+        pattern: #"(?i)\b(?:lat|lon|lng|latitude|longitude|accuracy)\b["']?\s*[:=]"#)
+
+    private static func isPlainVoiceLine(_ text: String) -> Bool {
+        guard text.contains("QA-VOICE v=") else { return false }
+        let range = NSRange(text.startIndex..<text.endIndex, in: text)
+        if positionKey.firstMatch(in: text, options: [], range: range) != nil { return false }
+        // Every shape but the key-value one of `acc` itself: none may match.
+        for (index, expression) in expressions.enumerated() where index != 3 {
+            if expression.firstMatch(in: text, options: [], range: range) != nil { return false }
+        }
+        return true
+    }
+
+    private static func protectWindowCount(_ text: String) -> String {
+        let range = NSRange(text.startIndex..<text.endIndex, in: text)
+        return voiceCount.stringByReplacingMatches(
+            in: text, options: [], range: range, withTemplate: "acc=" + countMark + "$1")
     }
 
     /// The patterns, for the tests that pin them against the Python port and the shipper script.

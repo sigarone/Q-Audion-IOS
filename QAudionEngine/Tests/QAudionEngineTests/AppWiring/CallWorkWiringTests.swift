@@ -139,7 +139,7 @@ final class CallWorkWiringTests: XCTestCase {
         let rest = String(sink[handler.lowerBound...])
         let drop = try XCTUnwrap(rest.range(of: "} else if NativeLogLines.isDirectCopy(line) { continue }"))
         let mirror = try XCTUnwrap(rest.range(of: "if StdoutTeeLines.isOwnOSLogMirror(line) { continue }"))
-        let redact = try XCTUnwrap(rest.range(of: "RuntimeLogSink.redact(line)"))
+        let redact = try XCTUnwrap(rest.range(of: "RuntimeLogSink.redact(out)"))
         XCTAssertTrue(drop.lowerBound < mirror.lowerBound)
         XCTAssertTrue(mirror.lowerBound < redact.lowerBound)
         XCTAssertTrue(rest.contains("CallWorkMeter.shared.count(.outputLines, lines.count)"))

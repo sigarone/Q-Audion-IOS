@@ -131,3 +131,71 @@ public enum VoiceTierInputs {
         return id
     }
 }
+
+/// What one read of the tier inputs of a call found. `unreadable` is set when a pin could not be read because the Keychain is
+/// locked (the classified status -25308, `PeerIdentityPinStore.PinLookup.unreadable`), which is not the same as "no pin".
+public struct VoiceTierRead {
+    public var deviceId: String?
+    public var trust: VoiceTierTrust?
+    public var unreadable: Bool
+
+    public init(deviceId: String?, trust: VoiceTierTrust?, unreadable: Bool) {
+        self.deviceId = deviceId
+        self.trust = trust
+        self.unreadable = unreadable
+    }
+}
+
+/// Keeps, for each call, the last device and trust row that were read while the pins were readable.
+///
+/// A pin that cannot be read (the Keychain is locked, as before the first unlock after a restart) looked like "no pin" and gave the
+/// tier input `unpinned` (a legacy row), which lowered the tier of the call for good (the engine keeps the lowest one). A moment
+/// whose pin cannot be read is therefore never reported as "no pin": the remembered row of the same call is reported again (the
+/// identity state, the protection line and the key confirmation are still the live ones), and with none remembered nothing is
+/// reported until the pin can be read.
+///
+/// What the remembered row cannot follow while the pin is unreadable: the device of the call. A later disagreement of the two
+/// sources of the device binding (which would make the device unknown, tier 0) is hidden until the next readable moment. That is
+/// acceptable: the pins are readable from the first unlock on (after-first-unlock class), so the unreadable stretch is only the
+/// time before the first unlock after a restart, and the moment is read again at the next unlock, where the engine keeps the
+/// lowest tier of every moment it saw. The one live input that is read even then is the pending identity change of the contact.
+public final class VoiceTierRowMemory: @unchecked Sendable {
+    private let lock = NSLock()
+    private var rows: [String: (deviceId: String, trust: VoiceTierTrust)] = [:]
+
+    public init() {}
+
+    /// The device and trust row to report for one moment, or nil when the moment must wait until the pin can be read.
+    /// - `read`: reads the binding and the trust stores.
+    /// - `livePendingChange`: whether an identity change of the contact is pending now (the contact store is readable while the
+    ///   pins are not); it is added to a remembered row so that the row never says "no change pending" for a change that came later.
+    public func resolve(
+        callId: String, livePendingChange: () -> Bool,
+        read: () -> VoiceTierRead
+    ) -> (deviceId: String?, trust: VoiceTierTrust?)? {
+        let key = callId.lowercased()
+        let result = read()
+        if !result.unreadable {
+            lock.lock(); defer { lock.unlock() }
+            if let device = result.deviceId, let trust = result.trust {
+                rows[key] = (device, trust)
+            } else {
+                // A real answer: this (peer, device) has no pin of its own, or the call has no device.
+                rows.removeValue(forKey: key)
+            }
+            return (result.deviceId, result.trust)
+        }
+        lock.lock()
+        let kept = rows[key]
+        lock.unlock()
+        guard let kept else { return nil }
+        var trust = kept.trust
+        if livePendingChange() { trust.pendingChange = true }
+        return (kept.deviceId, trust)
+    }
+
+    /// The call is over.
+    public func forget(callId: String) {
+        lock.lock(); rows.removeValue(forKey: callId.lowercased()); lock.unlock()
+    }
+}
