@@ -185,13 +185,13 @@ let package = Package(
         // previous release webrtc-ios-aes256-m144-native-pli (sha256 dbaefe2aff6eabff...
         // 95701b9) is untouched.
         //
-        // M150 hardened WebRTC, release webrtc-ios-m150-a256-dplc-15
-        // (sigarone/webrtc-aes256-build, build run 47274221467, build repo main
-        // 1e00cd85ba5246405a1a3ea8d8145153353ddd9d; the run and its "Gate G1-G9"
-        // step concluded success, BUILDINFO.json lists every patch of the series
+        // M150 hardened WebRTC, release webrtc-ios-m150-a256-dplc-17
+        // (sigarone/webrtc-aes256-build, build run 48399520975, build repo
+        // branch feat/opus-161 at b1ae7d5dca5bf56ccacca087ae8c66137b12a573; the
+        // run and its "Gate G1-G11" step concluded success, BUILDINFO.json lists every patch of the series
         // as present, build-provenance attestation verified for the zip). Base
         // webrtc-sdk/webrtc@a6e44487fb2a (until dplc-13: ba469aa2093b;
-        // BoringSSL@f91f1447, Opus@55513e81): strict transport (DTLS 1.3 +
+        // BoringSSL@f91f1447, Opus@22244de5 = v1.6.1; until dplc-16: 55513e81): strict transport (DTLS 1.3 +
         // TLS_AES_256_GCM_SHA384 only, SRTP AEAD_AES_256_GCM only,
         // X25519MLKEM768 first), FrameCryptor AES-256 only, deep PLC + OSCE,
         // FEC floor, P8 runtime tuning API, P12 receiver-side frame anti-replay
@@ -208,27 +208,30 @@ let package = Package(
         // any certificate mismatch. P9 (P9-stats-remote-cert-cache.patch) fixes that
         // cache natively. New in dplc-11: P13 (optional ceiling on the encoder
         // band). New in dplc-13: P15 (the DTLS PQC requirement is clearable: setQaudionRequireDtlsPqc(BOOL), read once per handshake).
-        // New in dplc-15: newer fork base and upstream updates.
+        // New in dplc-15: newer fork base and upstream updates. New in dplc-17: libopus
+        // v1.6.1 with its DNN weights (deep PLC and OSCE as before; OSCE-BWE, DRED and
+        // QEXT off) and gate G11 (the library version string and the OSCE weights are
+        // in the binary).
         // The -lk variant is no longer built. Device arm64 +
         // simulator arm64 only.
         // Checksum = SwiftPM checksum of the zip (SHA256 of WebRTC.xcframework.zip).
-        // Provenance, all checked on 2026-12-04: `gh release download` of
+        // Provenance, all checked on 2026-12-09: `gh release download` of
         // WebRTC.xcframework.zip + SHA256SUMS + BUILDINFO.json, `sha256sum -c
-        // SHA256SUMS` OK (41034038 bytes), the digest equal to the asset digest in
+        // SHA256SUMS` OK (41097009 bytes), the digest equal to the asset digest in
         // the release record and to the subject digest of the attestation, and
         // `gh attestation verify WebRTC.xcframework.zip --repo
         // sigarone/webrtc-aes256-build` succeeded (1 attestation: workflow
-        // build-m150-ios.yml on main at 1e00cd85, run 47274221467, SLSA provenance
+        // build-m150-ios.yml at b1ae7d5d, run 48399520975, SLSA provenance
         // v1).
-        // Rollback: the previous releases (webrtc-ios-m150-a256-dplc-13, dplc-11, dplc-10;
+        // Rollback: the previous releases (webrtc-ios-m150-a256-dplc-16, dplc-15, dplc-13, dplc-11, dplc-10;
         // webrtc-ios-m150-a256-dplc-9, whose
         // check (b) can time out because it lacks P9; webrtc-ios-m150-a256-dplc-4; and
         // the M144 nokeylog build webrtc-ios-aes256-m144-native-pli-nokeylog) stay
         // untouched.
         .binaryTarget(
             name: "WebRTC",
-            url: "https://github.com/sigarone/webrtc-aes256-build/releases/download/webrtc-ios-m150-a256-dplc-15/WebRTC.xcframework.zip",
-            checksum: "99b274f8cea1142fe3dc054b2d99d896a862447105e2708db04ca288e5545cd6"
+            url: "https://github.com/sigarone/webrtc-aes256-build/releases/download/webrtc-ios-m150-a256-dplc-17/WebRTC.xcframework.zip",
+            checksum: "a697e4b0315b7ab5203bb4fb805d897858feb28051da2a69bd31d604a27f835b"
         ),
         .target(
             name: "QAudionEngine",
