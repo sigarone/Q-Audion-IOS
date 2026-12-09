@@ -53,14 +53,15 @@ final class ThermalThinningWiringTests: XCTestCase {
 
     func testTheReceivedSpeechCheckSuspendsTheThinningOnAResultBelowGreenOnEitherReading() throws {
         let guardian = try code(base + "Deepfake/GuardianMode.swift")
-        try assertOrder(guardian, "let level = confidence.update(score.alarm)",
-                        before: "governor?.pressure.setSuspicious(suspicious, source: \"guardian\")")
+        let update = "let level = (observing ? shadow : confidence).update(score.alarm)"
+        try assertOrder(guardian, update, before: "governor?.pressure.setSuspicious(suspicious, source: \"guardian\")")
+        // An observed model (not validated on the audio chain of a call) never suspends the thinning.
         XCTAssertTrue(guardian.contains(
-            "let suspicious = level != .green || combined < ConfidenceIndex.greenThreshold"))
+            "let suspicious = !observing && (level != .green || combined < ConfidenceIndex.greenThreshold)"))
         // The result of a run is used only after the epoch check, under the same lock as the reset of a call, and
         // a forced reading that is no new evidence is dropped before anything is touched.
-        try assertOrder(guardian, "guard epoch == mine else {", before: "let level = confidence.update(score.alarm)")
-        try assertOrder(guardian, "if forced, !Self.forcedCounts(", before: "let level = confidence.update(score.alarm)")
+        try assertOrder(guardian, "guard epoch == mine else {", before: update)
+        try assertOrder(guardian, "if forced, !Self.forcedCounts(", before: update)
         XCTAssertTrue(guardian.contains("governor?.pressure.setSuspicious(false, source: \"guardian\")"),
                       "released when the call ends")
     }

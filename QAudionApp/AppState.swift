@@ -2449,6 +2449,8 @@ final class AppState: ObservableObject {
     private var vcaLastSeenPeerSeq: Int32 = -1
     private var vcaLastEffectAtMs: Int64 = 0
     private var vcaPeerDropsCount: Int = 0
+    /// Received confidence announces that were ignored because this phone's own check is observing.
+    private var vcaIgnoredWhileObserving: Int = 0
     private let vcaLock = NSLock()
     private var _vcaLastLocalConfidence: Float = 1
     private var vcaLastLocalConfidence: Float {
@@ -5640,11 +5642,14 @@ final class AppState: ObservableObject {
         // re-key timing. `RTLog.info` (not `print`) because plain stdout
         // never reaches the shipped Loki pipeline.
         callService.onContactVoiceScoreBreakdown = { [weak self] df, combined in
-            RTLog.info(
-                "rekey",
-                "guardian3sig df=" + String(format: "%.2f", df) +
-                    " combined=" + String(format: "%.2f", combined)
-            )
+            // A per-window value is voice data: logged only where the diagnostic lines of the account are on.
+            if VoiceDiagLines.isOn {
+                RTLog.info(
+                    "rekey",
+                    "guardian3sig df=" + String(format: "%.2f", df) +
+                        " combined=" + String(format: "%.2f", combined)
+                )
+            }
             // W-GUARDIAN3SIG (2026-09-11) — this is now what drives the
             // visible "C=" badge, matching Android exactly: same source
             // (the 3-signal combine), same EMA alpha (0.15), same
@@ -16970,6 +16975,16 @@ final class AppState: ObservableObject {
                 return
             }
             vcaLastSeenPeerSeq = announce.seq
+            // While this phone's own check is observing (its model is not validated), the peer's value is not either: nothing a
+            // received announce says shortens a re-key. Counted, not applied. After the open and the replay check, and after the
+            // sequence advanced, so that a switch from observing to enforcing in the middle of a call cannot replay an earlier one.
+            if callService.callIntegration?.getGuardianMode().isObserving ?? true {
+                vcaIgnoredWhileObserving += 1
+                if vcaIgnoredWhileObserving == 1 || vcaIgnoredWhileObserving % 10 == 0 {
+                    RTLog.info("call", "[Guardian] observe=1 ignored n=\(vcaIgnoredWhileObserving)")
+                }
+                return
+            }
             let now = Int64(Date().timeIntervalSince1970 * 1000)
             guard now - vcaLastEffectAtMs >= vcaPeerEffectThrottleMs else { return }
             guard vcaPeerDropsCount < vcaMaxPeerDropsPerCall else { return }
@@ -24888,6 +24903,7 @@ extension AppState {
         vcaLastSeenPeerSeq = -1
         vcaLastEffectAtMs = 0
         vcaPeerDropsCount = 0
+        vcaIgnoredWhileObserving = 0
         // W-GUARDIAN3SIG — same reasoning: a stale EMA from the last call
         // must not seed the next call's "C=" badge (would show a confident
         // 90%+ read before this call's own first real tick arrives).

@@ -189,6 +189,21 @@ public final class ModelManager {
         return (first, values.count >= 2 ? values[1] : 0)
     }
 
+    /// Models whose single output is already a probability of the genuine class (the graph ends in a sigmoid). Every other model
+    /// is read as a logit. Keyed by the verified hash of the file.
+    static let probabilityOutputSha256: Set<String> = ["ec3468a2bbfb82f0385f3a024319424990c883363b273d734557368c8f04c78e"]
+
+    static func outputIsProbability(sha: String?) -> Bool {
+        guard let sha else { return false }
+        return probabilityOutputSha256.contains(sha.lowercased())
+    }
+
+    /// SHA-256 (hex) of the model file that is loaded and whose hash was verified at load; nil while no model is loaded.
+    public var activeModelSha256: String? {
+        guard modelIntegrityVerified, let tier = activeTier else { return nil }
+        return Self.trustedHashes[tier.assetName]
+    }
+
     public func getState() -> ModelState { state }
     public func isLoaded() -> Bool { if case .loaded = state { return true }; return false }
 
