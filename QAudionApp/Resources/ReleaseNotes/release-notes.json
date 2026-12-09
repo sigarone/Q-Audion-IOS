@@ -1,5 +1,34 @@
 [
   {
+    "version": "1.0.1313",
+    "notes": {
+      "it": [
+        "Controlli di sicurezza delle chiamate più stabili",
+        "Meno interruzioni durante le chiamate"
+      ],
+      "en": [
+        "More stable call security checks",
+        "Fewer interruptions during calls"
+      ],
+      "de": [
+        "Stabilere Sicherheitsprüfungen bei Anrufen",
+        "Weniger Unterbrechungen während Anrufen"
+      ],
+      "es": [
+        "Controles de seguridad de las llamadas más estables",
+        "Menos interrupciones durante las llamadas"
+      ],
+      "fr": [
+        "Contrôles de sécurité des appels plus stables",
+        "Moins d'interruptions pendant les appels"
+      ],
+      "pt-BR": [
+        "Verificações de segurança das chamadas mais estáveis",
+        "Menos interrupções durante as chamadas"
+      ]
+    }
+  },
+  {
     "version": "1.0.1312",
     "notes": {
       "it": [
