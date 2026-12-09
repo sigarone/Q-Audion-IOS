@@ -95,6 +95,49 @@ public final class GuardianMode: @unchecked Sendable {
     /// Gated windows in a row, each with some speech, that force a run.
     static let forcedAfterGatedWindows = 3
 
+    /// SHA-256 of the synthetic-speech models whose score was validated on the audio chain of a call (the codec the calls use).
+    /// A model that is not in this set is OBSERVED: its score is computed and logged, and drives neither the alert, nor the
+    /// confidence badge, nor the re-key period, nor the thermal thinning. Empty until a model is validated.
+    public static let validatedModelSha256: Set<String> = []
+
+    /// Whether the score of the model with this hash may drive anything. `provider` nil is a check built without a model gate
+    /// (tests, injected scorers): it always enforces.
+    static func isObserving(sha: String?, gated: Bool, validated: Set<String>) -> Bool {
+        guard gated else { return false }
+        guard let sha else { return true }
+        return !validated.contains(sha.lowercased())
+    }
+
+    /// `[Guardian] observe=1 id=ab12cd34` (`observe=0` when enforcing): the mode and the first eight characters of the model
+    /// hash. The words are the ones that the phone-log shipper passes verbatim: it masks a `mode=<word>` value and every
+    /// `model=` key (a device-model key), so `mode=observe model=...` would not reach the log.
+    static func modeLine(observing: Bool, sha: String?) -> String {
+        "[Guardian] observe=\(observing ? 1 : 0) id=\(sha.map { String($0.prefix(8)) } ?? "none")"
+    }
+
+    /// `[Guardian] observe=1 alarm=97 idx=98`: what an observed model would have given, in percent.
+    static func observedLine(alarm: Float, index: Float) -> String {
+        "[Guardian] observe=1 alarm=\(Int((min(1, max(0, alarm)) * 100).rounded())) idx=\(Int((min(1, max(0, index)) * 100).rounded()))"
+    }
+
+    /// Whether the score of the model that is loaded now drives nothing (not validated). True while no model is loaded.
+    public var isObserving: Bool {
+        Self.isObserving(sha: modelSha?(), gated: modelSha != nil, validated: validatedModels)
+    }
+
+    /// The observed values go to the log only where the diagnostic lines of the account are on. (Outside `runInference`, whose
+    /// scored window takes no input of the voice check.)
+    static func printObserved(alarm: Float, index: Float) {
+        guard VoiceProcess.shared.diagLinesOn else { return }
+        print(observedLine(alarm: alarm, index: index))
+    }
+
+    private let modelSha: (@Sendable () -> String?)?
+    private let validatedModels: Set<String>
+    /// The moving average of an observed model, kept apart so that the shared one (the wave of the call screen) is not fed by it.
+    private let shadow = ConfidenceIndex()
+    private var modeLogged = false
+
     private let windowScorer: WindowScorer
     private let scorerAvailable: Bool
     private let scorerStillUsable: @Sendable () -> Bool
@@ -150,7 +193,8 @@ public final class GuardianMode: @unchecked Sendable {
             executor: { job in queue.async { job() } },
             nowMs: { Int64(Date().timeIntervalSince1970 * 1000) },
             governor: BackgroundCpuGovernor(flag: .shared),
-            meter: meter
+            meter: meter,
+            modelSha: { analyzer.modelSha256 }
         )
     }
 
@@ -195,8 +239,12 @@ public final class GuardianMode: @unchecked Sendable {
         uptimeNs: @escaping @Sendable () -> UInt64 = { DispatchTime.now().uptimeNanoseconds },
         windowSamples: Int = GuardianWindowAccumulator.defaultWindowSamples,
         governor: BackgroundCpuGovernor? = nil,
-        meter: CallWorkMeter? = nil
+        meter: CallWorkMeter? = nil,
+        modelSha: (@Sendable () -> String?)? = nil,
+        validatedModels: Set<String> = GuardianMode.validatedModelSha256
     ) {
+        self.modelSha = modelSha
+        self.validatedModels = validatedModels
         self.windowScorer = windowScorer
         self.scorerAvailable = scorerAvailable
         self.scorerStillUsable = scorerStillUsable
@@ -289,6 +337,8 @@ public final class GuardianMode: @unchecked Sendable {
         // Inside the lock: a run of the call that just ended checks the epoch under the same lock before it
         // touches the moving average.
         confidence.reset()
+        shadow.reset()
+        modeLogged = false
         lock.unlock()
     }
 
@@ -320,6 +370,8 @@ public final class GuardianMode: @unchecked Sendable {
         let cpuEndedNs = CallWorkMeter.threadCpuNs()
         if cpuEndedNs > cpuStartedNs { meter?.addModelCpu(ns: cpuEndedNs - cpuStartedNs) }
 
+        let sha = modelSha?()
+        let observing = Self.isObserving(sha: sha, gated: modelSha != nil, validated: validatedModels)
         lock.lock()
         stats.inferenceInFlight = false
         dutyGate.finished(nowNs: endedNs, tookNs: elapsedNs)
@@ -354,7 +406,7 @@ public final class GuardianMode: @unchecked Sendable {
         let combined = Self.guardianIndex(deepfake: score.genuine)
         if forced, !Self.forcedCounts(
             alarm: score.alarm, combined: combined,
-            alarmAverage: confidence.currentScore, relayedAverage: relayedAverage) {
+            alarmAverage: (observing ? shadow : confidence).currentScore, relayedAverage: relayedAverage) {
             // No new evidence: nothing is relayed and nothing changes.
             stats.forcedIgnored += 1
             let s = stats
@@ -362,13 +414,15 @@ public final class GuardianMode: @unchecked Sendable {
             if Self.isLogged(s.inferences) { print(Self.diagnosticLine(s, ms: elapsedMs)) }
             return
         }
-        let level = confidence.update(score.alarm)
+        let level = (observing ? shadow : confidence).update(score.alarm)
         relayedAverage = GuardianDisplayConfidence.next(ema: relayedAverage, combined: combined)
-        // A result below green on either reading suspends the thermal thinning of every check.
-        let suspicious = level != .green || combined < ConfidenceIndex.greenThreshold
+        // A result below green on either reading suspends the thermal thinning of every check (never for an observed model).
+        let suspicious = !observing && (level != .green || combined < ConfidenceIndex.greenThreshold)
 
         var fire = false
-        if level == .red {
+        if observing {
+            redWindows = 0
+        } else if level == .red {
             redWindows += 1
             let now = nowMs()
             if redWindows >= Self.sustainedRedWindows,
@@ -381,11 +435,20 @@ public final class GuardianMode: @unchecked Sendable {
         }
         let alert = fire ? onAlert : nil
         let s = stats
+        let firstOfCall = !modeLogged
+        modeLogged = true
         lock.unlock()
 
         governor?.pressure.setSuspicious(suspicious, source: "guardian")
         // Measured cost of a run, throttled (first, then every 10th).
         if Self.isLogged(s.inferences) { print(Self.diagnosticLine(s, ms: elapsedMs)) }
+        if firstOfCall || Self.isLogged(s.inferences) { print(Self.modeLine(observing: observing, sha: sha)) }
+        if observing {
+            // Computed and logged, and nothing else: no alert, no badge, no re-key period (the behaviour before the score existed).
+            // The per-window values are voice data: only where the diagnostic lines of the account are on.
+            if Self.isLogged(s.inferences) { Self.printObserved(alarm: score.alarm, index: combined) }
+            return
+        }
         onScoreUpdated?(combined)
         onScoreBreakdown?(score.genuine, combined)
         alert?(.red, score.alarm)

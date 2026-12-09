@@ -53,6 +53,14 @@ LINES = [
     line(0, 3, 1, 0, 0, 1),           # first nil score (model error): count stays 0
     line(0, 2, 199, 99, 0, 100),      # a Tier 1 that never scores
     line(12345, 9999, 99999, 99999, 999, 9999),
+    # The mode of the check and what an observed model would have given (GuardianMode.modeLine, GuardianMode.observedLine).
+    "[Guardian] observe=1 id=ab12cd34",
+    "[Guardian] observe=0 id=3a675ee5",
+    "[Guardian] observe=1 id=none",
+    "[Guardian] observe=1 ignored n=1",
+    "[Guardian] observe=1 ignored n=20",
+    "[Guardian] observe=1 alarm=97 idx=46",
+    "[Guardian] observe=1 alarm=0 idx=100",
 ]
 
 failures = []

@@ -315,6 +315,12 @@ final class VoiceProcess: @unchecked Sendable {
     }
 }
 
+/// Whether the diagnostic lines of the account are on (the per-account flag), for the code outside the voice check that logs a
+/// per-window value of the speech check.
+public enum VoiceDiagLines {
+    public static var isOn: Bool { VoiceProcess.shared.diagLinesOn }
+}
+
 /// The reporting of the other models of the process, from where they run.
 enum VoiceBusy {
     /// Runs `work`, and reports its time to the budget when the check is on. The time of the microphone monitor

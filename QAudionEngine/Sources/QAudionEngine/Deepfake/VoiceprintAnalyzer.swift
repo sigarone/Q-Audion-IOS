@@ -60,6 +60,9 @@ public final class VoiceprintAnalyzer: @unchecked Sendable {
         return loadSucceeded
     }
 
+    /// SHA-256 of the model that is loaded (nil when none is).
+    public var modelSha256: String? { modelManager.activeModelSha256 }
+
     /// False only after a load that failed. True before any load, so the first window can trigger it.
     public var canScore: Bool {
         stateLock.lock(); defer { stateLock.unlock() }
@@ -130,12 +133,25 @@ public final class VoiceprintAnalyzer: @unchecked Sendable {
     }
 
     private func scoreLoaded(input16k: [Float]) -> GuardianMode.WindowScore? {
+        // The hash is read BEFORE the run: a release at the end of a call must not turn this window's read into a logit.
+        let isProbability = ModelManager.outputIsProbability(sha: modelManager.activeModelSha256)
         do {
             let logits = try modelManager.runLogits(waveform: input16k)
+            if isProbability {
+                return Self.windowScore(probabilityOfGenuine: logits.bonafide)
+            }
             return Self.windowScore(bonafide: logits.bonafide, spoof: logits.spoof)
         } catch {
             return nil
         }
+    }
+
+    /// The readings of a model whose output is already P(genuine) (label 1 = genuine, higher = more genuine): no second sigmoid.
+    /// Both readings are that probability, clamped; the alarm one is calibrated like every other. Not finite gives no reading.
+    static func windowScore(probabilityOfGenuine p: Float) -> GuardianMode.WindowScore? {
+        guard p.isFinite else { return nil }
+        let clamped = min(1, max(0, p))
+        return GuardianMode.WindowScore(alarm: calibrate(clamped), genuine: clamped)
     }
 
     /// The two readings from the two output values of a run. Values that are not finite give no reading.
