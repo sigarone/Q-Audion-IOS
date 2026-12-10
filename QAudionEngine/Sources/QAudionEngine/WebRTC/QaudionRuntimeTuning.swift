@@ -82,6 +82,41 @@ public enum QaudionRuntimeTuning {
         return true
     }
 
+    private static let lossPolicyLock = NSLock()
+    private nonisolated(unsafe) static var lossPolicySw3WantedValue = true
+
+    /// The remote kill switch `calls.plp_sw3` (compiled default on), as the app read it on the main actor at the last
+    /// call or group start. The engine cannot import FeatureFlags and the native tuning runs off the main thread, so
+    /// the app hands the value down; `applyLossPolicySw3()` writes it to the native side.
+    public static var lossPolicySw3Wanted: Bool {
+        get { lossPolicyLock.lock(); defer { lossPolicyLock.unlock() }; return lossPolicySw3WantedValue }
+        set { lossPolicyLock.lock(); lossPolicySw3WantedValue = newValue; lossPolicyLock.unlock() }
+    }
+
+    /// `+[RTCPeerConnectionFactory setQaudionOpusLossPolicySw3:]` - the native Opus loss-protection policy (the loss
+    /// hint is 0 on a clean call and 3 from 4 percent measured loss, back to 0 below 2 percent) against the standing
+    /// floor of `setMinPacketLossPercent`. Written with `lossPolicySw3Wanted` at every 1:1 and group call start, true
+    /// or false, so the rollback of the flag takes effect at the next call; the encoder picks a change up on its next
+    /// frame. Process-wide, like the other native tuning.
+    ///
+    /// Reached through the Objective-C runtime: the WebRTC binary this app pins may predate the selector, and then
+    /// nothing happens and this returns `false`. Logs one numeric line per call start (`plp sw3=<0|1> set=<0|1>`).
+    @discardableResult
+    public static func applyLossPolicySw3() -> Bool {
+        let wanted = lossPolicySw3Wanted
+        let factoryClass: AnyClass = RTCPeerConnectionFactory.self
+        let selector: Selector = NSSelectorFromString("setQaudionOpusLossPolicySw3:")
+        guard let method = class_getClassMethod(factoryClass, selector) else {
+            NativeAudioSessionGate.log?("plp sw3=\(wanted ? 1 : 0) set=0")
+            return false
+        }
+        typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
+        let setter: Setter = unsafeBitCast(method_getImplementation(method), to: Setter.self)
+        setter(factoryClass as AnyObject, selector, wanted)
+        NativeAudioSessionGate.log?("plp sw3=\(wanted ? 1 : 0) set=1")
+        return true
+    }
+
     /// Test seam: sees every value `setRequireDtlsPqc` is asked to apply, before the native call.
     nonisolated(unsafe) static var requireDtlsPqcObserver: ((Bool) -> Void)?
 

@@ -81,6 +81,21 @@ public enum CallsGate {
         }
     }
 
+    // MARK: - Opus loss-protection policy "sw3" (kill switch)
+
+    public static let keyPlpSw3 = "calls.plp_sw3"
+
+    /// The loss-protection policy sw3 (no redundancy on a clean call, a small one from 4 percent measured loss):
+    /// compiled ON, the public flags file can only switch it OFF (`FeatureFlags.killSwitch`), so an absent key, a
+    /// failed fetch and a stale cache leave it on. Read once per call, on the main actor; off the main thread it
+    /// returns the compiled default (ON) rather than blocking. It changes no bitrate, packet size or cipher.
+    public static func plpSw3Enabled() -> Bool {
+        guard Thread.isMainThread else { return true }
+        return MainActor.assumeIsolated {
+            FeatureFlags.killSwitch(keyPlpSw3, compiledDefault: true)
+        }
+    }
+
     // MARK: - W-NOCALLKIT — CallKit-free incoming-call mode (revertible)
 
     /// When true, iOS abandons CallKit + PushKit and handles the incoming-call

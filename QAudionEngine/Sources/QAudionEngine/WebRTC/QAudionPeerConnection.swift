@@ -711,6 +711,9 @@ public final class QAudionPeerConnection: NSObject, @unchecked Sendable {
             // the native and custom paths share the exact same floor value
             // by design (plan §3.1), so there is one source of truth for it.
             QaudionRuntimeTuning.setMinPacketLossPercent(PlpPolicy.minPct)
+            // Loss-protection policy sw3 (flag `calls.plp_sw3`): written at every call start; the floor above is
+            // what applies while it is off.
+            QaudionRuntimeTuning.applyLossPolicySw3()
             QaudionRuntimeTuning.setEncoderComplexity(encDriver.currentComplexity)
             QaudionRuntimeTuning.setDecoderComplexity(decDriver.currentComplexity)
             // Every 1:1 call start sets the requirement explicitly, true or false, so a flag flip

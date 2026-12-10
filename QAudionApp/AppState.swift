@@ -9681,6 +9681,7 @@ final class AppState: ObservableObject {
         // cannot import FeatureFlags directly). Read here, on the main actor, and
         // handed down as a plain value (the consumer runs off-main).
         controller.dtlsPqcRequiredProvider = CallFlagProviders.snapshot { FeatureFlags.bool("calls.dtls_pqc_required", false) }
+        QaudionRuntimeTuning.lossPolicySw3Wanted = CallsGate.plpSw3Enabled()
         // TRACK B (2026-09-29, "phone always DTLS server when answering") —
         // wire the DTLS-answer-passive remote kill switch; see
         // `dtlsAnswerPassiveKillSwitchProvider`'s own kdoc (QAudionEngine
@@ -21933,6 +21934,7 @@ final class AppState: ObservableObject {
                 // remote gate; see `dtlsPqcRequiredProvider`'s own kdoc
                 // (QAudionEngine cannot import FeatureFlags directly).
                 controller.dtlsPqcRequiredProvider = CallFlagProviders.snapshot { FeatureFlags.bool("calls.dtls_pqc_required", false) }
+                QaudionRuntimeTuning.lossPolicySw3Wanted = CallsGate.plpSw3Enabled()
                 // TRACK B (2026-09-29) — wire the DTLS-answer-passive remote
                 // kill switch; see `dtlsAnswerPassiveKillSwitchProvider`'s own
                 // kdoc (QAudionEngine cannot import FeatureFlags directly).
@@ -30998,6 +31000,8 @@ extension AppState {
     func startGroupCallAudioPath(callId: String) {
         guard groupAudioPathCallId != callId else { return }
         groupAudioPathCallId = callId
+        // The native loss-protection policy (kill switch `calls.plp_sw3`) is read here for a group call.
+        QaudionRuntimeTuning.lossPolicySw3Wanted = CallsGate.plpSw3Enabled()
         guard groupCallKitId == nil, groupPromotion == nil,
               let controller = groupCallController else { return }
         if controller.isCreatedLocally && !CallsGate.callKitFreeMode {
@@ -32136,6 +32140,7 @@ extension AppState {
         // remote gate; see `dtlsPqcRequiredProvider`'s own kdoc (QAudionEngine
         // cannot import FeatureFlags directly).
         controller.dtlsPqcRequiredProvider = CallFlagProviders.snapshot { FeatureFlags.bool("calls.dtls_pqc_required", false) }
+        QaudionRuntimeTuning.lossPolicySw3Wanted = CallsGate.plpSw3Enabled()
         // TRACK B (2026-09-29) — wire the DTLS-answer-passive remote kill
         // switch; see `dtlsAnswerPassiveKillSwitchProvider`'s own kdoc
         // (QAudionEngine cannot import FeatureFlags directly).

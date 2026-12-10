@@ -918,6 +918,7 @@ final class GroupNativeTuning {
         encoderDriver = encoder
         decoderDriver = decoder
         QaudionRuntimeTuning.setMinPacketLossPercent(PlpPolicy.minPct)
+        QaudionRuntimeTuning.applyLossPolicySw3()
         QaudionRuntimeTuning.setEncoderComplexity(encoder.currentComplexity)
         QaudionRuntimeTuning.setDecoderComplexity(decoder.currentComplexity)
         let reapply: () -> Void = { [weak self] in self?.reapply() }
