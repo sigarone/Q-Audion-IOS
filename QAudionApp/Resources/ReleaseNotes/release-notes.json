@@ -1,5 +1,34 @@
 [
   {
+    "version": "1.0.1316",
+    "notes": {
+      "it": [
+        "Meno memoria e batteria usate durante le chiamate",
+        "Diagnostica della qualità delle chiamate migliorata"
+      ],
+      "en": [
+        "Lower memory and battery use during calls",
+        "Improved call quality diagnostics"
+      ],
+      "de": [
+        "Weniger Speicher- und Akkuverbrauch während Anrufen",
+        "Verbesserte Diagnose der Anrufqualität"
+      ],
+      "es": [
+        "Menos uso de memoria y batería durante las llamadas",
+        "Diagnóstico de la calidad de las llamadas mejorado"
+      ],
+      "fr": [
+        "Moins de mémoire et de batterie utilisées pendant les appels",
+        "Diagnostic de la qualité des appels amélioré"
+      ],
+      "pt-BR": [
+        "Menos uso de memória e bateria durante as chamadas",
+        "Diagnóstico da qualidade das chamadas melhorado"
+      ]
+    }
+  },
+  {
     "version": "1.0.1315",
     "notes": {
       "it": [
