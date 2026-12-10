@@ -158,6 +158,10 @@ let package = Package(
                 .define("OPUS_BUILD"),
                 // Debug builds are not optimized; only the Opus speed notice is silenced.
                 .define("OPUS_WILL_BE_SLOW", .when(configuration: .debug)),
+                // Release: -O3 explicitly. The Xcode default for C is -Os (size),
+                // and the codec runs on every 60 ms frame of every call. No
+                // -ffast-math: float results must stay IEEE-conformant.
+                .unsafeFlags(["-O3"], .when(configuration: .release)),
             ]
         ),
         // WebRTC with H265/HEVC + AES-256-GCM FrameCryptor — patched build of

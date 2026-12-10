@@ -11,6 +11,18 @@ options:
   # the root, producing duplicate file references.
   createIntermediateGroups: true
 
+# Release builds, written out instead of left to Xcode defaults so the speed
+# settings are visible and reviewable: Swift -O with whole-module optimization,
+# and clang -O3 for the app's own ObjC/C (the QAudionEngine C targets set their
+# own -O3 in Package.swift). Deliberately NOT -Ounchecked: it removes the
+# integer-overflow and bounds traps that the crypto and wire-parsing code rely on.
+settings:
+  configs:
+    Release:
+      SWIFT_OPTIMIZATION_LEVEL: "-O"
+      SWIFT_COMPILATION_MODE: wholemodule
+      GCC_OPTIMIZATION_LEVEL: "3"
+
 packages:
   QAudionEngine:
     path: ../QAudionEngine
