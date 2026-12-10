@@ -1445,6 +1445,24 @@ _RE_HANDSHAKE_FULL = re.compile(
     r" level=-?[0-9]{1,2} pqc_req=[01] ok=[01]\Z"
 )
 
+# OPUS SELF-REPORT (call / stdout tags): the three lines the native Opus code writes about itself, forwarded by AppState
+# (onQaudionSelfReportLine) after NativeOpusLogLine.normalized, which already accepts only the exact native shapes and
+# shortens the keys: the libopus version and the CPU kernel family libopus selected at run time (one line per encoder,
+# one per process for the decoder) and the per-call summary of the loss protection. Every field is a closed word, a flag
+# or a short decimal, so the line carries no name, address or key by construction. The generic gate cannot read it (the
+# line name is a bare word, `v=1.6.1` is a dotted number), so it is accepted here by the whole-line match only: one extra
+# word, a value outside its set or any suffix and it is not this line and goes through the ordinary gates as before.
+# Pinned by test_ship_ios_opusinfo_vocab.py.
+_OPUS_KERNEL = r"(?:c|edsp|media|neon|dotprod|sse|sse2|sse4\.1|avx2|unknown)"
+_RE_OPUSINFO_FULL = re.compile(
+    r"\Aopusinfo (?:"
+    r"enc v=[0-9]{1,2}\.[0-9]{1,2}\.[0-9]{1,2} arch=-?[0-9] k=" + _OPUS_KERNEL +
+    r"|dec dp=[01] os=[01] pl=[01] cx=[0-9]{1,2} v=[0-9]{1,2}\.[0-9]{1,2}\.[0-9]{1,2} arch=-?[0-9] k=" + _OPUS_KERNEL +
+    r"|plp sw3=[01] rep=[0-9]{1,9} hc=[0-9]{1,9} hp=-?[0-9]{1,3} mlp=[0-9]{1,3} silk=[0-9]{1,9} hyb=[0-9]{1,9}"
+    r" celt=[0-9]{1,9} ls=[0-9]{1,9} lh=[0-9]{1,9} lc=[0-9]{1,9}"
+    r")\Z"
+)
+
 # PROTECTION LEVEL SUMMARY (call / stdout tags): the one line per call that reports which layers carried the media
 # (CallService.emitPqLevelIfChanged, built by PqLevelLine.format). Every field is a member of a closed set, a flag, a short
 # decimal or the 8 hex characters of the call prefix, so the line carries no name, address or key by construction. The generic
@@ -1639,7 +1657,7 @@ def _is_closed_grammar_line(tag, norm_body):
         # The Bluetooth and NFC lines of the in-person pairing; the "scan outcome=" lines go the scoped-vocabulary way.
         return bool(_RE_PAIR_BLE_FULL.match(norm_body) or _RE_PAIR_NFC_FULL.match(norm_body))
     if t.startswith(_HANDSHAKE_TAG_PREFIXES):
-        return bool(_RE_HANDSHAKE_FULL.match(norm_body) or _RE_PQLEVEL_FULL.match(norm_body) or _RE_PQLATE_FULL.match(norm_body)
+        return bool(_RE_HANDSHAKE_FULL.match(norm_body) or _RE_OPUSINFO_FULL.match(norm_body) or _RE_PQLEVEL_FULL.match(norm_body) or _RE_PQLATE_FULL.match(norm_body)
                     or _RE_PQBACKFILL_FULL.match(norm_body)
                     or _RE_LIVE_FULL.match(norm_body) or _RE_SHIELD_FULL.match(norm_body)
                     or _RE_SESSIONBIND_FULL.match(norm_body) or _RE_CHATREKEY_FULL.match(norm_body)
