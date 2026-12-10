@@ -41,15 +41,24 @@
 // No fixed-point (using float)
 // #define FIXED_POINT 1
 
-// ARM NEON intrinsics are disabled because vendored libopus does not
-// include the arm/ source directory. Generic C fallback is used instead.
-// To enable: vendor opus/celt/arm/ and opus/silk/arm/ directories and
-// uncomment the defines below.
-// #if defined(__aarch64__) && defined(__APPLE__)
-// #define OPUS_ARM_ASM 1
-// #define OPUS_ARM_NEON_INTR 1
-// #define OPUS_HAVE_RTCD 0
-// #endif
+// ARM NEON intrinsics (arm64 devices and Apple-silicon simulators).
+//
+// 2026-12-10. The celt/arm and silk/arm NEON sources are vendored (guarded by
+// __aarch64__ so an x86_64 simulator build still compiles) and every arm64
+// target presumes NEON, which is part of the ARMv8 baseline, so no runtime
+// detection is needed: OPUS_HAVE_RTCD stays undefined and the headers in
+// celt/arm and silk/arm bind the NEON functions directly. OPUS_ARM_PRESUME_NEON
+// is required as well: without it the PRESUME_NEON() name macro in armcpu.h falls
+// back to the _c variants (silk_NSQ_del_dec_c, ...). Similar to the intrinsic set
+// the Android engine builds (which adds runtime detection and dotprod). The DNN dotprod kernels are NOT
+// part of this (they need a per-file -march that SwiftPM cannot express); the
+// FARGAN path keeps using vec_neon.h, selected by __ARM_NEON in dnn/vec.h.
+#if defined(__aarch64__)
+#define OPUS_ARM_MAY_HAVE_NEON_INTR 1
+#define OPUS_ARM_PRESUME_NEON 1
+#define OPUS_ARM_PRESUME_NEON_INTR 1
+#define OPUS_ARM_PRESUME_AARCH64_NEON_INTR 1
+#endif
 
 // Deep PLC (FARGAN) — the neural concealment from Opus 1.5.
 //
