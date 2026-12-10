@@ -2480,6 +2480,35 @@ final class CallService: @unchecked Sendable {
     /// was already called with at call setup.
     private var currentAppliedPlpPct: Int = AudioCodecPrefs.plp
 
+    /// The loss-protection policy "sw3" of THIS call, or nil while the kill switch `calls.plp_sw3` is off for it (then
+    /// `PlpPolicy` drives the knob as before). Chosen once per call by `beginPlpPolicyForCall()`, before the encoder is
+    /// configured, because sw3 starts it at 0. The counters feed the one summary line per call.
+    private var plpSw3: PlpSw3Policy?
+    private var plpReports = 0
+    private var plpHintChanges = 0
+    private var plpCallActive = false
+
+    /// The expected-loss value the encoder starts with: sw3's current hint, else the tuner-persisted preference.
+    private var plpStartPct: Int { plpSw3?.hintPct ?? AudioCodecPrefs.plp }
+
+    /// Once per call, at its start (outgoing and incoming), before `reconfigureAudioCodec`.
+    private func beginPlpPolicyForCall() {
+        plpSw3 = CallsGate.plpSw3Enabled() ? PlpSw3Policy() : nil
+        plpReports = 0
+        plpHintChanges = 0
+        plpCallActive = true
+        currentAppliedPlpPct = plpStartPct
+        RTLog.info("call", "plp call start sw3=\(plpSw3 != nil ? 1 : 0)")
+    }
+
+    /// One line per call: whether sw3 was in use, how many peer reports it saw, how often the hint changed, the last
+    /// hint. Numbers only.
+    private func logPlpSummary() {
+        guard plpCallActive else { return }
+        plpCallActive = false
+        RTLog.info("call", "plp call end sw3=\(plpSw3 != nil ? 1 : 0) reports=\(plpReports) changes=\(plpHintChanges) hint=\(currentAppliedPlpPct)")
+    }
+
     /// W-PLPBWTIER (2026-08-26) — this call's route classification, fed by
     /// `QAudionWebRtcCallController.onRouteTierChanged` (wired in AppState,
     /// caller AND responder side). `.unknown` until the peer connection's
@@ -2520,9 +2549,18 @@ final class CallService: @unchecked Sendable {
     /// property's kdoc), so this needs no new wiring, only reading it.
     func applyPeerPacketLossReport(_ observedPct: Int) {
         let clamped = min(max(observedPct, 0), 100)
-        let next = PlpPolicy.next(currentPct: currentAppliedPlpPct, observedLossPct: Double(clamped),
-                                   routeTier: currentRouteTier, rttMs: mediaRttMs)
+        // The sw3 policy (0 on a clean call, 3 from 4 percent, back below 2) unless the kill switch put the
+        // floor-based policy back for this call; the route tier and the RTT floors belong to the latter.
+        let next: Int
+        if plpSw3 != nil {
+            next = plpSw3!.onReport(Double(clamped))
+        } else {
+            next = PlpPolicy.next(currentPct: currentAppliedPlpPct, observedLossPct: Double(clamped),
+                                  routeTier: currentRouteTier, rttMs: mediaRttMs)
+        }
+        plpReports += 1
         guard next != currentAppliedPlpPct else { return }
+        plpHintChanges += 1
         currentAppliedPlpPct = next
         callIntegration?.reconfigureAudioCodec(bitrateKbps: AudioCodecPrefs.bitrateKbps, plp: next)
         RTLog.info("call", "plpfeedback peer=\(clamped) applied=\(next)")
@@ -2550,6 +2588,7 @@ final class CallService: @unchecked Sendable {
         // being set up, so that stop must not deactivate the session this call configures next.
         bumpCaptureSerial()
         callArm.reset()  // a new call does not inherit the previous call's arm
+        beginPlpPolicyForCall()
         // W-PADOVERFLOW — after the defensive teardown, so that teardown
         // reports the PREVIOUS call rather than this one's empty counters.
         audioEngineRef = engine
@@ -2665,10 +2704,11 @@ final class CallService: @unchecked Sendable {
                 // arrived yet the resolver returns `.standard` and the call runs
                 // standard for its whole life.
                 self.latchAudioProfileForCall()
+                // Loss-protection policy: the encoder starts from sw3's hint (0) or from the preference.
                 // Engine is now initialized — apply tuner-persisted codec params.
                 self.callIntegration?.reconfigureAudioCodec(
                     bitrateKbps: AudioCodecPrefs.bitrateKbps,
-                    plp:         AudioCodecPrefs.plp
+                    plp:         self.plpStartPct
                 )
                 // Tier 2 ("voce remota") — outgoing side: `contactId` is
                 // this closure's own capture from `startCall`'s parameter,
@@ -3093,9 +3133,10 @@ final class CallService: @unchecked Sendable {
         }
         // For incoming calls the PQC handshake started before answer, so
         // engine.initialize() has already run — apply tuner prefs now.
+        beginPlpPolicyForCall()
         integration.reconfigureAudioCodec(
             bitrateKbps: AudioCodecPrefs.bitrateKbps,
-            plp:         AudioCodecPrefs.plp
+            plp:         plpStartPct
         )
         // Tier 2 ("voce remota") — incoming side, same reasoning as
         // `reconfigureAudioCodec` immediately above: the handshake (and
@@ -3358,6 +3399,7 @@ final class CallService: @unchecked Sendable {
         onDeepfakeAlert?(false)
         stopDurationTimer()
         stopPlpReportTimer()
+        logPlpSummary()
         callStartedAt = nil
         callDurationSeconds = 0
         isMuted = false
