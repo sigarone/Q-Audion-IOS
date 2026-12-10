@@ -18,6 +18,9 @@ enum VoiceBackgroundTaskBridge {
         VoiceCallWiring.setLogging(
             sink: { RTLog.info("call", $0) },
             diagLinesEnabled: { diagLinesFlag() })
+        // The Guardian check is inert (no model, no window) unless the account has the diagnostic lines on, or while no model is
+        // validated; the public flag `guardian.force_inert` makes it inert for every account (see `GuardianInertPolicy`).
+        GuardianInertPolicy.setForceInertProvider { forceInertFlag() }
         // What a call reads once at its start: the owner setting together with the availability, and the owner template (read only, for a
         // diagnostic counter).
         VoiceCallWiring.setOwnerPolicy(
@@ -36,6 +39,14 @@ enum VoiceBackgroundTaskBridge {
             return MainActor.assumeIsolated { FeatureFlags.bool("voice.diag_lines", false) }
         }
         return DispatchQueue.main.sync { MainActor.assumeIsolated { FeatureFlags.bool("voice.diag_lines", false) } }
+    }
+
+    /// Public flag, read on the main thread like `diagLinesFlag` (the call starts on a worker that waits for the answer).
+    private static func forceInertFlag() -> Bool {
+        if Thread.isMainThread {
+            return MainActor.assumeIsolated { FeatureFlags.bool("guardian.force_inert", false) }
+        }
+        return DispatchQueue.main.sync { MainActor.assumeIsolated { FeatureFlags.bool("guardian.force_inert", false) } }
     }
 
     private static func begin(_ name: String, _ onExpiration: @escaping () -> Void) -> Int? {
