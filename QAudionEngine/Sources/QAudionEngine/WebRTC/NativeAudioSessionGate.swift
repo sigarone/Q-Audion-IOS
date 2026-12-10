@@ -79,9 +79,10 @@ import WebRTC
 ///   (backstop) `QAudionPeerConnection.close()` before `pc.close()`.
 /// * WebRTC's own session configuration (`RTCAudioSessionConfiguration`
 ///   `webRTC`) is aligned with the app's (playAndRecord / voiceChat /
-///   allowBluetoothHFP / 48 kHz / 5 ms) before arming, so enabling the unit
-///   no longer re-applies WebRTC's defaults (the `buf=20` of 1.0.1066) over
-///   the app's session.
+///   allowBluetoothHFP / 48 kHz) before arming, so enabling the unit no
+///   longer re-applies WebRTC's defaults (the `buf=20` of 1.0.1066) over the
+///   app's session. The I/O buffer is the one exception: 10 ms, not the
+///   custom path's 5 ms (see ``webRtcIoBufferDuration``).
 /// * The custom path is untouched on every other call: nothing here runs
 ///   unless a native-SRTP call armed it (`isArmed`).
 /// * Never reverted to `useManualAudio = false` inside the process: calls
@@ -154,10 +155,32 @@ public enum NativeAudioSessionGate {
         return true
     }
 
-    /// WebRTC's session configuration while armed: identical to
-    /// `AudioProcessingPipeline.configureForVoIP()` (5 ms, 48 kHz) and
-    /// `CallKitProvider`'s category/mode/options.
-    static let webRtcIoBufferDuration: TimeInterval = 0.005
+    /// WebRTC's session configuration while armed: the sample rate (48 kHz)
+    /// and `CallKitProvider`'s category/mode/options are identical to
+    /// `AudioProcessingPipeline.configureForVoIP()`; the I/O buffer is not.
+    ///
+    /// W-ADMIOBUF (2026-12-10) — 10 ms, not the custom engine's 5 ms. WebRTC's
+    /// audio device module pulls playout and pushes capture in 10 ms chunks,
+    /// both on the I/O thread of its VoiceProcessingIO unit. With a 5 ms
+    /// buffer (128 frames at 24 kHz, 256 at 48 kHz, 5.33 ms) only about every
+    /// other I/O cycle carries a chunk, so a whole 10 ms of work (APM, jitter
+    /// buffer and Opus decode, the capture/render taps) lands in a single
+    /// 5.33 ms cycle and the render callbacks around it run late. The module's
+    /// own underrun check (`audio_device_ios.mm`, `OnGetPlayoutData`: a gap
+    /// above 1.6 buffers, i.e. 9 ms or more here) fired 4-40 times a second on
+    /// every surveyed native call that started its unit with this buffer, on
+    /// the receiver and most on Bluetooth HFP at 24 kHz, where it was heard as
+    /// crackling for a whole call. On the routes where iOS ran the unit at ~10 ms (car audio,
+    /// or after a mid-call rate change rebuilt the unit) the same check stayed
+    /// at 0-0.25 a second. 10 ms matches the module's chunk, as WebRTC's own
+    /// `RTCAudioSessionConfiguration` recommends (a native size that is a
+    /// multiple of 10 ms gives a callback sequence without back-to-back
+    /// bursts); WebRTC's default is 20 ms. Cost: about 5 ms more latency per
+    /// direction. Applied by WebRTC each time it configures the session for
+    /// its unit, i.e. on every enable (a disable unconfigures it; an
+    /// interruption only stops and restarts the unit, so the preference set at
+    /// the enable stays); the custom path keeps its 5 ms.
+    static let webRtcIoBufferDuration: TimeInterval = 0.010
     static let webRtcSampleRate: Double = 48_000
 
     /// Guards the statics below (arm token, speaker preference).
