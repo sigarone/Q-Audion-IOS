@@ -1,5 +1,34 @@
 [
   {
+    "version": "1.0.1317",
+    "notes": {
+      "it": [
+        "Audio più nitido e fluido con gli auricolari Bluetooth durante le chiamate",
+        "Elaborazione audio più stabile durante le chiamate"
+      ],
+      "en": [
+        "Clearer, smoother audio on Bluetooth headsets during calls",
+        "More stable audio processing during calls"
+      ],
+      "de": [
+        "Klareres, flüssigeres Audio mit Bluetooth-Headsets während Anrufen",
+        "Stabilere Audioverarbeitung während Anrufen"
+      ],
+      "es": [
+        "Audio más nítido y fluido con auriculares Bluetooth durante las llamadas",
+        "Procesamiento de audio más estable durante las llamadas"
+      ],
+      "fr": [
+        "Son plus net et plus fluide avec tes écouteurs Bluetooth pendant les appels",
+        "Traitement audio plus stable pendant les appels"
+      ],
+      "pt-BR": [
+        "Áudio mais nítido e fluido com fones Bluetooth durante as chamadas",
+        "Processamento de áudio mais estável durante as chamadas"
+      ]
+    }
+  },
+  {
     "version": "1.0.1316",
     "notes": {
       "it": [
