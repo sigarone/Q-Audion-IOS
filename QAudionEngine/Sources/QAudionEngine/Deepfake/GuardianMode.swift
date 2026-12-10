@@ -1,5 +1,42 @@
 import Foundation
 
+/// Whether the check of the received speech is inert for a call: no model session, no window, nothing published.
+///
+/// While no model is validated (`GuardianMode.validatedModelSha256` empty) the check only observes, and an observed
+/// score goes nowhere but the log of the accounts that have the diagnostic lines on. So for every other account a call
+/// loads no model at all (the model costs 330 to 660 ms per 15 s window on an iPhone and about 120 MB of resident memory).
+/// An account with the diagnostic lines (`VoiceProcess.diagLinesOn`, the flag `voice.diag_lines`, the one switch the
+/// per-call voice lines already use) keeps the observation. The remote flag `guardian.force_inert` (public flags file,
+/// default off) makes the check inert for every account: the A/B and kill switch, same name on Android. Once a model is
+/// validated the check is not inert for anyone, unless that flag says so. Decided once per call, at its start.
+public enum GuardianInertPolicy {
+    private static let lock = NSLock()
+    private static nonisolated(unsafe) var forceInertProvider: @Sendable () -> Bool = { false }
+
+    /// Reads `guardian.force_inert` from the app's feature flags; set once at app start (the engine cannot import the
+    /// flags). Unset reads as off. The closure may be called from any queue.
+    public static func setForceInertProvider(_ provider: @escaping @Sendable () -> Bool) {
+        lock.lock()
+        forceInertProvider = provider
+        lock.unlock()
+    }
+
+    /// The rule. `diagLinesOn` is asked only when it can matter (no force, nothing validated).
+    static func isInert(validated: Set<String>, forceInert: Bool, diagLinesOn: @autoclosure () -> Bool) -> Bool {
+        if forceInert { return true }
+        if !validated.isEmpty { return false }
+        return !diagLinesOn()
+    }
+
+    /// The decision for the call that starts now, from the live flags.
+    static func currentlyInert(validated: Set<String>) -> Bool {
+        lock.lock()
+        let provider = forceInertProvider
+        lock.unlock()
+        return isInert(validated: validated, forceInert: provider(), diagLinesOn: VoiceProcess.shared.diagLinesOn)
+    }
+}
+
 /// The check of the received speech: one model run per window, feeding the in-call confidence value and the
 /// sustained-low alarm.
 ///
@@ -115,6 +152,9 @@ public final class GuardianMode: @unchecked Sendable {
         "[Guardian] observe=\(observing ? 1 : 0) id=\(sha.map { String($0.prefix(8)) } ?? "none")"
     }
 
+    /// `[Guardian] inert=1` (`inert=0` when the check runs): one line per call, written at its start.
+    static func inertLine(inert: Bool) -> String { "[Guardian] inert=\(inert ? 1 : 0)" }
+
     /// `[Guardian] observe=1 alarm=97 idx=98`: what an observed model would have given, in percent.
     static func observedLine(alarm: Float, index: Float) -> String {
         "[Guardian] observe=1 alarm=\(Int((min(1, max(0, alarm)) * 100).rounded())) idx=\(Int((min(1, max(0, index)) * 100).rounded()))"
@@ -122,7 +162,18 @@ public final class GuardianMode: @unchecked Sendable {
 
     /// Whether the score of the model that is loaded now drives nothing (not validated). True while no model is loaded.
     public var isObserving: Bool {
-        Self.isObserving(sha: modelSha?(), gated: modelSha != nil, validated: validatedModels)
+        lock.lock()
+        let inert = inertCall
+        lock.unlock()
+        return inert || Self.isObserving(sha: modelSha?(), gated: modelSha != nil, validated: validatedModels)
+    }
+
+    /// True for the current call when the check was started inert (see `GuardianInertPolicy`): it loaded no model and
+    /// takes no window.
+    public var isInert: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return inertCall
     }
 
     /// The observed values go to the log only where the diagnostic lines of the account are on. (Outside `runInference`, whose
@@ -137,6 +188,10 @@ public final class GuardianMode: @unchecked Sendable {
     /// The moving average of an observed model, kept apart so that the shared one (the wave of the call screen) is not fed by it.
     private let shadow = ConfidenceIndex()
     private var modeLogged = false
+    /// Decides at each `beginCall` whether the call is inert. nil (tests, injected scorers) = never.
+    private let inertPolicy: (@Sendable () -> Bool)?
+    /// The call that is up now was started inert (guarded by `lock`).
+    private var inertCall = false
 
     private let windowScorer: WindowScorer
     private let scorerAvailable: Bool
@@ -194,7 +249,8 @@ public final class GuardianMode: @unchecked Sendable {
             nowMs: { Int64(Date().timeIntervalSince1970 * 1000) },
             governor: BackgroundCpuGovernor(flag: .shared),
             meter: meter,
-            modelSha: { analyzer.modelSha256 }
+            modelSha: { analyzer.modelSha256 },
+            inertPolicy: { GuardianInertPolicy.currentlyInert(validated: GuardianMode.validatedModelSha256) }
         )
     }
 
@@ -241,8 +297,10 @@ public final class GuardianMode: @unchecked Sendable {
         governor: BackgroundCpuGovernor? = nil,
         meter: CallWorkMeter? = nil,
         modelSha: (@Sendable () -> String?)? = nil,
-        validatedModels: Set<String> = GuardianMode.validatedModelSha256
+        validatedModels: Set<String> = GuardianMode.validatedModelSha256,
+        inertPolicy: (@Sendable () -> Bool)? = nil
     ) {
+        self.inertPolicy = inertPolicy
         self.modelSha = modelSha
         self.validatedModels = validatedModels
         self.windowScorer = windowScorer
@@ -265,7 +323,8 @@ public final class GuardianMode: @unchecked Sendable {
         // No runtime, or a model that failed to load: no per-chunk work at all.
         guard scorerAvailable, scorerStillUsable() else { return }
         lock.lock()
-        guard enabled else { lock.unlock(); return }
+        // An inert call takes no audio at all: nothing accumulates, no window is built, no model is touched.
+        guard enabled, !inertCall else { lock.unlock(); return }
         let windows = accumulator.append(int16LE: pcmFrame)
         stats.pendingSamples = accumulator.pendingSamples
         var candidate: [Float]?
@@ -312,15 +371,27 @@ public final class GuardianMode: @unchecked Sendable {
     /// cooldown start clean, and the model is loaded ahead of the first window.
     public func beginCall() {
         resetStream()
-        warmUp()
+        // Decided here, once, outside the lock (the diagnostic-lines flag lives on the main thread).
+        let inert = inertPolicy?() ?? false
+        lock.lock()
+        inertCall = inert
+        lock.unlock()
+        // The one line of the call that says which of the two it is (written for every account: a word and a number).
+        if inertPolicy != nil { print(Self.inertLine(inert: inert)) }
+        if !inert { warmUp() }
     }
 
     /// The call is over: nothing of its audio is kept, the thinning is no longer suspended on this check's account,
     /// and the model leaves memory (after a run that may still be in flight).
     public func endCall() {
+        lock.lock()
+        let wasInert = inertCall
+        inertCall = false
+        lock.unlock()
         resetStream()
         governor?.pressure.setSuspicious(false, source: "guardian")
-        if let release = releaseScorer { executor { release() } }
+        // An inert call never loaded a model: nothing to give back.
+        if !wasInert, let release = releaseScorer { executor { release() } }
     }
 
     private func resetStream() {

@@ -61,6 +61,9 @@ LINES = [
     "[Guardian] observe=1 ignored n=20",
     "[Guardian] observe=1 alarm=97 idx=46",
     "[Guardian] observe=1 alarm=0 idx=100",
+    # One line per call: inert or running (GuardianMode.inertLine).
+    "[Guardian] inert=1",
+    "[Guardian] inert=0",
 ]
 
 failures = []
