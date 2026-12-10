@@ -364,6 +364,13 @@ public final class QAudionPeerConnectionFactory: @unchecked Sendable {
             onQaudionSelfReportLine?(handshake)
             return
         }
+        // The Opus lines (library version and CPU kernel family of the encoder and decoder, and the per-call
+        // summary of the loss protection) arrive behind a source prefix too, so the prefix test below never saw
+        // them. Same rule: exact shape and the one file that prints it, forwarded in the short form.
+        if let opus = NativeOpusLogLine.normalized(message) {
+            onQaudionSelfReportLine?(opus)
+            return
+        }
         if message.hasPrefix("Q-AUDION ") {
             onQaudionSelfReportLine?(message)
             return
