@@ -1,5 +1,34 @@
 [
   {
+    "version": "1.0.1315",
+    "notes": {
+      "it": [
+        "Voce più chiara con auricolari Bluetooth e in auto",
+        "Elaborazione audio più fluida durante le chiamate"
+      ],
+      "en": [
+        "Clearer voice on Bluetooth headsets and in the car",
+        "Smoother audio processing during calls"
+      ],
+      "de": [
+        "Klarere Stimme mit Bluetooth-Headsets und im Auto",
+        "Flüssigere Audioverarbeitung während Anrufen"
+      ],
+      "es": [
+        "Voz más clara con auriculares Bluetooth y en el coche",
+        "Procesamiento de audio más fluido durante las llamadas"
+      ],
+      "fr": [
+        "Voix plus claire avec les casques Bluetooth et en voiture",
+        "Traitement audio plus fluide pendant les appels"
+      ],
+      "pt-BR": [
+        "Voz mais clara com fones Bluetooth e no carro",
+        "Processamento de áudio mais suave durante as chamadas"
+      ]
+    }
+  },
+  {
     "version": "1.0.1314",
     "notes": {
       "it": [
