@@ -236,4 +236,12 @@ final class NativeAudioUnitGateDecisionsTests: XCTestCase {
         XCTAssertTrue(rebind(nil, "r1", done: true))
         XCTAssertTrue(rebind("", "r1", done: true))
     }
+
+    /// W-ADMIOBUF — the I/O buffer WebRTC applies for its own unit stays at its
+    /// 10 ms chunk size: a 5 ms buffer (the custom engine's) puts each 10 ms of
+    /// module work into every other I/O cycle and makes playout callbacks late.
+    func test_webRtcIoBuffer_isTenMilliseconds() {
+        XCTAssertEqual(NativeAudioSessionGate.webRtcIoBufferDuration, 0.010, accuracy: 1e-9)
+        XCTAssertEqual(NativeAudioSessionGate.webRtcSampleRate, 48_000)
+    }
 }
